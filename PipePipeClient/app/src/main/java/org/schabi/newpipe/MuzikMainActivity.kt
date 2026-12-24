@@ -2365,7 +2365,7 @@ private fun DownloadsPage(
                         val done = if (download != null) {
                             download.done.coerceAtLeast(0L)
                         } else {
-                            runCatching { mission.storage?.length() }.getOrDefault(0L).coerceAtLeast(0L)
+                            runCatching { mission.storage?.length() }.getOrNull()?.coerceAtLeast(0L) ?: 0L
                         }
                         DownloadMissionRow(
                             key = "${mission.timestamp}_${index}_$title",
