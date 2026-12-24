@@ -503,11 +503,13 @@ public class RouterActivity extends AppCompatActivity {
 
     private void handleText() {
         final String searchString = getIntent().getStringExtra(Intent.EXTRA_TEXT);
-        final int serviceId = getIntent().getIntExtra(Constants.KEY_SERVICE_ID, 0);
-        final Intent intent = new Intent(getThemeWrapperContext(), MainActivity.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        final int serviceId = getIntent().getIntExtra(
+                Constants.KEY_SERVICE_ID, org.schabi.newpipe.extractor.ServiceList.YouTube.getServiceId());
+        final Intent intent = new Intent(this, MuzikMainActivity.class)
+                .putExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY, searchString == null ? "" : searchString)
+                .putExtra(MuzikMainActivity.EXTRA_SERVICE_ID, serviceId);
         startActivity(intent);
-        NavigationHelper.openSearch(getThemeWrapperContext(), serviceId, searchString);
+        finish();
     }
 
     private void handleChoice(final String selectedChoiceKey) {
@@ -545,16 +547,11 @@ public class RouterActivity extends AppCompatActivity {
         // stop and bypass FetcherService if InfoScreen was selected since
         // StreamDetailFragment can fetch data itself
         if (selectedChoiceKey.equals(getString(R.string.show_info_key))) {
-            disposables.add(Observable
-                    .fromCallable(() -> NavigationHelper.getIntentByLink(this, currentUrl))
-                    .subscribeOn(Schedulers.io())
-                    .observeOn(AndroidSchedulers.mainThread())
-                    .subscribe(intent -> {
-                        startActivity(intent);
-                        finish();
-                    }, throwable -> handleError(this, new ErrorInfo(throwable,
-                            UserAction.SHARE_TO_NEWPIPE, "Starting info activity: " + currentUrl)))
-            );
+            final Intent intent = new Intent(this, MuzikMainActivity.class)
+                    .putExtra(MuzikMainActivity.EXTRA_OPEN_URL, currentUrl)
+                    .putExtra(MuzikMainActivity.EXTRA_SERVICE_ID, currentServiceId);
+            startActivity(intent);
+            finish();
             return;
         }
 

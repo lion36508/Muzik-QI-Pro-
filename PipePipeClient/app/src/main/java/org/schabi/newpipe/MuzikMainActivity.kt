@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.core.app.NotificationManagerCompat
 import androidx.preference.PreferenceManager
 import androidx.lifecycle.Lifecycle
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -88,6 +90,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.DownloaderImpl
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.StreamingService
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.search.SearchInfo
@@ -101,7 +108,7 @@ import org.schabi.newpipe.util.NavigationHelper
 import org.schabi.newpipe.util.PermissionChecker
 import org.schabi.newpipe.util.ThemeHelper
 
-private enum class MuzikTab { HOME, SEARCH, LIBRARY, SETTINGS }
+private enum class MuzikTab { HOME, SEARCH, DETAIL, LIBRARY, SETTINGS }
 
 private data class LoadedSearch(
     val handler: SearchQueryHandler,
@@ -114,6 +121,16 @@ private data class DiscoverFeed(
     val items: List<StreamInfoItem>
 )
 
+private data class ExternalDetailData(
+    val url: String,
+    val kind: String,
+    val title: String,
+    val subtitle: String,
+    val thumbnailUrl: String?,
+    val description: String,
+    val statText: String
+)
+
 private data class PlayerSnapshot(
     val title: String,
     val uploader: String,
@@ -124,6 +141,12 @@ private data class PlayerSnapshot(
 )
 
 class MuzikMainActivity : AppCompatActivity() {
+    companion object {
+        const val EXTRA_OPEN_URL = "com.muzikqi.pro.OPEN_URL"
+        const val EXTRA_SEARCH_QUERY = "com.muzikqi.pro.SEARCH_QUERY"
+        const val EXTRA_SERVICE_ID = "com.muzikqi.pro.SERVICE_ID"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.setDayNightMode(this)
         ThemeHelper.setTheme(this)
@@ -174,6 +197,9 @@ private fun MuzikTheme(content: @Composable () -> Unit) {
 @Composable
 private fun MuzikApplication() {
     val context = LocalContext.current
+    val launcherActivity = context as? MuzikMainActivity
+    val incomingUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_OPEN_URL).orEmpty() }
+    val incomingQuery = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY).orEmpty() }
     val lifecycleOwner = LocalLifecycleOwner.current
     val playerHolder = remember { PlayerHolder.getInstance() }
     val imageLoader = remember(context) {
@@ -191,9 +217,25 @@ private fun MuzikApplication() {
             .build()
     }
     var playerSnapshot by remember { mutableStateOf<PlayerSnapshot?>(null) }
-    var tab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
-    var serviceId by rememberSaveable { mutableStateOf(ServiceList.YouTube.serviceId) }
-    var pendingQuery by rememberSaveable { mutableStateOf("") }
+    var detailUrl by rememberSaveable { mutableStateOf(incomingUrl) }
+    var tab by rememberSaveable {
+        mutableStateOf(
+            when {
+                incomingUrl.isNotBlank() -> MuzikTab.DETAIL
+                incomingQuery.isNotBlank() -> MuzikTab.SEARCH
+                else -> MuzikTab.HOME
+            }
+        )
+    }
+    var serviceId by rememberSaveable {
+        mutableStateOf(
+            launcherActivity?.intent?.getIntExtra(
+                MuzikMainActivity.EXTRA_SERVICE_ID,
+                ServiceList.YouTube.serviceId
+            ) ?: ServiceList.YouTube.serviceId
+        )
+    }
+    var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
 
     var isResumed by remember(lifecycleOwner) {
         mutableStateOf(
@@ -306,6 +348,15 @@ private fun MuzikApplication() {
                 initialQuery = pendingQuery,
                 onQueryConsumed = { pendingQuery = "" }
             )
+            MuzikTab.DETAIL -> ExternalDetailPage(
+                modifier = Modifier.padding(padding),
+                url = detailUrl,
+                imageLoader = imageLoader,
+                onBack = {
+                    detailUrl = ""
+                    tab = MuzikTab.HOME
+                }
+            )
             MuzikTab.LIBRARY -> LibraryPage(Modifier.padding(padding))
             MuzikTab.SETTINGS -> SettingsPage(Modifier.padding(padding))
         }
@@ -373,6 +424,159 @@ private fun PlayerMiniBar(
             }
             IconButton(onClick = onNext) {
                 Icon(Icons.Default.SkipNext, contentDescription = "Next")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExternalDetailPage(
+    modifier: Modifier,
+    url: String,
+    imageLoader: ImageLoader,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    var detail by remember(url) { mutableStateOf<ExternalDetailData?>(null) }
+    var loading by remember(url) { mutableStateOf(false) }
+    var error by remember(url) { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = true, onBack = onBack)
+
+    LaunchedEffect(url) {
+        if (url.isBlank()) {
+            error = "No link was provided."
+            return@LaunchedEffect
+        }
+        loading = true
+        detail = null
+        error = null
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                val service = NewPipe.getServiceByUrl(url)
+                when (service.getLinkTypeByUrl(url)) {
+                    StreamingService.LinkType.STREAM -> {
+                        val info = StreamInfo.getInfo(service, url)
+                        val description = info.description?.content.orEmpty()
+                        val stats = buildList {
+                            if (info.duration > 0) add(formatDuration(info.duration))
+                            if (info.viewCount >= 0) add("${info.viewCount} views")
+                        }.joinToString(" · ")
+                        ExternalDetailData(
+                            url = info.url,
+                            kind = "Video",
+                            title = info.name,
+                            subtitle = info.uploaderName,
+                            thumbnailUrl = info.thumbnailUrl,
+                            description = description,
+                            statText = stats
+                        )
+                    }
+                    StreamingService.LinkType.CHANNEL -> {
+                        val info = ChannelInfo.getInfo(service, url)
+                        val stats = if (info.subscriberCount >= 0) {
+                            "${info.subscriberCount} subscribers"
+                        } else {
+                            ""
+                        }
+                        ExternalDetailData(
+                            url = info.url,
+                            kind = "Channel",
+                            title = info.name,
+                            subtitle = info.parentChannelName.orEmpty(),
+                            thumbnailUrl = info.avatarUrl,
+                            description = info.description.orEmpty(),
+                            statText = stats
+                        )
+                    }
+                    StreamingService.LinkType.PLAYLIST -> {
+                        val info = PlaylistInfo.getInfo(service, url)
+                        val stats = if (info.streamCount >= 0) "${info.streamCount} videos" else ""
+                        ExternalDetailData(
+                            url = info.url,
+                            kind = "Playlist",
+                            title = info.name,
+                            subtitle = info.uploaderName.orEmpty(),
+                            thumbnailUrl = info.thumbnailUrl,
+                            description = "",
+                            statText = stats
+                        )
+                    }
+                    else -> throw IllegalArgumentException("This link type is not supported in the app.")
+                }
+            }
+            detail = loaded
+        } catch (t: Throwable) {
+            error = t.localizedMessage ?: "Could not load this link."
+        } finally {
+            loading = false
+        }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                }
+                Text("Shared link", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (loading) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+        if (error != null) {
+            item {
+                Text(error!!, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        detail?.let { item ->
+            item {
+                AsyncImage(
+                    model = item.thumbnailUrl,
+                    imageLoader = imageLoader,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            item {
+                Text(item.kind.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (item.subtitle.isNotBlank()) {
+                    Text(item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (item.statText.isNotBlank()) {
+                    Text(item.statText, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            item {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        try {
+                            context.startActivity(NavigationHelper.getIntentByLink(context, item.url))
+                        } catch (t: Throwable) {
+                            error = t.localizedMessage ?: "Could not open this item."
+                        }
+                    }
+                ) {
+                    Text(if (item.kind == "Video") "Open in player" else "Open page")
+                }
+            }
+            if (item.description.isNotBlank()) {
+                item {
+                    Text("Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(item.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
