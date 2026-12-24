@@ -643,16 +643,17 @@ private fun ExternalDetailPage(
                 }
             }
             detail = loaded
-            if (autoPlay && loaded.playableStream != null) {
+            // Consume before launching playback so an exception cannot leak the intent
+            // into a later Detail navigation.
+            val shouldAutoPlay = autoPlay && loaded.playableStream != null
+            onAutoPlayConsumed()
+            if (shouldAutoPlay) {
                 NavigationHelper.playOnMainPlayer(
                     context,
-                    SinglePlayQueue(loaded.playableStream),
+                    SinglePlayQueue(loaded.playableStream!!),
                     false
                 )
             }
-            // A shared-link autoplay flag is one-shot, even when the URL is a channel
-            // or playlist that does not itself resolve to a playable stream.
-            onAutoPlayConsumed()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (t: Throwable) {
