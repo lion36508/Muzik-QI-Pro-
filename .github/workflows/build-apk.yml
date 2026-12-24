@@ -279,7 +279,7 @@ jobs:
             dist/SHA256SUMS.txt
           overwrite_files: true
           fail_on_unmatched_files: true
-          prerelease: false
+          prerelease: ${{ steps.signing.outputs.enabled != 'true' }}
 
       - name: Remove legacy PipePipe release assets
         if: success()
