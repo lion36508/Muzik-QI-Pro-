@@ -92,6 +92,36 @@ public final class PlayerHolder {
         return bound;
     }
 
+    /**
+     * Bind to the player service only when it is already running.
+     *
+     * <p>This is intended for passive UI observers. Unlike {@link #startService(boolean,
+     * PlayerServiceExtendedEventListener)}, it never creates an idle PlayerService and never
+     * replaces the legacy fragment listener currently held by this singleton.</p>
+     *
+     * @return true if the existing service is already bound or the bind request was accepted
+     */
+    public boolean bindToExistingService() {
+        if (bound) {
+            return true;
+        }
+
+        final Context context = getCommonContext();
+        final Intent serviceIntent = new Intent(context, DeviceUtils.getPlayerServiceClass());
+        serviceIntent.setAction(PlayerIntentConstants.BIND_PLAYER_HOLDER_ACTION);
+        serviceConnection.doPlayAfterConnect(false);
+
+        try {
+            // Do not use BIND_AUTO_CREATE: the Compose shell must not start a second idle player.
+            bound = context.bindService(serviceIntent, serviceConnection, 0);
+            return bound;
+        } catch (final Exception e) {
+            Log.w(TAG, "Could not bind to an already-running player service", e);
+            bound = false;
+            return false;
+        }
+    }
+
     public int getQueueSize() {
         if (player == null || player.getPlayQueue() == null) {
             // player play queue might be null e.g. while player is starting

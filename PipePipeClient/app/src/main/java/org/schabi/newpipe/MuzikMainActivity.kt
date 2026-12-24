@@ -280,9 +280,11 @@ private fun MuzikApplication() {
     // This keeps the existing video fragment, notification and media-session callbacks intact.
     LaunchedEffect(isResumed, playerHolder) {
         if (isResumed) {
-            // Observe only the PlayerHolder owned by the existing playback activity.
-            // Do not call startService/setListener here: PlayerHolder has a single legacy
-            // fragment-listener slot, and the Compose shell must never clear or replace it.
+            // Bind only to a PlayerService which is already running. This does not create an
+            // idle ExoPlayer instance and does not replace PlayerHolder's legacy listener.
+            if (playerHolder.player == null && !playerHolder.isBound()) {
+                playerHolder.bindToExistingService()
+            }
             while (isResumed) {
                 val player = playerHolder.player
                 val metadata = player?.currentMetadata
