@@ -951,6 +951,9 @@ private fun SettingsPage(modifier: Modifier) {
             LibraryAction("Content & language", "Preferred content and localization", Icons.Default.VideoLibrary) {
                 openSettingsScreen(context, "content")
             }
+            LibraryAction("Updates & releases", "Automatic and manual Muzik QI Pro update checks", Icons.Default.Info) {
+                openSettingsScreen(context, "updates")
+            }
         }
         item {
             Text("Library & downloads", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
