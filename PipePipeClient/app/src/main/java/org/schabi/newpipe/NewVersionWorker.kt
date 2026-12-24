@@ -74,7 +74,7 @@ class NewVersionWorker(
         )
         val channelId = applicationContext.getString(R.string.app_update_notification_channel_id)
         val notificationBuilder = NotificationCompat.Builder(applicationContext, channelId)
-            .setSmallIcon(R.drawable.ic_newpipe_update)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
@@ -104,8 +104,8 @@ class NewVersionWorker(
             }
         }
 
-        // Make a network request to get latest NewPipe data.
-        val response = DownloaderImpl.getInstance().get(NEWPIPE_API_URL)
+        // Make a network request to get the latest Muzik QI Pro release data.
+        val response = DownloaderImpl.getInstance().get(MUZIK_QI_PRO_API_URL)
         handleResponse(response)
     }
 
@@ -181,7 +181,7 @@ class NewVersionWorker(
             checkNewVersion()
             Result.success()
         } catch (e: IOException) {
-            Log.w(TAG, "Could not fetch NewPipe API: probably network problem", e)
+            Log.w(TAG, "Could not fetch Muzik QI Pro release data: probably network problem", e)
             Result.failure()
         } catch (e: AntiBotException) {
             Log.e(TAG, "Update check was blocked as automated traffic", e)
@@ -193,7 +193,7 @@ class NewVersionWorker(
         private val DEBUG = MainActivity.DEBUG
         private val TAG = NewVersionWorker::class.java.simpleName
         private val RELEASE_APK_ABIS = listOf("armeabi-v7a", "arm64-v8a", "x86_64", "x86")
-        private const val NEWPIPE_API_URL = "https://api.github.com/repos/lion36508/Muzik-QI-Pro-/releases"
+        private const val MUZIK_QI_PRO_API_URL = "https://api.github.com/repos/lion36508/Muzik-QI-Pro-/releases"
         private const val IS_MANUAL = "isManual"
 
         private fun getReleaseApkAbi(name: String): String? {
