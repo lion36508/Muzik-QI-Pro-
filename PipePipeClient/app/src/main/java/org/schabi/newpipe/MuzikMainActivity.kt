@@ -1,5 +1,15 @@
 package org.schabi.newpipe
 
+import android.app.Activity
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.util.Locale
+import androidx.compose.material.icons.filled.Mic
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -135,7 +145,7 @@ import org.schabi.newpipe.util.ThemeHelper
 private enum class MuzikTab { HOME, SEARCH, DETAIL, LIBRARY, SETTINGS }
 
 private data class LoadedSearch(
-    val handler: SearchQueryHandler,
+    val handler: SearchQueryHandler?,
     val items: List<InfoItem>,
     val nextPage: Page?
 )
@@ -1163,6 +1173,20 @@ private fun SearchPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                query = spoken
+                submitSearch(spoken)
+            }
+        }
+    }
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     var recentSearches by rememberSaveable {
         mutableStateOf(preferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList())
@@ -1218,6 +1242,12 @@ private fun SearchPage(
     fun submitSearch(rawQuery: String = query) {
         val term = rawQuery.trim()
         if (term.isEmpty() || loading) return
+        if (serviceId == -2) {
+            val url = "https://www.tiktok.com/search?q=" + android.net.Uri.encode(term)
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+                .onFailure { error = "Could not open TikTok search. Check that a browser is installed." }
+            return
+        }
         rememberSearch(term)
         activeSearchJob?.cancel()
         activeSearchMoreJob?.cancel()
@@ -1235,14 +1265,29 @@ private fun SearchPage(
         activeSearchJob = scope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) {
-                    val selected = if (searchServiceId == ServiceList.BiliBili.serviceId) {
-                        ServiceList.BiliBili
+                    if (searchServiceId == -1) {
+                        val services = listOf(ServiceList.YouTube, ServiceList.BiliBili, ServiceList.NicoNico)
+                        val serviceResults = coroutineScope {
+                            services.map { selected ->
+                                async {
+                                    runCatching {
+                                        val searchHandler = selected.searchQHFactory.fromQuery(term)
+                                        SearchInfo.getInfo(selected, searchHandler).relatedItems
+                                    }.getOrDefault(emptyList())
+                                }
+                            }.awaitAll()
+                        }
+                        LoadedSearch(null, serviceResults.flatten(), null)
                     } else {
-                        ServiceList.YouTube
+                        val selected = when (searchServiceId) {
+                            ServiceList.BiliBili.serviceId -> ServiceList.BiliBili
+                            ServiceList.NicoNico.serviceId -> ServiceList.NicoNico
+                            else -> ServiceList.YouTube
+                        }
+                        val searchHandler = selected.searchQHFactory.fromQuery(term)
+                        val info = SearchInfo.getInfo(selected, searchHandler)
+                        LoadedSearch(searchHandler, info.relatedItems, info.nextPage)
                     }
-                    val searchHandler = selected.searchQHFactory.fromQuery(term)
-                    val info = SearchInfo.getInfo(selected, searchHandler)
-                    LoadedSearch(searchHandler, info.relatedItems, info.nextPage)
                 }
                 if (generation == searchGeneration && searchServiceId == serviceId) {
                     handler = loaded.handler
@@ -1286,10 +1331,10 @@ private fun SearchPage(
         error = null
         activeSearchMoreJob = scope.launch {
             try {
-                val pageService = if (pageServiceId == ServiceList.BiliBili.serviceId) {
-                    ServiceList.BiliBili
-                } else {
-                    ServiceList.YouTube
+                val pageService = when (pageServiceId) {
+                    ServiceList.BiliBili.serviceId -> ServiceList.BiliBili
+                    ServiceList.NicoNico.serviceId -> ServiceList.NicoNico
+                    else -> ServiceList.YouTube
                 }
                 val more = withContext(Dispatchers.IO) {
                     SearchInfo.getMoreItems(pageService, currentHandler, currentPage)
@@ -1345,16 +1390,11 @@ private fun SearchPage(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(
-                selected = serviceId == ServiceList.YouTube.serviceId,
-                onClick = { onServiceChanged(ServiceList.YouTube.serviceId) },
-                label = { Text("YouTube") }
-            )
-            FilterChip(
-                selected = serviceId == ServiceList.BiliBili.serviceId,
-                onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) },
-                label = { Text("Bilibili") }
-            )
+            FilterChip(selected = serviceId == -1, onClick = { onServiceChanged(-1) }, label = { Text("All") })
+            FilterChip(selected = serviceId == ServiceList.YouTube.serviceId, onClick = { onServiceChanged(ServiceList.YouTube.serviceId) }, label = { Text("YouTube") })
+            FilterChip(selected = serviceId == ServiceList.BiliBili.serviceId, onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) }, label = { Text("Bilibili") })
+            FilterChip(selected = serviceId == ServiceList.NicoNico.serviceId, onClick = { onServiceChanged(ServiceList.NicoNico.serviceId) }, label = { Text("NicoNico") })
+            FilterChip(selected = serviceId == -2, onClick = { onServiceChanged(-2) }, label = { Text("TikTok · Web") })
         }
 
         OutlinedTextField(
@@ -1369,6 +1409,19 @@ private fun SearchPage(
                         IconButton(onClick = { query = "" }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
                         }
+                    }
+                    IconButton(
+                        onClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your search")
+                            }
+                            runCatching { speechLauncher.launch(intent) }
+                                .onFailure { error = "Voice search is unavailable on this device." }
+                        }
+                    ) {
+                        Icon(Icons.Default.Mic, contentDescription = "Voice search")
                     }
                     Button(
                         onClick = { submitSearch() },
