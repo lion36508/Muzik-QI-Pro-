@@ -217,8 +217,8 @@ private fun HomePage(
                 }
                 val extractor = selected.kioskList.defaultKioskExtractor
                     ?: throw IllegalStateException("This service has no discovery feed.")
-                extractor.fetchPage()
-                DiscoverFeed(extractor.name, KioskInfo.getInfo(extractor).relatedItems)
+                val info = KioskInfo.getInfo(extractor)
+                DiscoverFeed(extractor.name, info.relatedItems)
             }
             feed = loaded
             if (loaded.items.isEmpty()) feedError = "This service did not return featured videos."
@@ -377,8 +377,8 @@ private fun SearchPage(
         resultsServiceId = serviceId
     }
 
-    fun submitSearch() {
-        val term = query.trim()
+    fun submitSearch(rawQuery: String = query) {
+        val term = rawQuery.trim()
         if (term.isEmpty() || loading) return
         val searchServiceId = serviceId
         loading = true
@@ -419,7 +419,7 @@ private fun SearchPage(
     LaunchedEffect(initialQuery) {
         if (initialQuery.isNotBlank()) {
             query = initialQuery
-            submitSearch()
+            submitSearch(initialQuery)
         }
     }
 

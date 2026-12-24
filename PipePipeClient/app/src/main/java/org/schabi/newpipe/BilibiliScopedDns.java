@@ -21,7 +21,6 @@ final class BilibiliScopedDns implements Dns {
             "biliapi.net",
             "bilivideo.com",
             "hdslb.com",
-            "biligame.com"
     };
 
     private final Dns originalDns;
