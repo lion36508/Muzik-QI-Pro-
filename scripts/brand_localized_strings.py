@@ -9,6 +9,7 @@ from pathlib import Path
 RESOURCE_ROOT = Path("PipePipeClient/app/src/main/res")
 STRING_FILE = re.compile(r"values[^/]*")
 STRING_TAG = re.compile(r"(<string(?=[\s>])[^>]*>)(.*?)(</string>)", re.DOTALL)
+ITEM_TAG = re.compile(r"(<item(?=[\s>])[^>]*>)(.*?)(</item>)", re.DOTALL)
 NAME_ATTR = re.compile(r'\bname="([^"]+)"')
 
 TEXT_OVERRIDES = {
@@ -42,7 +43,7 @@ TEXT_OVERRIDES = {
     "contribution_encouragement": "Muzik QI Pro is maintained as an independent open-source project.",
 }
 
-BRAND_WORDS = re.compile(r"\b(?:PipePipe|NewPipe)\b", re.IGNORECASE)
+BRAND_WORDS = re.compile(r"(?:PipePipe|NewPipe)", re.IGNORECASE)
 
 
 def transform(path: Path) -> bool:
@@ -65,6 +66,7 @@ def transform(path: Path) -> bool:
         return open_tag + new_value + close_tag
 
     updated = STRING_TAG.sub(replace_string, original)
+    updated = ITEM_TAG.sub(replace_string, updated)
     if changed:
         path.write_text(updated, encoding="utf-8")
     return changed
