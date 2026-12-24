@@ -23,6 +23,13 @@ The new mini-player is a Compose control surface over the existing player servic
 
 The release contains exactly one universal APK for all supported device ABIs, plus a SHA-256 checksum and build information. The current automated build is an installable **debug-signed** pre-release when production signing secrets are absent. The CI job now caches one persistent debug keystore so repeated test builds keep the same signing identity, verifies the APK signature/package/SDK metadata before publishing, and increments versionCode to 2. A production release signature requires the repository's release-keystore secrets to be configured in GitHub Actions.
 
+## Installing and updating
+
+- The app package is `com.muzikqi.pro`, with minimum Android API 24.
+- CI builds without production signing secrets are debug-signed pre-releases. The workflow now persists one debug signing identity between runs and checks the APK signature and package metadata before publishing.
+- The first APK produced before that persistent signing identity was introduced may have a different debug certificate. Android will reject an in-place update across different signing certificates. Back up anything important before removing an older test install; after installing the persistent-key build, later CI updates should keep the same signing identity.
+- A signed production release still requires a private release keystore configured through GitHub Actions secrets. The public repository must not contain that private key.
+
 ## Build from source
 
 ### Requirements
