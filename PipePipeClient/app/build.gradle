@@ -47,6 +47,21 @@ android {
     signingConfigs {
         if (keyPath && keyStorePassword && signingKeyAlias && signingKeyPassword) {
             release {
+                storeFile file(keyPath)
+                storePassword keyStorePassword
+                keyAlias signingKeyAlias
+                keyPassword signingKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            resValue "string", "app_name", "Muzik QI Pro"
+        }
+
+        release {
             if (signingConfigs.findByName("release")) {
                 signingConfig signingConfigs.release
             }
