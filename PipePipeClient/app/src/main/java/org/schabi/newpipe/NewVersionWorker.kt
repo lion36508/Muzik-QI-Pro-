@@ -59,7 +59,7 @@ class NewVersionWorker(
 
     private fun compareAppVersionAndShowNotification(
         versionName: String,
-        apkLocationUrl: String?,
+        apkLocationUrl: String,
         isManual: Boolean
     ) {
         val currentVersion = parseVersion(BuildConfig.VERSION_NAME)
