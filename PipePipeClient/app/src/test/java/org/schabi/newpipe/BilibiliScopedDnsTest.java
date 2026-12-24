@@ -1,5 +1,11 @@
 package org.schabi.newpipe;
 
+import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import okhttp3.Dns;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
