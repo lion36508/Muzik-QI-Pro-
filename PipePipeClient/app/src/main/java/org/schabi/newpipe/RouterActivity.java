@@ -547,13 +547,13 @@ public class RouterActivity extends AppCompatActivity {
         // stop and bypass FetcherService if InfoScreen was selected since
         // StreamDetailFragment can fetch data itself
         final boolean showInCompose = selectedChoiceKey.equals(getString(R.string.show_info_key));
-        final boolean playInCompose = selectedChoiceKey.equals(getString(R.string.video_player_key))
-                && currentLinkType == LinkType.STREAM;
-        if (showInCompose || playInCompose) {
+        final boolean videoPlayerChoice = selectedChoiceKey.equals(getString(R.string.video_player_key));
+        final boolean autoPlay = videoPlayerChoice && currentLinkType == LinkType.STREAM;
+        if (showInCompose || videoPlayerChoice) {
             final Intent intent = new Intent(this, MuzikMainActivity.class)
                     .putExtra(MuzikMainActivity.EXTRA_OPEN_URL, currentUrl)
                     .putExtra(MuzikMainActivity.EXTRA_SERVICE_ID, currentServiceId)
-                    .putExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, playInCompose);
+                    .putExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, autoPlay);
             startActivity(intent);
             finish();
             return;
