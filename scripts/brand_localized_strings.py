@@ -123,7 +123,7 @@ def remove_final_update_support_paragraph(value: str) -> str:
     return value
 
 
-def transform(path: Path) -> bool:
+def transform(path: Path) -> tuple[bool, int]:
     original = path.read_text(encoding="utf-8")
     locale = path.parent.name
     is_default_locale = locale == "values"
@@ -132,7 +132,7 @@ def transform(path: Path) -> bool:
     changed = False
 
     def replace_string(match: re.Match[str]) -> str:
-        nonlocal changed
+        nonlocal changed, restored_values
         open_tag, value, close_tag = match.groups()
         name_match = NAME_ATTR.search(open_tag)
         name = name_match.group(1) if name_match else ""
