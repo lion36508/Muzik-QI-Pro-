@@ -790,16 +790,17 @@ private fun HomePage(
     var feed by remember { mutableStateOf<DiscoverFeed?>(null) }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
+    var activeHomeMoreJob by remember { mutableStateOf<Job?>(null) }
     var feedError by remember { mutableStateOf<String?>(null) }
 
     fun loadMoreFeed() {
         val currentFeed = feed ?: return
         val page = currentFeed.nextPage ?: return
-        if (loadingMore) return
+        if (loadingMore || activeHomeMoreJob?.isActive == true) return
 
         loadingMore = true
         feedError = null
-        homeScope.launch {
+        activeHomeMoreJob = homeScope.launch {
             try {
                 val next = withContext(Dispatchers.IO) {
                     val selected = if (currentFeed.serviceId == ServiceList.BiliBili.serviceId) {
@@ -822,12 +823,18 @@ private fun HomePage(
                     feedError = t.localizedMessage ?: context.getString(R.string.muzik_home_feed_error)
                 }
             } finally {
-                if (currentCoroutineContext().isActive) loadingMore = false
+                if (currentCoroutineContext().isActive) {
+                    loadingMore = false
+                    activeHomeMoreJob = null
+                }
             }
         }
     }
 
     LaunchedEffect(serviceId) {
+        activeHomeMoreJob?.cancel()
+        activeHomeMoreJob = null
+        loadingMore = false
         loading = true
         feed = null
         feedError = null
