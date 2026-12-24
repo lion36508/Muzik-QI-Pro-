@@ -93,10 +93,39 @@ public class SettingsActivity extends AppCompatActivity implements
 
     @Override
     protected void onCreate(final Bundle savedInstanceBundle) {
+        super.onCreate(savedInstanceBundle);
+
+        // Compatibility bridge: engine/configuration callers may still target this Activity,
+        // but all user-visible settings are owned by MuzikMainActivity.
+        final Intent source = getIntent();
+        final Intent destination = new Intent(this, org.schabi.newpipe.MuzikMainActivity.class);
+        final String screen = source.getStringExtra(EXTRA_SETTINGS_SCREEN);
+        if (screen != null) {
+            final String section = switch (screen) {
+                case "playback", "gestures", "exoplayer" -> "playback";
+                case "appearance", "theme" -> "appearance";
+                case "downloads", "storage" -> "downloads";
+                case "content", "filters", "account" -> "search";
+                default -> "about";
+            };
+            destination.putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_SETTINGS_SECTION, section);
+        } else if (source.getBooleanExtra(EXTRA_CONTENT_FILTER, false)
+                || source.hasExtra(EXTRA_ACCOUNT_SERVICE_ID)) {
+            destination.putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_SETTINGS_SECTION, "search");
+        } else if (source.getBooleanExtra(EXTRA_EXOPLAYER, false)) {
+            destination.putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_SETTINGS_SECTION, "playback");
+        } else {
+            destination.putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_OPEN_SETTINGS, true);
+        }
+        destination.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(destination);
+        finish();
+        return;
+
+        /* Legacy settings UI retained only for source compatibility; no longer reachable. */
         setTheme(ThemeHelper.getSettingsThemeStyle(this));
         assureCorrectAppLanguage(this);
 
-        super.onCreate(savedInstanceBundle);
         if (savedInstanceBundle != null) {
             searchText = savedInstanceBundle.getString("searchText");
             wasSearchActive = savedInstanceBundle.getBoolean("wasSearchActive", false);
