@@ -280,10 +280,10 @@
     <string name="enable_disposed_exceptions_title">Rapporter feil utenfor livssyklusen</string>
     <string name="enable_disposed_exceptions_summary">Tving rapportering av uleverbare Rx-unntak utenom fragment eller aktivitetslevetid etter forkastelse</string>
     <string name="unhook_checkbox">Avhekt (kan forårsake forvrenging)</string>
-    <string name="privacy_policy_title">NewPipes personvernspraksis</string>
+    <string name="privacy_policy_title">Muzik QI Pros personvernspraksis</string>
     <string name="privacy_policy_encouragement">Muzik QI Pro-prosjektet tar ditt personvern veldig alvorlig. Derfor samler ikke programmet inn data uten ditt samtykke.
-\nNewPipes personvernspraksis forklarer i detalj hvilken data som sendes og lagres når du sender en krasjrapport.</string>
-    <string name="start_accept_privacy_policy">For å overholde Europeisk Generell Data Proteksjons-Regularing (GDPR), vil vi rette oppmerksomheten din mot NewPipes personvernspraksis. Les den nøye.
+\nMuzik QI Pros personvernspraksis forklarer i detalj hvilken data som sendes og lagres når du sender en krasjrapport.</string>
+    <string name="start_accept_privacy_policy">For å overholde Europeisk Generell Data Proteksjons-Regularing (GDPR), vil vi rette oppmerksomheten din mot Muzik QI Pros personvernspraksis. Les den nøye.
 \nDu må godta den for å sende oss feilrapporten.</string>
     <string name="limit_data_usage_none_description">Ubegrenset</string>
     <string name="limit_mobile_data_usage_title">Begrens oppløsning når mobildata brukes</string>
@@ -479,7 +479,7 @@
     <string name="notification_action_shuffle">Tilfeldig rekkefølge</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Synes du at strøminnlastingen er for treg\? Prøv å skru på rask innlasting (du kan endre det i innstillingene, eller ved å trykke på knappen nedenfor).
 \n
-\nNewPipe tilbyr to strøminnlastingsstrategier:
+\nMuzik QI Pro tilbyr to strøminnlastingsstrategier:
 \n• Hent hele abonnementskanalen, noe som er tregt, men fullstendig.
 \n• Bruk av et dedikert tjenesteendepunkt, noe som er raskt men vanligvis ikke fullstendig.
 \n
@@ -559,7 +559,7 @@
     <string name="description_select_note">Du kan nå velge tekst inne i beskrivelsen. Merk at siden kan flimre og lenker er kanskje ikke klikkbare i utvalgsmodus.</string>
     <string name="feed_load_error_fast_unknown">Raskt modus for informasjonskanal tilbyr ikke mer info om dette.</string>
     <string name="feed_load_error_terminated">Skaperens konto har blitt terminert.
-\nNewPipe vil ikke kunne laste inn denne informasjonskanalen i fremtiden.
+\nMuzik QI Pro vil ikke kunne laste inn denne informasjonskanalen i fremtiden.
 \nØnsker du å oppheve ditt abonnement på denne kanalen\?</string>
     <string name="description_select_disable">Skru av valgt av tekst i beskrivelsen</string>
     <string name="description_select_enable">Skru på valg av tekst i beskrivelsen</string>

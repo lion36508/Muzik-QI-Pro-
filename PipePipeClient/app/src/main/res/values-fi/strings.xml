@@ -60,7 +60,7 @@
     <string name="best_resolution">Paras resoluutio</string>
     <string name="undo">Peru</string>
     <string name="notification_channel_name">Muzik QI Pro ilmoitus</string>
-    <string name="notification_channel_description">Ilmoitukset NewPipen soittimille</string>
+    <string name="notification_channel_description">Ilmoitukset Muzik QI Pron soittimille</string>
     <string name="general_error">Virhe</string>
     <string name="network_error">Verkkovirhe</string>
     <string name="could_not_load_thumbnails">Kaikkia esikatselukuvia ei voitu ladata</string>
@@ -212,9 +212,9 @@
     <string name="rename">Nimeä uudelleen</string>
     <string name="one_item_deleted">1 poistettu.</string>
     <string name="toast_no_player">Ohjelmaa tämän toistamiseen ei ole asennettu</string>
-    <string name="privacy_policy_title">NewPipen tietosuojakäytäntö</string>
+    <string name="privacy_policy_title">Muzik QI Pron tietosuojakäytäntö</string>
     <string name="privacy_policy_encouragement">Muzik QI Pro ottaa yksityisyytesi tosissaan. Siksi se ei kerää sinulta mitään tietoja ilman lupaasi.
-\nNewPipen tietosuojakäytännössä selitetään tarkasti mitä tietoja lähetetään tai tallennetaan virheraportin yhteydessä.</string>
+\nMuzik QI Pron tietosuojakäytännössä selitetään tarkasti mitä tietoja lähetetään tai tallennetaan virheraportin yhteydessä.</string>
     <string name="auto_queue_title">Lisää ehdotettu suoratoistosisältö automaattisesti soittolistaan</string>
     <string name="no_streams_available_download">Suoratoistosisältöä ei saatavilla ladattavaksi</string>
     <string name="title_last_played">Viimeksi toistettu</string>
@@ -291,7 +291,7 @@
     <string name="skip_silence_checkbox">Kelaa eteenpäin hiljaisissa kohdissa</string>
     <string name="playback_step">Askel</string>
     <string name="playback_reset">Nollaa</string>
-    <string name="start_accept_privacy_policy">Noudattaaksemme EU:n yleistä tietosuoja-asetusta (GDPR), meidän pitää muistuttaa sinua lukemaan NewPipen tietosuojakäytäntö. Lue se tarkkaan.
+    <string name="start_accept_privacy_policy">Noudattaaksemme EU:n yleistä tietosuoja-asetusta (GDPR), meidän pitää muistuttaa sinua lukemaan Muzik QI Pron tietosuojakäytäntö. Lue se tarkkaan.
 \nSinun pitää myös hyväksyä se, jotta voit lähettää virheraportin.</string>
     <string name="limit_data_usage_none_description">Ei rajaa</string>
     <string name="limit_mobile_data_usage_title">Rajoita resoluutiota mobiilidataa käytettäessä</string>
@@ -382,7 +382,7 @@
     <string name="video_detail_by">Kenen toimesta: %s</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Onko syötteen lataaminen mielestäsi liian hidas\? Voit koittaa ottaa käyttöön nopean lataamisen (voit vaihtaa sen asetuksista tai painamalla alla olevaa painiketta).
 \n
-\nNewPipe tarjoaa kaksi tapaa ladata syöte:
+\nMuzik QI Pro tarjoaa kaksi tapaa ladata syöte:
 \n• Koko tilatun kanavan lataaminen, mikä on hidasta, mutta lataa syötteen kokonaisuudessaan.
 \n• Erityisen palvelu-endpointin käyttö, mikä on nopeaa, mutta yleensä ei lataa syötettä kokonaisuudessaan.
 \n
@@ -553,7 +553,7 @@
     <string name="hash_channel_description">Ilmoitukset videon hajautuksen etenemisestä</string>
     <string name="hash_channel_name">Videon hajautusilmoitus</string>
     <string name="restricted_video_no_stream">Tämä video on ikärajoitettu.
-\nYouTuben uusien ikärajoitusperiaatteiden mukaisesti NewPipella ei ole pääsyä videoon eikä sitä voida toistaa.</string>
+\nYouTuben uusien ikärajoitusperiaatteiden mukaisesti Muzik QI Prolla ei ole pääsyä videoon eikä sitä voida toistaa.</string>
     <string name="night_theme_title">Yöteema</string>
     <string name="metadata_thumbnail_url">Pienoiskuvakkeen osoite</string>
     <string name="description_select_disable">Poista käytöstä tekstinvalinta kuvauskentän sisältä</string>
@@ -582,7 +582,7 @@
     <string name="account_terminated">Tili suljettu</string>
     <string name="feed_toggle_show_played_items">Näytä katsotut kohteet</string>
     <string name="feed_load_error_terminated">Tekijän käyttäjätili on suljettu.
-\nNewPipe ei pysty lataamaan tätä syötettä tulevaisuudessa.
+\nMuzik QI Pro ei pysty lataamaan tätä syötettä tulevaisuudessa.
 \nHaluatko poistaa kanavan tilauksesta\?</string>
     <string name="feed_load_error_account_info">Ei voitu ladata syötettä hakusanalle \'%s\'.</string>
     <string name="feed_load_error">Virhe syötteen lataamisessa</string>

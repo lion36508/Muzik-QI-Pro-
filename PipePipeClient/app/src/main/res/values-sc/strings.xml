@@ -198,7 +198,7 @@
     <string name="no_playlist_bookmarked_yet">Galu perunu sinnalibru de iscalitas</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Pensas chi su carrigamentu de sa fonte de cuntenutos (su feed) siat tropu lentu\? Si est gasi, proa a abilitare su carrigamentu lestru (lu podes mudare in sas impostatziones o incarchende su butone inoghe in suta).
 \n
-\nNewPipe oferit duas istrategias de carrigamentu de sas fontes de cuntenutos:
+\nMuzik QI Pro oferit duas istrategias de carrigamentu de sas fontes de cuntenutos:
 \n • Recuperende totu su canale de iscritzione, cosa chi est lenta ma prus cumprida.
 \n • Impreende unu puntu de essida de unu servìtziu dedicadu, cosa chi est lestra ma, de sòlitu, non cumprida.
 \n
@@ -578,7 +578,7 @@
     <string name="account_terminated">Contu serradu</string>
     <string name="feed_load_error_fast_unknown">Su recùperu lestru de sos flussos non frunit àteras informatziones in subra de custu.</string>
     <string name="feed_load_error_terminated">Su contu de s\'autore l\'ant serradu.
-\nNewPipe no at a èssere prus in gradu de carrigare custu flussu in su tempus benidore.
+\nMuzik QI Pro no at a èssere prus in gradu de carrigare custu flussu in su tempus benidore.
 \nCheres bogare s\'iscritzione a custu canale\?</string>
     <string name="feed_load_error_account_info">Carrigamentu de su flussu pro \'%s\' fallidu.</string>
     <string name="feed_load_error">Errore carrighende su flussu</string>

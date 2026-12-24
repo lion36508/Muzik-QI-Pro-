@@ -283,7 +283,7 @@
     <string name="enable_disposed_exceptions_summary">Behartu aktibitatearen bizitza ziklotik kanpo baztertu eta gero entregatu ezin diren Rx salbuespenen inguruko txostena</string>
     <string name="privacy_policy_title">Muzik QI Pro pribatutasun politika</string>
     <string name="privacy_policy_encouragement">Muzik QI Pro proiektuak aintzat hartzen du zure pribatutasuna. Aplikazioak ez du zure baimenik gabe daturik jasotzen.
-\nNewPipe pribatutasun politikak azaltzen du zehazki bidali eta gordetako informazioa zein den kraskatze txosten bat bidaltzen duzunean.</string>
+\nMuzik QI Pro pribatutasun politikak azaltzen du zehazki bidali eta gordetako informazioa zein den kraskatze txosten bat bidaltzen duzunean.</string>
     <string name="start_accept_privacy_policy">Datuak Babesteko Araudi Orokorra (GDPR) betetzeko, Muzik QI Pro-en pribatutasun politika kontuan hartzera gonbidatzen zaitugu. Mesedez, irakurri kontu handiz.
 \nAkats txosten bat bidali ahal izateko onartu behar duzu.</string>
     <string name="limit_data_usage_none_description">Mugagabea</string>
@@ -426,7 +426,7 @@
     </plurals>
     <string name="feed_use_dedicated_fetch_method_help_text">Jarioaren karga motelegia dela uste duzu\? Hala bada, saiatu karga azkarra gaitzen (ezarpenetan edo beheko botoia sakatzen aldatu dezakezu).
 \n
-\nNewPipe jarioak kargatzeko bi estrategia eskaintzen ditu:
+\nMuzik QI Pro jarioak kargatzeko bi estrategia eskaintzen ditu:
 \n• Harpidetza kanal osoa eskuratu, motela baina osoa.
 \n• Amaiera-puntu dedikatua erabiliz, arina baina ez osatua.
 \n
@@ -470,7 +470,7 @@
     <string name="unmute">Aktibatu audioa</string>
     <string name="mute">Isilarazi</string>
     <string name="help">Laguntza</string>
-    <string name="content_not_supported">Eduki hau ez dago oraindik NewPipengatik onatuta.
+    <string name="content_not_supported">Eduki hau ez dago oraindik Muzik QI Prongatik onatuta.
 \n
 \nEtorkizuneko bertsio batean onartua izatea espero da.</string>
     <string name="infinite_videos">∞ bideo</string>
@@ -571,7 +571,7 @@
     <string name="description_select_enable">Bideo deskripzioaren testua hautatzea gaitu</string>
     <string name="description_select_note">Orain, testua aukeratu dezakezu deskribapenaren barruan. Kontuan izan orriak begiak kliskatu ditzakeela eta estekak ez direla klikagarriak izango hautaketa moduan dagoen bitartean.</string>
     <string name="feed_load_error_terminated">Egilearen kontua itxi da.
-\nNewPipe-k ezingo du etorkizunean jario hau kargatu.
+\nMuzik QI Pro-k ezingo du etorkizunean jario hau kargatu.
 \nKanal honetatik harpidetza kendu nahi duzu\?</string>
     <string name="feed_load_error_account_info">Ezin izan da \'%s\' jarioa kargatu.</string>
     <string name="feed_load_error">Errorea jarioa kargatzean</string>

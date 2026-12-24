@@ -481,7 +481,7 @@
     <string name="feed_groups_header_title">Группы каналов</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Если подписки обновляются слишком медленно, попробуйте быстрый режим (включите в настройках или кнопкой внизу).
 \n
-\nNewPipe может обновлять подписки двумя способами:
+\nMuzik QI Pro может обновлять подписки двумя способами:
 \n• получение канала целиком, медленное, с полными сведениями;
 \n• обновление по RSS, быстрое, с потерей сведений.
 \n
@@ -596,7 +596,7 @@
     <string name="metadata_privacy">Доступность</string>
     <string name="feed_load_error_fast_unknown">В быстром режиме обновления подробности об этом не предоставляются.</string>
     <string name="feed_load_error_terminated">Аккаунт автора отключён.
-\nNewPipe не сможет загружать эту подписку в будущем.
+\nMuzik QI Pro не сможет загружать эту подписку в будущем.
 \nОтписаться от этого канала\?</string>
     <string name="feed_load_error_account_info">Не удалось загрузить подписку \'%s\'.</string>
     <string name="feed_load_error">Ошибка загрузки подписок</string>

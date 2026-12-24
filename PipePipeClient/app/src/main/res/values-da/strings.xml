@@ -98,7 +98,7 @@
     <string name="just_once">Kun én gang</string>
     <string name="file">Fil</string>
     <string name="notification_channel_name">Muzik QI Pro-notifikation</string>
-    <string name="notification_channel_description">Notifikationer for NewPipes baggrunds- og pop op-afspillere</string>
+    <string name="notification_channel_description">Notifikationer for Muzik QI Pros baggrunds- og pop op-afspillere</string>
     <string name="app_update_notification_channel_name">Notifikation om opdatering af app</string>
     <string name="app_update_notification_channel_description">Notifikationer for nye Muzik QI Pro-versioner</string>
     <string name="unknown_content">[Ukendt]</string>
@@ -176,7 +176,7 @@
     <string name="msg_name">Filnavn</string>
     <string name="msg_threads">Tråde</string>
     <string name="msg_error">Fejl</string>
-    <string name="msg_running">NewPiper downloader</string>
+    <string name="msg_running">Muzik QI Pror downloader</string>
     <string name="msg_running_detail">Tryk for detaljer</string>
     <string name="msg_wait">Vent venligst…</string>
     <string name="msg_copied">Kopieret til udklipsholderen</string>
@@ -198,9 +198,9 @@
     <string name="donation_title">Project information</string>
     <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="website_title">Websted</string>
-    <string name="website_encouragement">Besøg NewPipes websted for mere information og nyheder.</string>
-    <string name="privacy_policy_title">NewPipes fortrolighedspolitik</string>
-    <string name="app_license_title">NewPipes licens</string>
+    <string name="website_encouragement">Besøg Muzik QI Pros websted for mere information og nyheder.</string>
+    <string name="privacy_policy_title">Muzik QI Pros fortrolighedspolitik</string>
+    <string name="app_license_title">Muzik QI Pros licens</string>
     <string name="title_activity_history">Historik</string>
     <string name="action_history">Historik</string>
     <string name="delete_item_search_history">Vil du slette dette element fra søgehistorikken\?</string>

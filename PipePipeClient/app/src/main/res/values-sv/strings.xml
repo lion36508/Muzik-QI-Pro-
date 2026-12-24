@@ -77,7 +77,7 @@
     <string name="undo">Ångra</string>
     <string name="play_all">Spela upp alla</string>
     <string name="notification_channel_name">Aviseringar för Muzik QI Pro</string>
-    <string name="notification_channel_description">Aviseringar för PipePipes spelare</string>
+    <string name="notification_channel_description">Aviseringar för Muzik QI Pros spelare</string>
     <string name="unknown_content">[Okänd]</string>
     <string name="youtube_signature_deobfuscation_error">Det gick inte att avkoda videoadressens signatur</string>
     <string name="player_stream_failure">Det gick inte att spela upp den här strömmen</string>
@@ -133,7 +133,7 @@
     <string name="tab_about">Om</string>
     <string name="app_description">Öppen och enkel Android-app för mediastreaming.</string>
     <string name="view_on_github">Project details</string>
-    <string name="app_license_title">NewPipes licens</string>
+    <string name="app_license_title">Muzik QI Pros licens</string>
     <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="contribution_title">Project information</string>
     <string name="title_activity_history">Historik</string>
@@ -213,9 +213,9 @@
     <string name="rename">Byt namn</string>
     <string name="one_item_deleted">1 objekt borttaget.</string>
     <string name="toast_no_player">Ingen app som kan spela upp filen är installerad</string>
-    <string name="privacy_policy_title">NewPipes sekretesspolicy</string>
+    <string name="privacy_policy_title">Muzik QI Pros sekretesspolicy</string>
     <string name="privacy_policy_encouragement">Muzik QI Pro-projektet tar din integritet på största allvar. Appen samlar därför inte in några uppgifter utan ditt medgivande.
-\nNewPipes sekretesspolicy förklarar i detalj vad för data som skickas och lagras när du skickar en kraschrapport.</string>
+\nMuzik QI Pros sekretesspolicy förklarar i detalj vad för data som skickas och lagras när du skickar en kraschrapport.</string>
     <string name="title_last_played">Senast uppspelade</string>
     <string name="title_most_played">Mest uppspelade</string>
     <string name="export_complete_toast">Exporterad</string>
@@ -275,7 +275,7 @@
     <string name="skip_silence_checkbox">Spola framåt under tystnad</string>
     <string name="playback_step">Steg</string>
     <string name="playback_reset">Återställ</string>
-    <string name="start_accept_privacy_policy">För att uppfylla den Europeiska dataskyddsförordningen (GDPR), uppmärksammar vi härmed NewPipes sekretesspolicy. Var god och läs den noggrant.
+    <string name="start_accept_privacy_policy">För att uppfylla den Europeiska dataskyddsförordningen (GDPR), uppmärksammar vi härmed Muzik QI Pros sekretesspolicy. Var god och läs den noggrant.
 \nDu måste acceptera den för att kunna skicka felrapporten.</string>
     <string name="limit_data_usage_none_description">Ingen gräns</string>
     <string name="limit_mobile_data_usage_title">Begränsa upplösningen vid användning av mobildata</string>
@@ -499,7 +499,7 @@
     <string name="hash_channel_name">Avisering för videohashning</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Tycker du att inläsningen av flödet är för långsamt\? Testa i så fall att aktivera snabbinläsning (du kan ändra det i inställningarna eller genom att trycka på knappen nedan).
 \n
-\nNewPipe erbjuder två strategier för att ladda flödet:
+\nMuzik QI Pro erbjuder två strategier för att ladda flödet:
 \n• Att hämta hela den prenumererade kanalen, vilket är långsamt, men komplett.
 \n• Att använda en \"dedicated service endpoint\", vilket är snabbt, men vanligtvis inte komplett.
 \n
@@ -542,7 +542,7 @@
     <string name="chapters">Kapitel</string>
     <string name="feed_load_error_account_info">Det gick inte att läsa in flödet för \"%s\".</string>
     <string name="feed_load_error_terminated">Innehållsskaparens konto har avslutats.
-\nNewPipe kommer framöver inte kunna läsa in detta flöde.
+\nMuzik QI Pro kommer framöver inte kunna läsa in detta flöde.
 \nVill du avsluta din prenumeration på denna kanal\?</string>
     <string name="downloads_storage_ask_summary_no_saf_notice">Du kommer att tillfrågas var varje hämtning ska sparas</string>
     <string name="show_channel_details">Visa kanalinformation</string>
@@ -689,8 +689,8 @@
     <string name="error_sabr_download_muxing">Det gick inte att sammanfoga SABR-medieströmmarna</string>
     <string name="error_sabr_download_storage">Det gick inte att spara SABR-hämtningen</string>
     <string name="error_sabr_download_protocol">Fel i SABR-protokollet</string>
-    <string name="feed_load_error_terminated_new">Innehållsskaparens konto har avslutats.\nPipePipe kommer inte att kunna läsa in det här flödet framöver.\nVill du sluta prenumerera på den här kanalen?</string>
-    <string name="feed_use_dedicated_fetch_method_help_text_new">Tycker du att flödet läses in för långsamt? Prova att aktivera snabbinläsning. Du kan ändra detta i inställningarna eller med knappen nedan.\n\nPipePipe erbjuder två sätt att läsa in flödet:\n• Hämta hela kanalen du prenumererar på. Det är långsamt men ger fullständig information.\n• Använda en särskild tjänsteändpunkt. Det är snabbt men ger vanligtvis inte fullständig information.\n\nSkillnaden är att den snabba metoden ofta saknar viss information, till exempel objektets längd eller typ. Den kan inte skilja mellan livesändningar och vanliga videor och kan ge färre objekt.\n\nYouTube är ett exempel på en tjänst som erbjuder den snabba metoden genom sitt RSS-flöde.\n\nValet handlar alltså om vad du föredrar: snabbhet eller exakt information.</string>
+    <string name="feed_load_error_terminated_new">Innehållsskaparens konto har avslutats.\nMuzik QI Pro kommer inte att kunna läsa in det här flödet framöver.\nVill du sluta prenumerera på den här kanalen?</string>
+    <string name="feed_use_dedicated_fetch_method_help_text_new">Tycker du att flödet läses in för långsamt? Prova att aktivera snabbinläsning. Du kan ändra detta i inställningarna eller med knappen nedan.\n\nMuzik QI Pro erbjuder två sätt att läsa in flödet:\n• Hämta hela kanalen du prenumererar på. Det är långsamt men ger fullständig information.\n• Använda en särskild tjänsteändpunkt. Det är snabbt men ger vanligtvis inte fullständig information.\n\nSkillnaden är att den snabba metoden ofta saknar viss information, till exempel objektets längd eller typ. Den kan inte skilja mellan livesändningar och vanliga videor och kan ge färre objekt.\n\nYouTube är ett exempel på en tjänst som erbjuder den snabba metoden genom sitt RSS-flöde.\n\nValet handlar alltså om vad du föredrar: snabbhet eller exakt information.</string>
     <string name="sponsor_block">SponsorBlock</string>
     <string name="sponsor_block_category_sponsor">Sponsor</string>
     <string name="sponsor_block_category_intro">Paus/introanimation</string>

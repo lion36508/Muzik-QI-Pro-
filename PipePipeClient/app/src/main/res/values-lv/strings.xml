@@ -53,7 +53,7 @@
     <string name="title_activity_history">Vēsture</string>
     <string name="app_license_title">Muzik QI Pro Licence</string>
     <string name="privacy_policy_encouragement">Muzik QI Pro projekts uztver jūsu privātumu ļoti nopietni . Tāpēc lietotne nesavāc datus bez jūsu piekrišanas.
-\nNewPipe privātuma politika sīki izskaidro, kādi dati tiek nosūtīti un uzglabāti, nosūtot kļūdas ziņojumu.</string>
+\nMuzik QI Pro privātuma politika sīki izskaidro, kādi dati tiek nosūtīti un uzglabāti, nosūtot kļūdas ziņojumu.</string>
     <string name="privacy_policy_title">Muzik QI Pro Privātuna Politika</string>
     <string name="website_encouragement">Apmeklēt Muzik QI Pro mājaslapu, lai iegūtu vairāk informācijas un ziņu.</string>
     <string name="website_title">Mājaslapa</string>
@@ -272,7 +272,7 @@
 \nCerams, ka to atbalstīs nākamajā versijā.</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Vai jūs domājat, ka plūsmas atjaunināšana ir pārāk lēna\? Ja tā, mēģiniet iespējot ātro atjaunināšanu (to var mainīt iestatījumos vai nospiežot pogu zemāk).
 \n
-\nNewPipe piedāvā divas plūsmas atjaunināšanas stratēģijas:
+\nMuzik QI Pro piedāvā divas plūsmas atjaunināšanas stratēģijas:
 \n• Notiek visa abonēšanas kanāla iegūšana, kas ir lēna, bet pabeigta.
 \n• izmantojot īpašu servisu, kas ir ātrs, bet parasti nav pilnīgs.
 \n
@@ -601,7 +601,7 @@
     <string name="feed_load_error_account_info">Nevarēja ielādēt straumi priekš \'%s\'.</string>
     <string name="feed_load_error">Kļūda lādējot plūsmu</string>
     <string name="feed_load_error_terminated">Autora konts tika slēgts.
-\nNewPipe turpmāk nevarēs ielādēt šo plūsmu.
+\nMuzik QI Pro turpmāk nevarēs ielādēt šo plūsmu.
 \nVai vēlaties atteikties no šī kanāla abonēšanas\?</string>
     <string name="feed_load_error_fast_unknown">Ātrās straumes režīms nesniedz vairāk informācijas par šo.</string>
     <string name="service_provides_reason">%s dod šādu pamatojumu:</string>

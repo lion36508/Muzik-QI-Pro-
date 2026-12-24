@@ -467,7 +467,7 @@
     <string name="mute">Bisukan</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Apakah Anda merasa pemuatan langganan sangat lambat\? Jika iya, coba nyalakan pemuatan cepat (Anda bisa mengubahnya di dalam pengaturan atau dengan menekan tombol di bawah)
 \n
-\nNewPipe menyediakan dua strategi pemuatan langganan:
+\nMuzik QI Pro menyediakan dua strategi pemuatan langganan:
 \n• Mengambil semua kanal langganan, yang lebih lambat tapi lengkap.
 \n• Menggunakan layanan endpoint khusus, yang lebih cepat namun terkadang tidak lengkap.
 \n
@@ -568,7 +568,7 @@
     <string name="account_terminated">Akun dinonaktifkan</string>
     <string name="feed_load_error_fast_unknown">Mode langganan cepat tidak menyediakan lebih banyak info tentang ini.</string>
     <string name="feed_load_error_terminated">Akun kreator telah dinonaktifkan.
-\nNewPipe tidak akan bisa memuat langganan ini lagi.
+\nMuzik QI Pro tidak akan bisa memuat langganan ini lagi.
 \nApakah Anda ingin berhenti berlangganan channel ini\?</string>
     <string name="feed_load_error_account_info">Tidak bisa memuat langganan untuk \'%s\'.</string>
     <string name="feed_load_error">Galat memuat langganan</string>

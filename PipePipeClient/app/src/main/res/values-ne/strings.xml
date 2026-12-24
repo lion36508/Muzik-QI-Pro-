@@ -484,7 +484,7 @@
 \nएदी तपैंलाई हेर्न परेमा, सेटिंगमा गई “%1$s” सक्षम गर्नुहोस्।</string>
     <string name="video_detail_by">%s द्वारा</string>
     <string name="channel_created_by">%s द्वारा सिर्जना गरिएको</string>
-    <string name="content_not_supported">यो सामग्री अझै NewPipeमा समर्थित छैन।
+    <string name="content_not_supported">यो सामग्री अझै Muzik QI Proमा समर्थित छैन।
 \n…
 \nआशा छ कि भविष्यको संस्करणमा समर्थित हुनेछ।</string>
     <string name="remove_watched_popup_yes_and_partially_watched_videos">हो र आंशिक रूपमा हेरिएको भिडियोहरू</string>

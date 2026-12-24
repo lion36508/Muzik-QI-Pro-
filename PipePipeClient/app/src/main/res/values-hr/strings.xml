@@ -103,7 +103,7 @@
     <string name="settings_file_charset_title">Dozvoljeni znakovi u nazivima datoteka</string>
     <string name="charset_letters_and_digits">Slova i brojevi</string>
     <string name="charset_most_special_characters">Posebni znakovi</string>
-    <string name="title_activity_about">O NewPipeu</string>
+    <string name="title_activity_about">O Muzik QI Prou</string>
     <string name="tab_about">O aplikaciji</string>
     <string name="app_description">Slobodan i mali YouTube program za Android.</string>
     <string name="view_on_github">Project details</string>
@@ -224,7 +224,7 @@
     <string name="one_item_deleted">1 stavka izbrisana.</string>
     <string name="toast_no_player">Nijedan program nije instaliran za reprodukciju ove datoteke</string>
     <string name="website_encouragement">Posjetite web stranicu Muzik QI Pro za više informacija i vijesti.</string>
-    <string name="privacy_policy_title">NewPipeova pravila o privatnosti</string>
+    <string name="privacy_policy_title">Muzik QI Proova pravila o privatnosti</string>
     <string name="title_last_played">Zadnje svirano</string>
     <string name="title_most_played">Najviše svirano</string>
     <string name="export_complete_toast">Izvezeno</string>
@@ -359,7 +359,7 @@
     <string name="error_unable_to_load_comments">Komentare nije moguće učitati</string>
     <string name="close">Zatvori</string>
     <string name="privacy_policy_encouragement">Projekt Muzik QI Pro ozbiljno shvaća tvou privatnost. Stoga program ne prikuplja nikakve podatke bez tvog pristanka.
-\nNewPipe pravila o privatnosti detaljno objašnjavaju koji se podaci šalju i spremaju kad šalješ izvještaje o prekidu rada programa.</string>
+\nMuzik QI Pro pravila o privatnosti detaljno objašnjavaju koji se podaci šalju i spremaju kad šalješ izvještaje o prekidu rada programa.</string>
     <string name="start_accept_privacy_policy">Kako bismo se uskladili s Europskom općom uredbom o zaštiti podataka (GDPR), upozoravamo vas na politiku privatnosti tvrtke Muzik QI Pro. Pažljivo ga pročitajte.
 \nZa slanje izvješća o pogreškama potrebno je prihvatiti politiku privatnosti.</string>
     <string name="enable_playback_resume_title">Nastavi reprodukciju</string>
@@ -529,7 +529,7 @@
     <string name="show_original_time_ago_summary">Izvorni tekstovi usluga bit će vidljivi u elementima prijenosa</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Mislite li da je učitavanje feeda prespor\? Ako je to slučaj, pokušajte omogućiti brzo učitavanje (možete ga promijeniti u postavkama ili pritiskom na donji gumb).
 \n
-\nNewPipe nudi dvije strategije ulaganja feeda:
+\nMuzik QI Pro nudi dvije strategije ulaganja feeda:
 \n• Dohvaćanje cijelog pretplatničkog kanala, koji je spor, ali cjelovit.
 \n• Korištenje namjenske krajnje točke usluge, koja je brza, ali obično nije potpuna.
 \n
@@ -588,7 +588,7 @@
     <string name="account_terminated">Račun ukinut</string>
     <string name="feed_toggle_show_played_items">Prikaži pogledane stavke</string>
     <string name="feed_load_error_terminated">Autorov račun je ukinut.
-\nNewPipe ubuduće neće moći učitavati ovaj feed.
+\nMuzik QI Pro ubuduće neće moći učitavati ovaj feed.
 \nŽelite li otkazati pretplatu na ovaj kanal\?</string>
     <string name="feed_load_error_account_info">Nije moguće učitati feed za \'%s\'.</string>
     <string name="feed_load_error">Pogreška pri učitavanju feeda</string>

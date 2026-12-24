@@ -278,7 +278,7 @@
     <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="privacy_policy_encouragement">Muzik QI Pro võtab privaatsust väga tõsiselt. Seetõttu ei kogu rakendus ilma nõusolekuta mingeid andmeid.
-\nNewPipe privaatsuspoliitika selgitab üksikasjalikult, milliseid andmeid saadetakse ja kogutakse veateate saatmisel.</string>
+\nMuzik QI Pro privaatsuspoliitika selgitab üksikasjalikult, milliseid andmeid saadetakse ja kogutakse veateate saatmisel.</string>
     <string name="enable_disposed_exceptions_title">Teavita elutsüklist väljas vigadest</string>
     <string name="import_soundcloud_instructions">Impordi SoundCloudi profiil trükkides URL või oma ID:
 \n
@@ -585,7 +585,7 @@
     <string name="detail_heart_img_view_description">Südamlik autor</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Kas sinu meelest on voo laadimine aeglane\? Sel juhul proovi lubada kiire laadimine (seda saad muuta seadetes või vajutades allolevat nuppu).
 \n
-\nNewPipe pakub kahte voo laadimise strateegiat:
+\nMuzik QI Pro pakub kahte voo laadimise strateegiat:
 \n• Tellitud kanali täielik, kuid aeglane hankimine.
 \n• Teenuse spetsiaalse lõpp-punkti kasutamine, mis on kiire, kuid tavaliselt mittetäielik.
 \n

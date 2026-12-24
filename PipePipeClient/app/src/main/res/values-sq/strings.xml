@@ -351,7 +351,7 @@
     <string name="tracks">Pistë</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Mendoni se lista po ngarkohet shumë ngadalë\? Nëse po, provoni të aktivizoni ngarkimin e shpejtë (ju mund ta ndryshoni tek aranzhimet ose duke shtypur butonin më poshtë).
 \n
-\nNewPipe ofron dy strategji të ndryshme të ngarkimit:
+\nMuzik QI Pro ofron dy strategji të ndryshme të ngarkimit:
 \n• Të merret i gjithë kanali i abonuar, më e ngadaltë por e plotë
 \n• Të përdoret një shërbim i dedikuar, i cili është i shpejtë por jo i plotë.
 \n
@@ -572,7 +572,7 @@
     <string name="feed_toggle_show_played_items">Shfaq objektet e para</string>
     <string name="feed_load_error_fast_unknown">Modaliteti i feed-it të shpejtë nuk mundëson më tepër informacion mbi këtë.</string>
     <string name="feed_load_error_terminated">Llogaria e autorit është bllokuar.
-\nNewPipe nuk do mund ta ngarkojë këtë feed në të ardhmen.
+\nMuzik QI Pro nuk do mund ta ngarkojë këtë feed në të ardhmen.
 \nA doni të ç\'abonoheni nga ky kanal\?</string>
     <string name="feed_load_error_account_info">Nuk u arrit të ngarkohej feed-i për \'%s\'.</string>
     <string name="feed_load_error">Gabim gjatë ngarkimit të feed-it</string>

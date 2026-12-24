@@ -420,7 +420,7 @@
 \nMustaqbalka in la taageero ayaa la rajaynayaa.</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Soo kicinta bandhiggu aad miyuu u daahayaa\? Haday saas tahay, iskuday furashada qaabka dagdaga ah (waxaad ka baddali kartaa xaga fadhiga ama adoo riixaya batoonka hoose).
 \n
-\nNewPipe wuxuu leeyahay laba qaab oo uu bandhiga usoo furo:
+\nMuzik QI Pro wuxuu leeyahay laba qaab oo uu bandhiga usoo furo:
 \n• Soo kicinta dhamaan rukunka kanaalka, taasoo ah mid culus laakiin dhamaystiran.
 \n• Inuu isticmaalo adeeg hawshan loogu talagalay, taasoo ah mid dagdaga ah laakiin badanaa aan dhamaystirnayn.
 \n
@@ -578,7 +578,7 @@
     <string name="feed_toggle_show_played_items">Tus kuwa ladaawaday</string>
     <string name="feed_load_error_fast_unknown">Nidaamka dagdaga ah faahfaahin dheeraad ah uma hayo shaygan.</string>
     <string name="feed_load_error_terminated">Akoonka soosaaraha waa la joojiyay.
-\nNewPipe ma awoodi doono inuu soo kiciyo bandhiggan mustaqbalka.
+\nMuzik QI Pro ma awoodi doono inuu soo kiciyo bandhiggan mustaqbalka.
 \nMa iska joojin rabtaa rukunka kanaalkan\?</string>
     <string name="feed_load_error_account_info">Lama soo kicin karo bandhigga: \'%s\'.</string>
     <string name="feed_load_error">Khalad ayaa ka dhacay sookicintii</string>

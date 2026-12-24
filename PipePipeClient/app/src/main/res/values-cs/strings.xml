@@ -471,7 +471,7 @@
     <string name="feed_use_dedicated_fetch_method_disable_button">Vypnout rychlý režim</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Zdá se vám načítání příliš pomalé\? Pokud ano, zkuste zapnout rychlé načítání (lze změnit v nastavení nebo stiskem tlačítka níže).
 \n
-\nNewPipe nabízí dvě strategie načítání seznamu novinek
+\nMuzik QI Pro nabízí dvě strategie načítání seznamu novinek
 \n• Stažení celého kanálu vašich odběrů, což je pomalé, ale spolehlivé.
 \n• Použití služby k tomu určené, což je rychlé, ale obvykle neobsahuje všechny potřebné informace.
 \n
@@ -588,7 +588,7 @@
     <string name="account_terminated">Účet uzavřen</string>
     <string name="feed_load_error_fast_unknown">Režim rychlého feedu o tom neposkytuje více informací.</string>
     <string name="feed_load_error_terminated">Autorův účet byl uzavřen.
-\nNewPipe nebude už moci načíst tento feed.
+\nMuzik QI Pro nebude už moci načíst tento feed.
 \nChcete zrušit objednávku tohoto kanálu\?</string>
     <string name="feed_load_error_account_info">Feed pro \'%s\' nemohl být načten.</string>
     <string name="feed_load_error">Chyba při načítání feedu</string>

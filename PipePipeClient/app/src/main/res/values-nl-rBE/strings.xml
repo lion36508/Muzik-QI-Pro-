@@ -283,7 +283,7 @@
     <string name="import_settings">Wilt u ook de instellingen importeren\?</string>
     <string name="privacy_policy_title">Privacybeleid van Muzik QI Pro</string>
     <string name="privacy_policy_encouragement">Het Muzik QI Pro-project neemt privacy serieus. Daarom verzamelt de app geen gegevens zonder uw toestemming.
-\nNewPipe\'s privacybeleid legt gedetailleerd uit welke gegevens verstuurd en opgeslagen worden als u een crashrapport verstuurt.</string>
+\nMuzik QI Pro\'s privacybeleid legt gedetailleerd uit welke gegevens verstuurd en opgeslagen worden als u een crashrapport verstuurt.</string>
     <string name="start_accept_privacy_policy">Om de Europese Algemene Verordening Gegevensbescherming (ook wel: AVG of GDPR) na te leven, wijzen we u op het nieuwe privacybeleid van Muzik QI Pro. Lees dit zorgvuldig.
 \nU moet het beleid aanvaarden om ons het foutrapport te kunnen opsturen.</string>
     <string name="limit_data_usage_none_description">Onbeperkt</string>
@@ -368,7 +368,7 @@
 \nHopelijk zal dit bij een toekomstige versie ondersteund worden.</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Denk je dat het laden van de feed te sloom is\? Zo ja, probeer snel laden in te schakelen (in de instellingen of door op onderstaande knop te drukken).
 \n
-\nNewPipe biedt twee strategieën aan voor het laden van de feed:
+\nMuzik QI Pro biedt twee strategieën aan voor het laden van de feed:
 \n• Het hele abonnementskanaal ophalen, wat sloom maar compleet is.
 \n• Een speciale feed ophalen, wat snel maar meestal incompleet is.
 \n

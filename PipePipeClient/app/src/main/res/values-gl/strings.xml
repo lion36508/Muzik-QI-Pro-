@@ -313,7 +313,7 @@
 \nCon toda esperanza será compatible cunha futura versión.</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Cres que a carga de alimentación é demasiado lenta\? En caso afirmativo, intente habilitar a carga rápida (pode cambiala na configuración ou premendo o botón a continuación).
 \n
-\nNewPipe ofrece dúas estratexias de carga de fontes:
+\nMuzik QI Pro ofrece dúas estratexias de carga de fontes:
 \n• Obtendo toda a canle de subscrición, que é lenta pero completa.
 \n• Usar un punto final de servizo dedicado, rápido pero normalmente non completo.
 \n
@@ -533,7 +533,7 @@
     <string name="recent">Recentes</string>
     <string name="show_thumbnail_title">Mostrar miniatura</string>
     <string name="feed_load_error_terminated">A conta do autor foi eliminada.
-\nNewPipe non poderá acceder a ela no futuro.
+\nMuzik QI Pro non poderá acceder a ela no futuro.
 \nQueres desubscribirte da canle\?</string>
     <string name="never">Nunca</string>
     <string name="wifi_only">Só con Wi-Fi</string>

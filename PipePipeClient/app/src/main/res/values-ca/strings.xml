@@ -579,7 +579,7 @@
     <string name="account_terminated">Usuari suspes</string>
     <string name="feed_toggle_show_played_items">Mostra contingut visualitzat</string>
     <string name="feed_load_error_terminated">El compte de l\'autor ha estat esborrat.
-\nNewPipe no serà capaç de carregar aquest fil en el futur.
+\nMuzik QI Pro no serà capaç de carregar aquest fil en el futur.
 \nUs voleu desubscriure d\'aquest canal\?</string>
     <string name="feed_load_error_account_info">No s\'ha pogut carregar el contingut per \'%s\'.</string>
     <string name="feed_load_error">Error carregant contingut</string>
