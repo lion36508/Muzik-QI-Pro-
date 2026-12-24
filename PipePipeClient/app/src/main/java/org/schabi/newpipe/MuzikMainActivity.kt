@@ -150,6 +150,7 @@ private class HomeScreenState {
     val loadingMore = mutableStateOf(false)
     val activeHomeMoreJob = mutableStateOf<Job?>(null)
     val feedError = mutableStateOf<String?>(null)
+    val retryGeneration = mutableStateOf(0)
 }
 
 private data class ExternalDetailData(
@@ -549,6 +550,7 @@ private fun ExternalDetailPage(
     var loading by remember(url) { mutableStateOf(false) }
     var loadingMore by remember(url) { mutableStateOf(false) }
     var error by remember(url) { mutableStateOf<String?>(null) }
+    var retryGeneration by remember(url) { mutableStateOf(0) }
 
     fun loadMore(detailItem: ExternalDetailData) {
         val page = detailItem.nextPage ?: return
@@ -584,7 +586,7 @@ private fun ExternalDetailPage(
 
     BackHandler(enabled = true, onBack = onBack)
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, retryGeneration) {
         if (url.isBlank()) {
             error = context.getString(R.string.muzik_detail_no_link)
             return@LaunchedEffect
@@ -697,7 +699,12 @@ private fun ExternalDetailPage(
         }
         if (error != null) {
             item {
-                Text(error!!, color = MaterialTheme.colorScheme.error)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(error!!, color = MaterialTheme.colorScheme.error)
+                    Button(onClick = { retryGeneration += 1 }, enabled = !loading) {
+                        Text(stringResource(R.string.retry))
+                    }
+                }
             }
         }
         detail?.let { detailItem ->
@@ -842,6 +849,7 @@ private fun HomePage(
     var loadingMore by homeState.loadingMore
     var activeHomeMoreJob by homeState.activeHomeMoreJob
     var feedError by homeState.feedError
+    var retryGeneration by homeState.retryGeneration
 
     DisposableEffect(homeState) {
         onDispose {
@@ -889,8 +897,8 @@ private fun HomePage(
         }
     }
 
-    LaunchedEffect(serviceId) {
-        if (feed?.serviceId == serviceId) {
+    LaunchedEffect(serviceId, retryGeneration) {
+        if (feed?.serviceId == serviceId && feedError == null) {
             return@LaunchedEffect
         }
         activeHomeMoreJob?.cancel()
@@ -1006,6 +1014,9 @@ private fun HomePage(
             }
             if (feedError != null) {
                 Text(feedError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { retryGeneration += 1 }, enabled = !loading) {
+                    Text(stringResource(R.string.retry))
+                }
             } else if (loading) {
                 Text(stringResource(R.string.muzik_home_loading), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
@@ -1277,6 +1288,9 @@ private fun SearchPage(
         }
         if (error != null) {
             Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = { submitSearch() }, enabled = query.isNotBlank() && !loading) {
+                Text(stringResource(R.string.retry))
+            }
         }
         if (!loading && visibleResults.isEmpty() && error == null) {
             Text(
