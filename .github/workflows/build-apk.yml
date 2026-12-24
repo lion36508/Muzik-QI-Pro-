@@ -121,6 +121,24 @@ jobs:
           fi
           echo "BUILD_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      - name: Brand all localized Android strings
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/brand_localized_strings.py
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            git fetch origin main
+            git merge --ff-only origin/main
+            git add PipePipeClient/app/src/main/res/values*/strings.xml
+            if ! git diff --cached --quiet; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git commit -m "brand: update localized Muzik QI Pro strings"
+              git push origin HEAD:main
+            fi
+          fi
+          echo "BUILD_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
       - name: Detect optional release-signing secrets
         id: signing
         shell: bash
@@ -184,12 +202,21 @@ jobs:
           done
 
           primary=""
+          # Prefer the true all-ABI APK; use arm64 only as a defensive fallback.
           for apk in "${apks[@]}"; do
-            if [[ "$apk" == *arm64-v8a*.apk ]]; then
+            if [[ "$apk" == *universal*.apk ]]; then
               primary="$apk"
               break
             fi
           done
+          if [[ -z "$primary" ]]; then
+            for apk in "${apks[@]}"; do
+              if [[ "$apk" == *arm64-v8a*.apk ]]; then
+                primary="$apk"
+                break
+              fi
+            done
+          fi
           if [[ -z "$primary" ]]; then
             primary="${apks[0]}"
           fi
@@ -220,7 +247,7 @@ jobs:
           body: |
             Automated Muzik QI Pro build from commit ${{ env.BUILD_SHA }}.
 
-            The primary APK is an ABI-specific installable build. Other ABI APKs are included under the release assets and workflow artifact.
+            The primary APK is the universal all-ABI installable build. ABI-specific APKs are also included under the release assets and workflow artifact.
           files: |
             dist/Muzik_QI_Pro_v1.0.0.apk
             dist/abi/*.apk
@@ -228,3 +255,20 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           prerelease: true
+
+      - name: Remove legacy PipePipe release assets
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/latest-build" --jq '.id')"
+          mapfile -t legacy_asset_ids < <(
+            gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" \
+              --jq '.[] | select(.name | startswith("PipePipe_")) | .id'
+          )
+          for asset_id in "${legacy_asset_ids[@]}"; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+            echo "Removed legacy release asset id=$asset_id"
+          done
