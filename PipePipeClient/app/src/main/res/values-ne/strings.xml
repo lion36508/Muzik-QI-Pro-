@@ -142,7 +142,7 @@
     <string name="restore_defaults">फेरी पहिलाकै अवस्थामा लैजाऊ</string>
     <string name="restore_defaults_confirmation">तपाईं पूर्वनिर्धारित पुनर्स्थापना गर्न चाहनुहुन्छ\?</string>
     <string name="sorry_string">माफ गर्नुहोस्, त्यस्तो हुनु हुँदैनथियो।</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">ई-मेल मार्फत यो त्रुटि रिपोर्ट</string>
     <string name="error_snackbar_message">माफ गर्नुहोस्, केही त्रुटिहरू भयो।</string>
     <string name="error_snackbar_action">रिपोर्ट</string>
     <string name="what_device_headline">जानकारी:</string>
@@ -203,11 +203,11 @@
     <string name="title_activity_about">न्यू पाइपको बारेमा</string>
     <string name="tab_about">बारेमा</string>
     <string name="app_description">(Android) एन्ड्रोइडमा निःशुल्क लाइटवेट स्ट्रिमिंग।</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">योगदान</string>
+    <string name="contribution_encouragement">तपाईं को विचार छ कि छैन; अनुवाद, डिजाइन परिवर्तन, कोड सफाई, वा वास्तविक भारी कोड परिवर्तन-मद्दत सधैं छ स्वागत गर्दछौं। अधिक राम्रो यो हुन्छ गरिन्छ!</string>
+    <string name="view_on_github">(GitHub)गिटहबमा हेर्नुहोस्</string>
+    <string name="donation_title">दान</string>
+    <string name="donation_encouragement">(Muzik QI Pro)न्यु पाइप तपाईं ल्याउन सबै भन्दा राम्रो प्रयोगकर्ता अनुभव आफ्नो स्वतन्त्र समय खर्च स्वयंसेवकहरु विकास गरिएको छ। Muzik QI Pro अझ राम्रो तिनीहरू एक कप कफी आनन्द गर्दा बनाउन मद्दत विकासकर्ताहरूले फिर्ता दिनुहोस्।</string>
     <string name="website_title">वेबसाइट</string>
     <string name="website_encouragement">थप जानकारी र समाचार लागि Muzik QI Pro वेबसाइट मा जानुहोस्।</string>
     <string name="privacy_policy_title">Muzik QI Pro गोपनीयता नीति</string>

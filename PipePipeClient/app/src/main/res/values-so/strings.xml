@@ -156,11 +156,11 @@
 \nSiyaasada sir-dhawrka Muzik QI Pro ayaa si faahfaahsan u sharaxda wixii xog ah ee la diro lana kaydiyo markaad cilad farsamo wariso.</string>
     <string name="website_encouragement">Booqo website-ka Muzik QI Pro si aad xog intaas dheer iyo warar uhesho.</string>
     <string name="website_title">Website-ka</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="donation_title">Project information</string>
-    <string name="view_on_github">Project details</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="donation_encouragement">Muzik QI Pro waxaa sameeyay dad iskood isku xilqaamay oo wakhtiga ay xorta yihiin qayb kamid ah ku kharash gareeya inay kuu keenaan wax markaad isticmaalayso aad ku qanacdo. U fidi taageero sameeyaasha appka si ay Muzik QI Pro xataa sidan oga sii fiicneeyaan.</string>
+    <string name="donation_title">Ugu Deeq</string>
+    <string name="view_on_github">Xaga GitHub fur</string>
+    <string name="contribution_encouragement">Hadaad hayso fikrado; rogid, qaab baddal, nadiifin koodh, ama koodhka ood si wayn wax oga badashaa—caawinta marwalba waa lasoo dhawaynayaa. Waxbadan hadii la qabto waxbadan ayaa fiicnaan!</string>
+    <string name="contribution_title">Kusoo Kordhin</string>
     <string name="app_description">App bilaash ah oo fudud looguna talagalay in Androidka wax loogu daawado.</string>
     <string name="tab_about">Kusaabsan Muzik QI Pro</string>
     <string name="title_activity_about">Kusaabsan Muzik QI Pro</string>
@@ -242,10 +242,10 @@
     <string name="what_device_headline">Xogta:</string>
     <string name="error_snackbar_action">Wari</string>
     <string name="error_snackbar_message">Waan ka xunahay, waxbaa khaldamay.</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_open_github_notice">Fadlan hubi in arin cilladdan ka hadlaya horay loo wariyay. Marka wax horay u jiray la wariyo markale, wakhti ayaad naga qaadaysaa wakhtigaas oo aan cilada ku sixi la hayn.</string>
+    <string name="error_report_open_issue_button_text">Ku wari xaga GitHub-ka</string>
+    <string name="copy_for_github">Koobiyee warka oo diyaarsan</string>
+    <string name="error_report_button_text">Khaladkan email ahaan ku warceli</string>
     <string name="sorry_string">Waan ka xunahay, sidaa inay dhacdo ma ahayn.</string>
     <string name="permission_display_over_apps">U ogolow appka inuu dul fuulo applicationada kale</string>
     <string name="restore_defaults_confirmation">Ma rabtaa inaad sidii hore kuceliso\?</string>

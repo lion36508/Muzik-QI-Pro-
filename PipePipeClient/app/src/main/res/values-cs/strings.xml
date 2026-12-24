@@ -55,7 +55,7 @@
     <string name="what_happened_headline">Co se stalo:</string>
     <string name="error_snackbar_action">Nahlásit</string>
     <string name="sorry_string">Omlouváme se, tohle se nemělo stát.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Nahlásit tuto chybu přes e-mail</string>
     <string name="error_snackbar_message">Omlouváme se, něco se pokazilo.</string>
     <string name="app_ui_crash">Aplikace/UI spadlo</string>
     <string name="could_not_setup_download_menu">Nepodařilo se nastavit menu stahování</string>
@@ -131,10 +131,10 @@
     <string name="title_activity_about">O Muzik QI Pro</string>
     <string name="tab_about">O aplikaci</string>
     <string name="app_description">Svobodné a nenáročné streamování v Androidu.</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Zobraz na GitHubu</string>
     <string name="app_license_title">Licence Muzik QI Pro</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Pokud máte nápady na zlepšení jako; překlad, změny designu, vylepšování kódu nebo opravdu velké změny kódu - pomoc je vždy vítána. Čím více se udělá, tím lepší to bude!</string>
+    <string name="contribution_title">Podílet se</string>
     <string name="title_activity_history">Historie</string>
     <string name="action_history">Historie</string>
     <string name="play_all">Přehrát vše</string>
@@ -159,8 +159,8 @@
     <string name="unknown_content">[Neznámý]</string>
     <string name="start_here_on_background">Začít přehrávat na pozadí</string>
     <string name="start_here_on_popup">Začít přehrávat v pop-upu</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_title">Přispět</string>
+    <string name="donation_encouragement">Muzik QI Pro je vyvíjen dobrovolníky, kteří tráví svůj volný čas, aby vaše zkušenost s aplikací byla co nejlepší. Vraťte vývojářům něco zpět, aby mohli Muzik QI Pro dále zlepšovat a zároveň si vychutnat šálek kávy.</string>
     <string name="website_title">Webová stránka</string>
     <string name="website_encouragement">Pro další informace a novinky navštivte webovou stránku Muzik QI Pro.</string>
     <string name="default_content_country_title">Země výchozího obsahu</string>
@@ -505,9 +505,9 @@
     <string name="feed_group_show_only_ungrouped_subscriptions">Ukázat jen neseskupené objednávky</string>
     <string name="no_playlist_bookmarked_yet">Zatím žádné záložky playlistů</string>
     <string name="select_a_playlist">Vybrat playlist</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_github_notice">Prosím, ověřte, zda chyba již existuje. Pokud založíte duplikovaný tiket, obíráte nás o čas, který bychom mohli věnovat řešení skutečných chyb.</string>
+    <string name="error_report_open_issue_button_text">Nahlásit na GitHubu</string>
+    <string name="copy_for_github">Zkopírovat formátované hlášení</string>
     <string name="search_showing_result_for">Ukazuji výsledky pro: %s</string>
     <string name="never">Nikdy</string>
     <string name="wifi_only">Pouze na Wi-Fi</string>

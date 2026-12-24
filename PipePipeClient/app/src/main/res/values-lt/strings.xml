@@ -52,7 +52,7 @@
     <string name="could_not_setup_download_menu">Negalima sutvarkyti atsisiuntimų meniu</string>
     <string name="app_ui_crash">Programėlė/ vartotojo sąsaja nulūžo</string>
     <string name="sorry_string">Atsiprašome, taip neturėjo įvykti.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Pranešti apie šią klaidą el. paštu</string>
     <string name="error_snackbar_message">Atsiprašome, kažkas ne taip.</string>
     <string name="error_snackbar_action">Ataskaita</string>
     <string name="what_device_headline">Informacija:</string>
@@ -136,11 +136,11 @@
     <string name="title_activity_about">Apie Muzik QI Pro</string>
     <string name="tab_about">Apie</string>
     <string name="app_description">Nemokama, atviro kodo transliacijų peržiūros programėlė Android sistemai.</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Prisidėti</string>
+    <string name="contribution_encouragement">Jei turite idėjų dėl: vertimų, išvaizdos pakeitimų, kodo supaprastinimo, arba rimtų kodo pakeitimų - pagalba visada laukiama!</string>
+    <string name="view_on_github">Peržiūrėti per GitHub</string>
+    <string name="donation_title">Paremti</string>
+    <string name="donation_encouragement">Muzik QI Pro yra vystoma savanorių, kurie skiria savo laisvą laiką, kad sukurtų geriausią patirtį Jums. Dabar yra laikas paremti juos, kad kūrėjai galėtų Muzik QI Pro paversti dar geresne programėle.</string>
     <string name="website_title">Interneto puslapis</string>
     <string name="website_encouragement">Kad sužinotumėte daugiau apie Muzik QI Pro apsilankykite mūsų interneto puslapyje.</string>
     <string name="app_license_title">Muzik QI Pro licencija</string>
@@ -247,8 +247,8 @@
     <string name="description_tab_description">Aprašymas</string>
     <string name="related_items_tab_description">Susiję įrašai</string>
     <string name="comments_tab_description">Komentarai</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_issue_button_text">Pranešti per GitHub</string>
+    <string name="copy_for_github">Kopijuoti formatuotą pranešimą</string>
     <string name="permission_display_over_apps">Suteikti leidimą rodyti virš kitų programų</string>
     <string name="restore_defaults_confirmation">Ar norite atstatyti numatytuosius\?</string>
     <string name="restore_defaults">Atstatyti numatytuosius</string>
@@ -471,7 +471,7 @@
     <string name="toast_no_player">Šio failo atkūrimui nėra įdiegtos programos</string>
     <string name="recaptcha_done_button">Atlikta</string>
     <string name="subtitle_activity_recaptcha">Paspauskite \"atlikta\" kai išspręsta</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_github_notice">Patikrinkite ar apie problemą su kuria susidūrėte dar nėra pranešta. Sukurdami kelis pranešimus apie tą pačią problemą atimate iš mūsų laiką kurį galėtume skirti klaidų taisymui.</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Ar manote, kad kanalas kraunamas per lėtai\? Jei taip, pabandykite įjungti greitąjį įkrovimą (tai galite pakeisti nustatymuose arba paspaudę toliau esantį mygtuką).
 \n
 \n\"Muzik QI Pro\" siūlo dvi kanalo įkėlimo strategijas:

@@ -35,7 +35,7 @@
     <string name="content_not_available">Вміст недоступний</string>
     <string name="could_not_setup_download_menu">Не вдалося налаштувати меню завантаження</string>
     <string name="sorry_string">Перепрошуємо, цього не мало статися.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Надіслати звіт про помилки е-поштою</string>
     <string name="error_snackbar_message">Вибачте, щось пішло не так.</string>
     <string name="error_snackbar_action">Звіт</string>
     <string name="what_device_headline">Інформація:</string>
@@ -126,9 +126,9 @@
     <string name="charset_letters_and_digits">Букви та цифри</string>
     <string name="charset_most_special_characters">Більшість спеціальних символів</string>
     <string name="title_activity_about">Про Muzik QI Pro</string>
-    <string name="contribution_title">Project information</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
+    <string name="contribution_title">Посприяти</string>
+    <string name="view_on_github">Переглянути на GitHub</string>
+    <string name="donation_title">Фінансова допомога</string>
     <string name="website_title">Вебсайт</string>
     <string name="title_activity_history">Історія</string>
     <string name="export_complete_toast">Експортовано</string>
@@ -169,7 +169,7 @@
     <string name="rename">Перейменувати</string>
     <string name="tab_about">Про застосунок</string>
     <string name="app_description">Вільне та легке потокове програвання на Android.</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_encouragement">Які б не були ваші ідеї: переклад, дизайн, легкий чи глобальний рефакторинг — будь-яка допомога завжди у пригоді. Що більше зроблено, то ліпшим стає Muzik QI Pro!</string>
     <string name="settings_category_debug_title">Зневадження</string>
     <string name="empty_subscription_feed_subtitle">Нічого немає… чути лише цвіркунів</string>
     <string name="no_views">Немає переглядів</string>
@@ -179,7 +179,7 @@
         <item quantity="many">%s переглядів</item>
     </plurals>
     <string name="title_activity_recaptcha">Перевірка reCAPTCHA</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_encouragement">Muzik QI Pro розроблений добровольцями, які витрачають власний час заради вашого задоволення. Допоможіть розробникам зробити Muzik QI Pro ще ліпшим, насолоджуючись філіжанкою кави.</string>
     <string name="website_encouragement">Завітайте на офіційний сайт Muzik QI Pro, щоб отримати більше інформації та новин.</string>
     <string name="app_license_title">Ліцензія Muzik QI Pro</string>
     <string name="action_history">Історія</string>
@@ -502,9 +502,9 @@
     <string name="search_showing_result_for">Результати для: %s</string>
     <string name="channel_created_by">Створено %s</string>
     <string name="feed_group_show_only_ungrouped_subscriptions">Показати лише незгруповані підписки</string>
-    <string name="copy_for_github">Copy error report</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="copy_for_github">Скопіювати відформатований звіт</string>
+    <string name="error_report_open_issue_button_text">Повідомити на GitHub</string>
+    <string name="error_report_open_github_notice">Перевірте, будь ласка, чи проблема що спричинила збій вже відома спільноті та розробникам. Дублюючи запити на вирішення помилок ви забираєте час розробників, який можна було б витратити на розв\'язання наявних проблем.</string>
     <string name="select_a_playlist">Вибрати добірку</string>
     <string name="no_playlist_bookmarked_yet">Жодну добірку ще не додано</string>
     <string name="playlist_page_summary">Сторінка добірки</string>

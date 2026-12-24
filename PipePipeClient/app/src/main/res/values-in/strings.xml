@@ -36,7 +36,7 @@
     <string name="content_not_available">Konten tidak tersedia</string>
     <string name="could_not_setup_download_menu">Tidak bisa menyiapkan menu unduh</string>
     <string name="sorry_string">Maaf, hal tersebut seharusnya tidak terjadi.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Laporkan kesalahan via surel</string>
     <string name="error_snackbar_message">Maaf, telah terjadi kesalahan.</string>
     <string name="error_snackbar_action">Lapor</string>
     <string name="what_device_headline">Info:</string>
@@ -92,10 +92,10 @@
     <string name="title_activity_about">Tentang Muzik QI Pro</string>
     <string name="tab_about">Tentang</string>
     <string name="app_description">Aplikasi video daring yang bebas dan ringan untuk Android.</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Lihat di GitHub</string>
     <string name="app_license_title">Lisensi Muzik QI Pro</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Terlepas apakah Anda memiliki ide untuk; terjemahan, perubahan desain, pembersihan kode, atau perubahan kode yang signifikan, segala bantuan akan selalu diterima. Semakin banyak akan semakin baik jadinya!</string>
+    <string name="contribution_title">Kontribusi</string>
     <string name="subscribe_button_title">Berlangganan</string>
     <string name="subscribed_button_title">Disubscribe</string>
     <string name="fragment_feed_title">Apa Yang Baru</string>
@@ -159,8 +159,8 @@
     <string name="create">Buat</string>
     <string name="dismiss">Abaikan</string>
     <string name="rename">Ubah nama</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_title">Donasi</string>
+    <string name="donation_encouragement">Muzik QI Pro dikembangkan oleh relawan yang menyisihkan waktu untuk memberi Anda pengalaman terbaik. Segala dukungan kepada pengembang akan membuat Muzik QI Pro menjadi lebih baik sambil menikmati secangkir kopi.</string>
     <string name="website_title">Situs Web</string>
     <string name="website_encouragement">Kunjungi situs web Muzik QI Pro untuk info dan berita.</string>
     <string name="delete_item_search_history">Apakah Anda ingin menghapus item ini dari riwayat pencarian\?</string>
@@ -481,9 +481,9 @@
     <string name="video_detail_by">Oleh %s</string>
     <string name="channel_created_by">Dibuat oleh %s</string>
     <string name="detail_sub_channel_thumbnail_view_description">Thumbnail avatar channel</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_github_notice">Harap periksa apakah masalah yang sama sudah ada atau belum. Ketika laporan Anda ternyata sudah ada, Anda membuat kami menghabiskan waktu yang seharusnya bisa kami gunakan untuk meningkatkan aplikasi menjadi lebih baik.</string>
+    <string name="error_report_open_issue_button_text">Laporkan di GitHub</string>
+    <string name="copy_for_github">Salin laporan dengan format</string>
     <string name="search_showing_result_for">Menampilkan hasil untuk: %s</string>
     <string name="playlist_page_summary">Halaman daftar putar</string>
     <string name="feed_group_show_only_ungrouped_subscriptions">Hanya tampilkan langganan tanpa grup</string>

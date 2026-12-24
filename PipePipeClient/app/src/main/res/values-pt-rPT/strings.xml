@@ -16,7 +16,7 @@
     <string name="default_popup_resolution_title">Resolução padrão para janela popup</string>
     <string name="could_not_import_all_files">Aviso: não foi possível importar todos os ficheiros.</string>
     <string name="download_already_running">Já existe uma descarga em curso com este nome</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Ver no GitHub</string>
     <string name="main_page_content">Conteúdo da página principal</string>
     <string name="error_progress_lost">Progresso perdido, o ficheiro foi eliminado</string>
     <string name="channel_unsubscribed">Canal não subscrito</string>
@@ -91,7 +91,7 @@
     <string name="blank_page_summary">Página vazia</string>
     <string name="playlist_no_uploader">Geração automática (não foi encontrado nenhum enviador)</string>
     <string name="default_resolution_title">Resolução padrão</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_issue_button_text">Reportar no GitHub</string>
     <string name="detail_likes_img_view_description">Gosto</string>
     <string name="download_path_title">Pasta para os ficheiros de vídeo</string>
     <string name="subtitle_activity_recaptcha">Prima \"Feito\" ao resolver</string>
@@ -164,7 +164,7 @@
     <string name="minimize_on_exit_background_description">Ativar reprodutor em segundo plano</string>
     <string name="autoplay_title">Reprodução automática</string>
     <string name="peertube_instance_add_exists">Instância já existe</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_encouragement">Muzik QI Pro é desenvolvido por voluntários que utilizam o seu tempo livre para nos proporcionar a melhor experiência. Retribua para ajudar os programadores a tornarem Muzik QI Pro ainda melhor.</string>
     <string name="auto_queue_summary">Continuar (sem repetição) a fila de reprodução anexando um vídeo relacionado</string>
     <string name="always">Sempre</string>
     <string name="start_accept_privacy_policy">Para cumprir com o Regulamento Geral da Proteção de Dados (RGPD), chamamos a sua atenção para a política de privacidade do Muzik QI Pro. Por favor, leia com atenção.
@@ -184,7 +184,7 @@
     <string name="generate_unique_name">Gerar nome único</string>
     <string name="minimize_on_exit_summary">Ação a executar ao trocar para outra aplicação a partir do menu principal - %s</string>
     <string name="info_labels">O quê:\\nPedido:\\nIdioma do conteúdo:\\nPaís do conteúdo\\nIdioma da app\\nServiço:\\nHora GMT:\\nPacote:\\nVersão:\\nVersão do SO:</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_encouragement">Se tem ideias para: tradução, alterações de desenho, limpeza de código, ou alterações significativas no código fonte - todas as ajudas são bem-vindas. Quanto mais se faz, melhor ficará!</string>
     <string name="settings_category_clear_data_title">Limpar dados</string>
     <string name="just_once">Apenas uma vez</string>
     <string name="feed_subscription_not_loaded_count">Não carregado: %d</string>
@@ -217,7 +217,7 @@
         <item quantity="other">%s ouvintes</item>
     </plurals>
     <string name="delete_search_history_alert">Remover todo o histórico de pesquisas\?</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Reportar erro por e-mail</string>
     <string name="tab_choose">Escolher separador</string>
     <string name="volume_gesture_control_summary">Utilizar gestos para controlar o volume do reprodutor</string>
     <string name="grid">Grelha</string>
@@ -282,7 +282,7 @@
     <string name="preferred_open_action_settings_title">Ação de \'Abrir\' preferida</string>
     <string name="charset_letters_and_digits">Letras e dígitos</string>
     <string name="enable_leak_canary_summary">A monitorização de memória pode tornar a aplicação instável</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="copy_for_github">Copiar relatório formatado</string>
     <string name="resize_zoom">Ampliar</string>
     <string name="file_name_empty_error">O nome do ficheiro não pode estar vazio</string>
     <string name="video_detail_by">Por %s</string>
@@ -360,7 +360,7 @@
     <string name="start">Iniciar</string>
     <string name="download_already_pending">Existe uma descarga pendente com este nome</string>
     <string name="what_happened_headline">O que ocorreu:</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_title">Participar</string>
     <string name="controls_background_title">Segundo plano</string>
     <string name="unknown_content">[Desconhecido]</string>
     <string name="peertube_instance_url_help">Encontre as instâncias que gosta em %s</string>
@@ -452,8 +452,8 @@
     <string name="always_ask_open_action">Perguntar sempre</string>
     <string name="error_timeout">Ligação expirada</string>
     <string name="settings_category_appearance_title">Aparência</string>
-    <string name="donation_title">Project information</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="donation_title">Doar</string>
+    <string name="error_report_open_github_notice">Verifique se o seu erro já foi reportado. A criação de erros em duplicado tira-nos tempo que pode ser utilizado para corrigir os erros.</string>
     <string name="content_not_available">Conteúdo indisponível</string>
     <string name="subscribed_button_title">Subscrito</string>
     <string name="thumbnail_cache_wipe_complete_notice">Cache de imagens limpa</string>

@@ -113,7 +113,7 @@
     <string name="network_error">நெட்வொர்க் பிழை</string>
     <string name="app_ui_crash">செயலி நிறுத்தப்பட்டது</string>
     <string name="sorry_string">மன்னிக்கவும்.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">மின்னஞ்சல் மூலம் இப்பிழையைப் புகாரளி</string>
     <string name="what_happened_headline">என்ன நடந்தது:</string>
     <string name="your_comment">உங்கள் கருத்து:</string>
     <string name="detail_dislikes_img_view_description">வெறுப்புகள்</string>
@@ -254,9 +254,9 @@
     <string name="invalid_file">கோப்பு இல்லை அ அதனை எழுதபடிக்கும் அனுமதி குறைகிறது</string>
     <string name="no_streams_available_download">பதிவிறக்கா எப்பாய்வும் கிடைக்கவில்லை</string>
     <string name="saved_tabs_invalid_json">சேமித்த தாவல்களை வாசிக்க முடியவில்லை, ஆக இயல்பிருப்புகளைப் பயன்படுத்துகிறது</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_issue_button_text">GitHub இல் புகாரளி</string>
     <string name="external_player_unsupported_link_type">இவ்வகை தொடுப்புகளைப் புற இயக்கிகள் ஆதரக்கா</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="copy_for_github">வடிவமைக்கப்பட்ட அறிக்கையை நகலெடு</string>
     <string name="permission_display_over_apps">பிற செயலிகள் மீது காட்டும் அனுமதி கொடு</string>
     <string name="preferred_player_fetcher_notification_message">கோரிய உள்ளடக்கத்தை ஏற்றுகிறது</string>
     <string name="auto">தானாக</string>

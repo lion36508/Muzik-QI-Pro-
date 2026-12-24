@@ -74,7 +74,7 @@
     <string name="player_unrecoverable_failure">Критичен проблем с плейъра</string>
     <string name="player_recoverable_failure">Опит за възстановяване от възникналия проблем с плейъра</string>
     <string name="sorry_string">Съжаляваме, това не би трябвало да се случва.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Докладвай за грешката чрез имейл</string>
     <string name="error_snackbar_message">Съжаляваме, възникнаха някои грешки.</string>
     <string name="error_snackbar_action">Доклад</string>
     <string name="what_device_headline">Инфо:</string>
@@ -120,7 +120,7 @@
     <string name="title_activity_about">За Muzik QI Pro</string>
     <string name="tab_about">Относно приложението</string>
     <string name="app_description">Безплатно и леко поточно предаване за Android.</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Виж в GitHub</string>
     <string name="controls_download_desc">Изтегляне на стрийм файл</string>
     <string name="show_info">Покажи инфо</string>
     <string name="tab_bookmarks">Отметнати плейлисти</string>
@@ -168,10 +168,10 @@
     <string name="create">Създай</string>
     <string name="dismiss">Откажи</string>
     <string name="toast_no_player">Няма инсталирано приложение, което да изпълни този файл</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Съдействайте</string>
+    <string name="contribution_encouragement">За всичко, което се сетите: превод, промени по дизайна, изчистване на кода или много сериозни промени по кода – помощта е винаги добре дошла. Колкото повече развитие, толкова по-добре!</string>
+    <string name="donation_title">Направете дарение</string>
+    <string name="donation_encouragement">Muzik QI Pro се разработва от доброволци, които отделят от своето време, за да предоставят най-доброто потребителско изживяване. Включете се в разработката като почерпите разработчиците с една чашка кафе, които да изпият, докато правят Muzik QI Pro още по-добро приложение.</string>
     <string name="website_title">Уебсайт</string>
     <string name="website_encouragement">Посетете сайта на Muzik QI Pro за повече информация и новини.</string>
     <string name="privacy_policy_title">Политиката на Muzik QI Pro за личните данни</string>
@@ -344,7 +344,7 @@
 \nПоради новите политики на YouTube за видеа с възрастови ограничения, Muzik QI Pro не може да достъпи нито един от видеопотоците на това видео и не може да го възпроизведе.</string>
     <string name="dont_show">Не показвай</string>
     <string name="local_search_suggestions">Местни предложения за търсене</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_github_notice">Моля проверете дали има създадена дискусия за срив като този. Постъпилите дубликати са в ущърб на така ценното време за разработка.</string>
     <string name="show_meta_info_title">Показване на метаданни</string>
     <string name="grid">Мрежа</string>
     <string name="list">Списък</string>
@@ -423,8 +423,8 @@
     <string name="remote_search_suggestions">Предложения от сървъра</string>
     <string name="peertube_instance_add_title">Добави инстанция</string>
     <string name="videos_string">Видеа</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_issue_button_text">Доклад в GitHub</string>
+    <string name="copy_for_github">Копиране във форматиран вид</string>
     <string name="infinite_videos">∞ клипове</string>
     <string name="more_than_100_videos">100+ видеа</string>
     <string name="recovering">възстановяване</string>

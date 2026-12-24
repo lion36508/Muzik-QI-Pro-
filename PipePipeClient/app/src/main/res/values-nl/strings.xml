@@ -38,7 +38,7 @@
     <string name="could_not_setup_download_menu">Kan downloadmenu niet instellen</string>
     <string name="detail_likes_img_view_description">Vind-ik-leuks</string>
     <string name="sorry_string">Sorry, dit had niet mogen gebeuren.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Deze fout melden via e-mail</string>
     <string name="error_snackbar_message">Sorry, er is iets fout gegaan.</string>
     <string name="error_snackbar_action">Melden</string>
     <string name="what_device_headline">Informatie:</string>
@@ -89,10 +89,10 @@
     <string name="title_activity_about">Over Muzik QI Pro</string>
     <string name="tab_about">Over</string>
     <string name="app_description">Open source en lichtgewicht streaming voor Android.</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Bekijken op GitHub</string>
     <string name="app_license_title">Licentie van Muzik QI Pro</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Hulp is altijd welkom. Of je nu nieuwe ideeën hebt, vertalingen kan aanleveren, wijzigingen in het ontwerp kan verrichten, code kan opschonen of van grote wijzigingen voorzien. Hoe meer hulp, hoe beter het wordt!</string>
+    <string name="contribution_title">Bijdragen</string>
     <string name="settings_category_downloads_title">Download</string>
     <string name="settings_file_charset_title">Toegestane tekens in bestandsnamen</string>
     <string name="charset_letters_and_digits">Letters en cijfers</string>
@@ -156,8 +156,8 @@
     <string name="unknown_content">[Onbekend]</string>
     <string name="start_here_on_background">Begin hier met afspelen in de achtergrond</string>
     <string name="start_here_on_popup">Begin met afspelen in pop-up</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_title">Doneren</string>
+    <string name="donation_encouragement">Muzik QI Pro wordt door vrijwilligers in hun vrije tijd ontwikkeld om jou de beste ervaring te brengen. Geef wat terug zodat onze ontwikkelaars Muzik QI Pro nóg beter kunnen maken terwijl ze van hun kopje koffie genieten.</string>
     <string name="website_title">Website</string>
     <string name="website_encouragement">Bezoek de website van Muzik QI Pro voor meer informatie en het laatste nieuws.</string>
     <string name="default_content_country_title">Standaard inhoudsland</string>
@@ -495,9 +495,9 @@
     <string name="feed_group_show_only_ungrouped_subscriptions">Toon enkel ongegroepeerde abonnementen</string>
     <string name="no_playlist_bookmarked_yet">Geen afspeellijst bookmarks</string>
     <string name="select_a_playlist">Selecteer een afspeellijst</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_github_notice">Controleer of er al een probleem bestaat dat uw crash beschrijft. Wanneer u dubbele tickets aanmaakt, neemt dit tijd van ons in beslag die we beter kunnen besteden aan het oplossen van het daadwerkelijke probleem.</string>
+    <string name="error_report_open_issue_button_text">In GitHub rapporteren</string>
+    <string name="copy_for_github">Kopieer opgemaakt rapport</string>
     <string name="search_showing_result_for">Gevonden resultaten voor: %s</string>
     <string name="never">Nooit</string>
     <string name="wifi_only">Enkel via Wi-Fi</string>

@@ -40,7 +40,7 @@
     <string name="duration_live">Naživo</string>
     <string name="could_not_setup_download_menu">Nemožno nastaviť menu preberania</string>
     <string name="sorry_string">Pardon, toto sa nemalo stať.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Nahlásiť túto chybu mejlom</string>
     <string name="error_snackbar_message">Pardon, niečo sa pokazilo.</string>
     <string name="error_snackbar_action">Správa</string>
     <string name="what_device_headline">Info:</string>
@@ -108,10 +108,10 @@
     <string name="title_activity_about">O Muzik QI Pro</string>
     <string name="tab_about">O</string>
     <string name="app_description">Ľahké prehrávanie na Androide.</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Pozrieť na GitHube</string>
     <string name="app_license_title">Licencia Muzik QI Pro</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Či už máte nápady, prekladáte, spravíte zmenu dizajnu, čistenie kódu alebo skutočné ťažké zmeny v kóde, pomoc je vždy vítaná. Čím viac, tým lepšie!</string>
+    <string name="contribution_title">Zapojiť sa</string>
     <string name="title_activity_history">História</string>
     <string name="action_history">História</string>
     <string name="settings_category_player_title">Prehrávač</string>
@@ -164,8 +164,8 @@
     <string name="create">Vytvoriť</string>
     <string name="dismiss">Zrušiť</string>
     <string name="rename">Premenovať</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_title">Prispieť</string>
+    <string name="donation_encouragement">Aplikácia Muzik QI Pro je vyvíjaná dobrovoľníkmi v ich voľnom čase snažiac sa vám priniesť najlepší zážitok z appky, ak sa vám páči, odmeňte vývojárov aby mohli Muzik QI Pro naďalej vylepšovať napríklad pri šálke dobrej kávy.</string>
     <string name="website_title">Webstránka</string>
     <string name="website_encouragement">Pre viac informácií a noviniek navštívte webstránku Muzik QI Pro.</string>
     <string name="delete_item_search_history">Chcete odstrániť túto položku z histórie vyhľadávania?</string>
@@ -501,8 +501,8 @@
     <string name="video_detail_by">%s</string>
     <string name="channel_created_by">Vytvoril %s</string>
     <string name="detail_sub_channel_thumbnail_view_description">Minuatúrny avatar kanála</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_issue_button_text">Nahlásiť na GitHub-e</string>
+    <string name="copy_for_github">Kopírovať formátované hlásenie</string>
     <string name="search_showing_result_for">Zobrazujú sa výsledky pre: %s</string>
     <string name="playlist_page_summary">Zoznamy skladieb</string>
     <string name="feed_group_show_only_ungrouped_subscriptions">Zobraziť iba nezoskupené odbery</string>
@@ -512,7 +512,7 @@
     <string name="title_activity_play_queue">Prehrať zoznam</string>
     <string name="no_playlist_bookmarked_yet">Zatiaľ bez záložiek zoznamu</string>
     <string name="select_a_playlist">Vyberte zoznam skladieb</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_github_notice">Skontrolujte prosím, či rovnaká chyba už nie je nahlásená. Vytváranie duplicitných hlásení komplikuje prácu vývojárov.</string>
     <string name="unsupported_url_dialog_message">Nemožno rozpoznať URL. Otvoriť pomocou inej aplikácie\?</string>
     <string name="auto_queue_toggle">Automatický rad</string>
     <string name="notification_action_nothing">Nič</string>

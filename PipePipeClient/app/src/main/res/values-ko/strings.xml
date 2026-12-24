@@ -40,7 +40,7 @@
     <string name="content_not_available">컨텐츠를 사용할 수 없습니다</string>
     <string name="could_not_setup_download_menu">다운로드 메뉴를 설정할 수 없습니다</string>
     <string name="sorry_string">죄송합니다. 오류가 발생했습니다.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">이메일을 통해 이 오류 보고</string>
     <string name="error_snackbar_message">죄송합니다. 오류가 발생했습니다.</string>
     <string name="error_snackbar_action">보고</string>
     <string name="what_device_headline">정보:</string>
@@ -126,11 +126,11 @@
     <string name="title_activity_about">Muzik QI Pro에 대해서</string>
     <string name="tab_about">Muzik QI Pro 정보</string>
     <string name="app_description">가볍고 빠른 자유 안드로이드 스트리밍 앱입니다.</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">기여</string>
+    <string name="contribution_encouragement">번역, 디자인, 코딩 등 다양한 기여를 언제나 환영합니다. 더 나아지도록 도와주세요!</string>
+    <string name="view_on_github">GitHub에서 보기</string>
+    <string name="donation_title">기부</string>
+    <string name="donation_encouragement">여러분들의 더 나은 경험을 위해 많은 사람들이 Muzik QI Pro를 개발하는데 노력을 기울이고 있습니다. Muzik QI Pro에 참여하는 개발자들이 커피 한 잔을 즐길 수 있도록 기부해주세요.</string>
     <string name="website_title">웹사이트</string>
     <string name="website_encouragement">Muzik QI Pro에 관한 더 많은 정보를 얻으려면 웹사이트를 방문하세요.</string>
     <string name="app_license_title">Muzik QI Pro가 채택한 라이센스</string>
@@ -487,5 +487,5 @@
     <string name="notification_action_nothing">없음</string>
     <string name="start_main_player_fullscreen_title">전체화면으로 주 플레이어 시작</string>
     <string name="hash_channel_name">비디오 해시 알림</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_issue_button_text">GitHub에 보고</string>
 </resources>

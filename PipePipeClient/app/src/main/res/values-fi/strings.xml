@@ -69,7 +69,7 @@
     <string name="could_not_setup_download_menu">Latausvalikkoa ei voitu asettaa</string>
     <string name="app_ui_crash">Sovellus/UI kaatui</string>
     <string name="sorry_string">Pahoittelut, noin ei olisi pitänyt käydä.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Raportoi tämä virhe sähköpostin kautta</string>
     <string name="error_snackbar_message">Pahoittelut, jokin meni vikaan.</string>
     <string name="error_snackbar_action">Raportti</string>
     <string name="what_happened_headline">Mitä tapahtui:</string>
@@ -125,10 +125,10 @@
     <string name="title_activity_about">Tietoja Muzik QI Pro</string>
     <string name="tab_about">Tietoja</string>
     <string name="app_description">Vapaata ja kevyttä suoratoistoa Androidilla.</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Näytä GitHub:ssa</string>
     <string name="app_license_title">Muzik QI Pro:n Lisenssi</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Olkoon sinulla ideoita; käännöksistä, designmuutoksista, koodin siivoamisesta tai raskaista koodimuutoksista—apu on aina tervetullutta. Mitä enemmän saadaan tehtyä, sen paremmaksi sovellus tulee!</string>
+    <string name="contribution_title">Osallistu</string>
     <string name="title_activity_history">Historia</string>
     <string name="action_history">Historia</string>
     <string name="delete_item_search_history">Haluatko poistaa tämän hakuhistoriasta?</string>
@@ -156,8 +156,8 @@
     <string name="unknown_content">[Tuntematon]</string>
     <string name="start_here_on_background">Aloita toisto taustalla</string>
     <string name="start_here_on_popup">Aloita toisto ponnahdusikkunassa</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_title">Lahjoita</string>
+    <string name="donation_encouragement">Muzik QI Pro on vapaaehtoisten vapaa-ajallaan kehittämä tuoden sinulle parhaan mahdollisen käyttäjäkokemuksen. Nyt on aika auttaa kehittäjiä tekemään Muzik QI Prosta vielä parempi heidän nauttiessaan kupin kahvia.</string>
     <string name="website_title">Websivu</string>
     <string name="website_encouragement">Käy verkkosivuillamme saadaksesi lisää tietoa ja uusimmat uutiset Muzik QI Pro:stä.</string>
     <string name="no_player_found_toast">Suoratoistosoitinta ei löytynyt (voit asentaa VLC:n toistaaksesi).</string>
@@ -495,9 +495,9 @@
     <string name="feed_group_show_only_ungrouped_subscriptions">Näytä vain ryhmittelemättömät tilaukset</string>
     <string name="no_playlist_bookmarked_yet">Ei soittolistakirjanmerkkejä vielä</string>
     <string name="select_a_playlist">Valitse soittolista</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_github_notice">Ole hyvä ja tarkasta onko kaatumiseen liittyvä ongelma jo raportoitu. Tikettien kaksoiskappaleiden selvittely vie aikaa varsinaisten ohjelmavirheiden korjaamiselta.</string>
+    <string name="error_report_open_issue_button_text">Raportoi GitHubissa</string>
+    <string name="copy_for_github">Kopioi muotoiltu raportti</string>
     <string name="search_showing_result_for">Näytetään tulokset haulle: %s</string>
     <string name="never">Ei koskaan</string>
     <string name="wifi_only">Vain Wi-Fi-verkossa</string>

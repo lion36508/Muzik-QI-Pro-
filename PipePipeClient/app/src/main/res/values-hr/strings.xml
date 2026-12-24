@@ -65,7 +65,7 @@
     <string name="could_not_setup_download_menu">Nije moguće postaviti izbornik za preuzimanje</string>
     <string name="app_ui_crash">Program/korisničko sučelje su preknuli raditi</string>
     <string name="sorry_string">Oprosti, ovo se nije trebalo dogoditi.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Prijavi pogrešku putem e-maila</string>
     <string name="error_snackbar_message">Žao nam je, došlo je do neke greške.</string>
     <string name="error_snackbar_action">Prijavi</string>
     <string name="what_device_headline">Informacije:</string>
@@ -106,10 +106,10 @@
     <string name="title_activity_about">O Muzik QI Prou</string>
     <string name="tab_about">O aplikaciji</string>
     <string name="app_description">Slobodan i mali YouTube program za Android.</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Pogledaj na GitHubu</string>
     <string name="app_license_title">Licenca za Muzik QI Pro</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Ako imate ideja za prijevod, promjene u dizajnu, čišćenje koda ili neke veće promjene u kodu, pomoć je uvijek dobro došla. Što više radimo, to bolji postajemo!</string>
+    <string name="contribution_title">Doprinos</string>
     <string name="title_activity_history">Povijest</string>
     <string name="action_history">Povijest</string>
     <string name="notification_channel_name">Muzik QI Pro obavijest</string>
@@ -157,7 +157,7 @@
     <string name="play_queue_audio_settings">Postavke zvuka</string>
     <string name="hold_to_append">Drži pritisnuto za dodavanje u popis izvođenja</string>
     <string name="unknown_content">[Nepoznato]</string>
-    <string name="donation_title">Project information</string>
+    <string name="donation_title">Doniraj</string>
     <string name="website_title">Web stranica</string>
     <string name="start_here_on_background">Započni reprodukciju u pozadini</string>
     <string name="start_here_on_popup">Reproduciraj u skočnom prozoru</string>
@@ -305,7 +305,7 @@
     <string name="restore_defaults">Vratiti zadane</string>
     <string name="restore_defaults_confirmation">Želite li vratiti zadane postavke\?</string>
     <string name="subscribers_count_not_available">Broj pretplatnika nije dostupan</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_encouragement">Muzik QI Pro razvijaju volonteri koji provode vrijeme donoseći vam najbolje iskustvo. Vratite im kako biste programerima učinili da Muzik QI Pro bude još bolji dok uživate u šalici kave.</string>
     <string name="main_page_content_summary">Koje su kartice prikazane na glavnoj stranici</string>
     <string name="conferences">Konferencije</string>
     <string name="preferred_open_action_settings_title">Željena radnja otvaranja streama</string>
@@ -405,7 +405,7 @@
     <string name="recaptcha_done_button">Gotovo</string>
     <string name="infinite_videos">∞ videozapisa</string>
     <string name="more_than_100_videos">100+ videozapisa</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_issue_button_text">Prijavite grešku na GitHub</string>
     <string name="artists">Umjetnici</string>
     <string name="albums">Albumi</string>
     <string name="songs">Pjesme</string>
@@ -497,7 +497,7 @@
         <item quantity="other">%s gledatelja</item>
     </plurals>
     <string name="drawer_header_description">Uklj/Isklj uslugu, trenutačno odabrana:</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="copy_for_github">Kopiraj formatirani izveštaj</string>
     <string name="clear_cookie_summary">Izbriši kolačiće koje Muzik QI Pro sprema nakon rješavanja reCAPTCHA</string>
     <string name="recaptcha_cookies_cleared">reCAPTCHA kolačići su izbrisani</string>
     <string name="clear_cookie_title">Izbriši reCAPTCHA kolačiće</string>
@@ -515,7 +515,7 @@
     <string name="notification_action_nothing">Ništa</string>
     <string name="notification_action_shuffle">Promiješaj</string>
     <string name="notification_action_repeat">Ponovi</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_github_notice">Provjeri je li tvoj problem već postoji. Dupla pojava problema krade nam vrijeme koje bismo mogli utrošiti na ispravljanje same greške.</string>
     <string name="notification_actions_summary">Za uređivanje radnji u obavijestima, dodirni ih. Označi do tri radnje za prikaz u kompaktnoj obavijesti koristeći oznake na desnoj strani</string>
     <string name="notification_colorize_summary">Neka Android prilagodi boju obavijesti prema glavnoj boji minijature (ovo nije dostupno na svim uređajima)</string>
     <string name="notification_colorize_title">Oboji obavijest</string>

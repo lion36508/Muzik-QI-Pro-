@@ -56,7 +56,7 @@
     <string name="could_not_setup_download_menu">Не удалось создать меню загрузки</string>
     <string name="app_ui_crash">Приложение/UI завершило работу</string>
     <string name="sorry_string">Извините, этого не должно было произойти.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Сообщить об ошибке по e-mail</string>
     <string name="error_snackbar_message">Извините, что-то пошло не так.</string>
     <string name="error_snackbar_action">Отчёт</string>
     <string name="what_device_headline">Информация:</string>
@@ -89,9 +89,9 @@
     <string name="app_license_title">Лицензия Muzik QI Pro</string>
     <string name="tab_about">О приложении</string>
     <string name="app_description">Свободный и легковесный потоковый плеер для Android.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="view_on_github">Открыть на GitHub</string>
+    <string name="contribution_encouragement">Приветствуется всё — идеи, перевод, редизайн, чистка кода или огромные изменения в коде. Чем больше сделано, тем лучше!</string>
+    <string name="contribution_title">Помощь проекту</string>
     <string name="subscribe_button_title">Подписаться</string>
     <string name="subscription_change_failed">Не удалось изменить подписку</string>
     <string name="subscription_update_failed">Не удалось обновить подписку</string>
@@ -179,8 +179,8 @@
     <string name="external_player_unsupported_link_type">Внешние плееры не поддерживают эти типы ссылок</string>
     <string name="video_streams_empty">Видеопотоки не найдены</string>
     <string name="audio_streams_empty">Аудиопотоки не найдены</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_title">Пожертвование</string>
+    <string name="donation_encouragement">Разработчики Muzik QI Pro ценой своего свободного времени делают вашу жизнь чуть удобнее. Отплатите им тем же — наслаждаясь чашечкой кофе, они смогут сделать Muzik QI Pro ещё круче.</string>
     <string name="website_title">Веб-сайт</string>
     <string name="website_encouragement">Для получения более подробной информации и последних новостей о Muzik QI Pro посетите наш веб-сайт.</string>
     <string name="drawer_open">Открыть боковую панель</string>
@@ -512,12 +512,12 @@
     <string name="detail_sub_channel_thumbnail_view_description">Аватар канала</string>
     <string name="feed_group_show_only_ungrouped_subscriptions">Только несгруппированные</string>
     <string name="no_playlist_bookmarked_yet">Плейлистов ещё нет</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_github_notice">Пожалуйста, проверьте, не сообщали ли об этой ошибке ранее. Создание дубликатов отнимает время, которое мы могли бы потратить на исправление самого бага.</string>
     <string name="search_showing_result_for">Результаты по запросу: %s</string>
     <string name="playlist_page_summary">Страница плейлиста</string>
     <string name="select_a_playlist">Выберите плейлист</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_issue_button_text">Сообщить на GitHub</string>
+    <string name="copy_for_github">Копировать отчёт...</string>
     <string name="never">Никогда</string>
     <string name="wifi_only">Только по Wi-Fi</string>
     <string name="autoplay_summary">Автовоспроизведение — %s</string>
@@ -697,7 +697,7 @@
     <string name="app_update_notification_channel_description_new">Уведомления о новых версиях Muzik QI Pro</string>
     <string name="clear_cookie_summary_new">Очистить cookies, сохранённые Muzik QI Pro при решении reCAPTCHA</string>
     <string name="error_report_notification_title_new">В Muzik QI Pro произошла ошибка. Нажмите, чтобы сообщить о ней</string>
-    <string name="error_report_open_issue_button_text_new">Copy report</string>
+    <string name="error_report_open_issue_button_text_new">Сообщить на GitHub</string>
     <string name="msg_running_new">Загружает Muzik QI Pro</string>
     <string name="title_activity_about_new">О Muzik QI Pro</string>
     <string name="app_description_new">Свободное Android-приложение для удобного и независимого просмотра YouTube, NicoNico и BiliBili </string>
@@ -932,7 +932,8 @@ Muzik QI Pro предлагает две стратегии загрузки л�
     <string name="stat_evaluation">Оценка</string>
     <string name="button_view_pictures">Посмотреть изображения (%d)</string>
     <string name="previous">Назад</string>
-    <string name="error_priority_notice">Include a clear description and the steps that led to the error when sharing this report.</string>
+    <string name="error_priority_notice">Приоритет: Проблемы на GitHub/CodeBerg > Письма с четким заголовком и вежливым описанием бага > Письма только с отчетом об ошибке.
+Письма без описания (только с логами) останутся без ответа.</string>
     <string name="sleep_timer_length_title">Таймер сна</string>
     <string name="error_match_notification_title">Найдено совпадение для вашей ошибки</string>
     <string name="error_match_notification_text">Нажмите, чтобы узнать подробности</string>
@@ -943,18 +944,19 @@ Muzik QI Pro предлагает две стратегии загрузки л�
     <string name="dont_auto_queue_long_description">Автоочередь только для видео до 6 мин</string>
     <string name="enable_notification_text">Пожалуйста, включите уведомления для этого приложения, чтобы обеспечить его нормальную работу. Мы будем оповещать вас только в случае необходимости.</string>
     <string name="enable_notification_title">Включить уведомления</string>
-    <string name="sponsor_promote">Project information</string>
+    <string name="sponsor_promote">Поддержать на Ko-fi</string>
     <string name="random_play_order_title">Случайный порядок</string>
     <string name="random_play_order_summary">Автоматически перемешивать локальные плейлисты при воспроизведении в фоне</string>
     <string name="speeding_playback_title">Долгое нажатие для ускорения</string>
-    <string name="donation_dialog_title">Project information</string>
-    <string name="donation_dialog_message">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_dialog_title">Нравится Muzik QI Pro?</string>
+    <string name="donation_dialog_message">Поддержите нас на Ko-fi, чтобы просмотр видео оставался открытым и свободным от слежки.</string>
     <string name="fullscreen_gesture_control_summary">Использовать жесты для входа и выхода из полноэкранного режима</string>
     <string name="fullscreen_gesture_control_title">Управление полноэкранным режимом</string>
     <string name="require_audio_focus_summary">Воспроизводить звук только в Muzik QI Pro</string>
     <string name="require_audio_focus_title">Запрашивать аудиофокус</string>
     <string name="decoder_init_failure">Ошибка инициализации декодера</string>
-    <string name="unable_to_decode_summary">Your device lacks the required hardware decoders to play this video. Try another compatible video player or download the video for offline playback.</string>
+    <string name="unable_to_decode_summary">Ваше устройство не поддерживает необходимые аппаратные декодеры, поэтому Muzik QI Pro не может воспроизвести это видео.
+Пожалуйста, скачайте его и откройте через сторонний плеер (например, VLC).</string>
     <string name="settings_category_gestures_summary">Настройки жестов</string>
     <string name="settings_category_backup_title">Резервная копия</string>
     <string name="settings_category_advanced_title">Дополнительно</string>
@@ -968,15 +970,15 @@ Muzik QI Pro предлагает две стратегии загрузки л�
     <string name="search_result">Результаты поиска</string>
     <string name="channel_videos">Видео канала</string>
     <string name="success">Успешно</string>
-    <string name="settings_category_proxy_title">Proxy settings</string>
+    <string name="settings_category_proxy_title">Настройки прокси</string>
     <string name="proxy_token_title">Токен</string>
-    <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
+    <string name="proxy_token_summary">Вставьте ваш токен здесь. Получить токен можно через пожертвование на Ko-fi.</string>
     <string name="enable_proxy_title">Включить прокси</string>
     <string name="enable_proxy_summary">Обход блокировок по IP и возрастных ограничений YouTube без входа в аккаунт</string>
     <string name="check_token_validity">Проверить валидность токена</string>
     <string name="valid_until">Действует до</string>
     <string name="token_expired">Токен истёк</string>
-    <string name="subscription_kofi_title">Project information</string>
+    <string name="subscription_kofi_title">Стать спонсором на Ko-fi</string>
     <string name="show_stream_details">Подробнее о стриме</string>
     <string name="show_prerelease_description">Предварительные версии обновляются быстрее, но могут содержать ошибки</string>
     <string name="show_prerelease_title">Показывать предварительные версии</string>
@@ -1024,7 +1026,14 @@ Muzik QI Pro предлагает две стратегии загрузки л�
     <string name="remove_from_playlist_confirmation">Удалить этот элемент из плейлиста?</string>
     <string name="local_playlist_swipe_action_title">Свайп вправо в локальных плейлистах</string>
     <string name="youtube_login_warning_title">Входите в аккаунт только при необходимости</string>
-    <string name="youtube_login_warning_message">YouTube sign-in has playback limitations. Sign in only when an access restriction requires it. If extraction or playback fails while signed in, try signing out and share the copied error report with support.</string>
+    <string name="youtube_login_warning_message">Из-за шифрования YouTube авторизованное воспроизведение поддерживает только форматы AVC, загрузка только аудио недоступна, текущие прямые трансляции нельзя перемотать назад, а извлечение менее стабильно.
+
+Входите в аккаунт только если:
+1. Вы не можете смотреть видео анонимно из-за блокировки по IP
+2. Вам нужно смотреть видео с возрастными ограничениями
+3. Вы являетесь участником канала и вам нужно смотреть видео только для участников
+
+Если извлечение видео или воспроизведение не работает при входе в аккаунт, попробуйте выйти и сообщите о проблеме на GitHub.</string>
     <string name="filter">Фильтр</string>
     <string name="search_type">Тип поиска</string>
     <string name="perform_search">Начать поиск</string>
@@ -1066,8 +1075,8 @@ Muzik QI Pro предлагает две стратегии загрузки л�
     <string name="show_auto_translated_subtitles_summary">Показывать автоматически переведенные субтитры YouTube. Требуется вход в аккаунт YouTube.</string>
     <string name="show_auto_translated_subtitles_login_required_summary">Отключено, так как для автоматического перевода субтитров требуется вход в аккаунт YouTube.</string>
     <string name="auto_translated_subtitles_language_title">Язык автоматического перевода субтитров</string>
-    <string name="export_data_to_newpipe_title">Export compatible backup</string>
-    <string name="export_data_to_newpipe_summary">Export a backup in a compatible format.</string>
+    <string name="export_data_to_newpipe_title">Экспорт в NewPipe</string>
+    <string name="export_data_to_newpipe_summary">Экспорт резервной копии в формате, совместимом с NewPipe</string>
     <string name="settings_category_other_platforms_title">Другие платформы</string>
     <string name="youtube_player_client_title">Метод извлечения данных YouTube</string>
     <string name="sabr_backoff_notification_channel_name">Ожидание воспроизведения YouTube</string>

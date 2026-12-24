@@ -42,7 +42,7 @@
     <string name="error_details_headline">Részletek:</string>
     <string name="error_snackbar_message">Bocsánat, valami balul sült el.</string>
     <string name="sorry_string">Bocsánat, ennek nem kellett volna megtörténnie.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Hiba bejelentése e-mailben</string>
     <string name="could_not_setup_download_menu">Nem sikerült a letöltési menü beállítása</string>
     <string name="youtube_signature_deobfuscation_error">Nem sikerült a videó webcímaláírásának feloldása</string>
     <string name="retry">Újra</string>
@@ -182,11 +182,11 @@
     <string name="title_activity_about">A Muzik QI Pro névjegye</string>
     <string name="tab_about">Névjegy</string>
     <string name="app_description">Szabad, egyszerű közvetítésnézés Androidon.</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Közreműködés</string>
+    <string name="contribution_encouragement">Legyen ötleted a fordítással, a dizájnnal, a forráskód tisztításával vagy egy komolyabb átszervezésével kapcsolatban, bármilyen segítséget szívesen fogadunk. Minél több minden készül el, annál jobb lesz!</string>
+    <string name="view_on_github">Megtekintés a GitHubon</string>
+    <string name="donation_title">Adományozás</string>
+    <string name="donation_encouragement">A Muzik QI Pro alkalmazást önkéntesek fejlesztik a szabadidejükben, hogy a lehető legjobb felhasználói élményt nyújtsák. Járuljon hozzá, hogy a fejlesztők még jobbá tegyék alkalmazást, miközben egy csésze kávét szürcsölnek.</string>
     <string name="website_title">Honlap</string>
     <string name="website_encouragement">Látogassa meg a Muzik QI Pro honlapját a további információkért és hírekért.</string>
     <string name="privacy_policy_title">A Muzik QI Pro adatvédelmi irányelvei</string>
@@ -375,7 +375,7 @@
 \nAz új, korhatáros videókkal kapcsolatos YouTube irányelvek miatt a Muzik QI Pro nem férhet hozzá a videóhoz, így nem tudja lejátszani.</string>
     <string name="description_tab_description">Leírás</string>
     <string name="comments_tab_description">Megjegyzések</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="copy_for_github">Formázott jelentés másolása</string>
     <string name="permission_display_over_apps">Adjon engedélyt a más alkalmazások feletti megjelenéshez</string>
     <string name="no_playlist_bookmarked_yet">Még nincs könyvjelző a lejátszási listához</string>
     <string name="unmute">Némítás megszüntetése</string>
@@ -430,7 +430,7 @@
     <string name="no_comments">Nincs megjegyzés</string>
     <string name="infinite_videos">∞ videó</string>
     <string name="more_than_100_videos">100+ videó</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_issue_button_text">Jelentés a GitHubon</string>
     <string name="restore_defaults">Alapértelmezések visszaállítása</string>
     <string name="help">Súgó</string>
     <string name="clear_cookie_summary">Sütik törlése, amelyeket a Muzik QI Pro akkor ment, amikor megold egy reCAPTCHAt</string>
@@ -517,7 +517,7 @@
     <string name="subtitle_activity_recaptcha">Nyomja meg a „Kész” gombot, ha megoldotta</string>
     <string name="msg_calculating_hash">Ujjlenyomat számítása</string>
     <string name="related_items_tab_description">Kapcsolódó elemek</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_github_notice">Ellenőrizze, hogy létezik-e már olyan hibajegy, amely az Ön alkalmazásának összeomlásával foglalkozik. Ha duplikált hibajegyet küld be, akkor olyan időt vesz el tőlünk, amelyet a hiba javítására tudnánk fordítani.</string>
     <string name="minimize_on_exit_title">Minimalizálás alkalmazásváltáskor</string>
     <string name="service_provides_reason">A(z) %s ezt az okot adta meg:</string>
     <string name="local_search_suggestions">Helyi keresési javaslatok</string>

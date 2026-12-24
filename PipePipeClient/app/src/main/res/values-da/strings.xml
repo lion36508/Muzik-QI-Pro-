@@ -142,7 +142,7 @@
     <string name="restore_defaults">Genskab standardindstillinger</string>
     <string name="restore_defaults_confirmation">Vil du genskabe standardindstillingerne\?</string>
     <string name="sorry_string">Undskyld, dette skulle ikke være sket.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Rapporter fejl via e-mail</string>
     <string name="error_snackbar_message">Undskyld, nogle fejl opstod.</string>
     <string name="error_snackbar_action">RAPPORTER</string>
     <string name="what_device_headline">Information:</string>
@@ -192,11 +192,11 @@
     <string name="title_activity_about">Om Muzik QI Pro</string>
     <string name="tab_about">Om</string>
     <string name="app_description">Åben letvægtsstreaming på Android.</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Bidrag til projektet</string>
+    <string name="contribution_encouragement">Hvad enten du har idéer til oversættelse, designændringer, kodeoprydning eller virkelig tunge kodeændringer, så er hjælp altid velkommen. Jo mere der bliver gjort, jo bedre bliver det!</string>
+    <string name="view_on_github">Se på GitHub</string>
+    <string name="donation_title">Doner</string>
+    <string name="donation_encouragement">Muzik QI Pro er udviklet af frivillige der bruger tid på at give dig den bedste oplevelse. Giv noget tilbage for at hjælpe Muzik QI Pros udviklere til at gøre appen endnu bedre, mens de nyder en kop kaffe.</string>
     <string name="website_title">Websted</string>
     <string name="website_encouragement">Besøg Muzik QI Pros websted for mere information og nyheder.</string>
     <string name="privacy_policy_title">Muzik QI Pros fortrolighedspolitik</string>

@@ -118,7 +118,7 @@
     <string name="error_occurred_detail">Ilmnes viga: %1$s</string>
     <string name="no_streams_available_download">Allalaaditavaid videovooge pole</string>
     <string name="sorry_string">Vabandust, seda poleks pidanud juhtuma.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Teata sellest veast e-posti kaudu</string>
     <string name="error_snackbar_message">Vabandust, midagi läks valesti.</string>
     <string name="error_snackbar_action">Teata</string>
     <string name="what_device_headline">Info:</string>
@@ -180,9 +180,9 @@
     <string name="toast_no_player">Selle faili esitamiseks puudub rakendus</string>
     <string name="title_activity_about">Muzik QI Pro rakendusest</string>
     <string name="tab_about">Programmist</string>
-    <string name="contribution_title">Project information</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
+    <string name="contribution_title">Panusta</string>
+    <string name="view_on_github">Vaata GitHubis</string>
+    <string name="donation_title">Anneta</string>
     <string name="website_title">Veebileht</string>
     <string name="website_encouragement">Enama info saamiseks külasta Muzik QI Pro veebilehte.</string>
     <string name="privacy_policy_title">Muzik QI Pro privaatsuspoliitika</string>
@@ -275,8 +275,8 @@
     <string name="switch_to_main">Lülitu peamisele</string>
     <string name="title_activity_recaptcha">reCAPTCHA nõue</string>
     <string name="app_description">Vaba kergekaaluline Androidi voogesitus.</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_encouragement">Kui sul on ideid kujunduse muutmisest, koodi puhastamisest või suurtest koodi muudatustest - abi on alati teretulnud. Mida rohkem tehtud, seda paremaks läheb!</string>
+    <string name="donation_encouragement">Muzik QI Pro arendajad on vabatahtlikud, kes kulutavad oma vaba aega, toomaks sulle parimat kasutamise kogemust. On aeg anda tagasi aidates arendajaid ja muuta Muzik QI Pro veel paremaks, nautides ise tassi kohvi.</string>
     <string name="privacy_policy_encouragement">Muzik QI Pro võtab privaatsust väga tõsiselt. Seetõttu ei kogu rakendus ilma nõusolekuta mingeid andmeid.
 \nMuzik QI Pro privaatsuspoliitika selgitab üksikasjalikult, milliseid andmeid saadetakse ja kogutakse veateate saatmisel.</string>
     <string name="enable_disposed_exceptions_title">Teavita elutsüklist väljas vigadest</string>
@@ -406,7 +406,7 @@
     <string name="related_items_tab_description">Sarnane meedia</string>
     <string name="show_channel_details">Näita kanali lisateavet</string>
     <string name="permission_display_over_apps">Luba rakendust kuvada teiste rakenduste peal</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_issue_button_text">Teata sellest GitHub\'is</string>
     <string name="comments_tab_description">Kommentaarid</string>
     <string name="no_one_watching">Mitte keegi hetkel seda videot ei vaata</string>
     <plurals name="watching">
@@ -512,7 +512,7 @@
     <string name="downloads_storage_ask_title">Küsi allalaaditavate failide salvestamise kausta</string>
     <string name="pause_downloads">Peata allalaadimised</string>
     <string name="start_downloads">Alusta allalaadimistega</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="copy_for_github">Kopeeri vormindatud aruanne</string>
     <string name="feed_group_show_only_ungrouped_subscriptions">Näita vaid rühmitamata tellimus</string>
     <string name="feed_group_dialog_delete_message">Kas sa soovid selle kanalite rühma kustutada\?</string>
     <string name="feed_group_dialog_empty_name">Rühmal puudub nimi</string>
@@ -561,7 +561,7 @@
     <string name="show_original_time_ago_summary">Teenuste algne tekstid on nähtavad voo elementides</string>
     <string name="show_original_time_ago_title">Kuva elementide algupärane aeg</string>
     <string name="comments_are_disabled">Kommentaarid on välja lülitatud</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_github_notice">Palun kontrolli kas sinu kogetud krahhi käsitlev vearaport on juba olemas. Luues korduvraporteid võtad meilt aega, mida saaksime kulutada tegelike vigade parandamiseks.</string>
     <string name="peertube_instance_add_exists">Instants on juba olemas</string>
     <string name="peertube_instance_add_fail">Instantsi valideerimine nurjus</string>
     <string name="description_select_note">Sa saad nüüd valida kirjelduse tekstist. Pane tähele, et valikurežiimis võib leht vilkuda ja lingid ei pruugi olla klõpsatavd.</string>

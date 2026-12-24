@@ -56,7 +56,7 @@
     <string name="msg_error">Error</string>
     <string name="settings_category_downloads_title">Baixades</string>
     <string name="tab_about">Quant a</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_title">Col·labora-hi</string>
     <string name="website_title">Lloc web</string>
     <string name="app_license_title">Llicència del Muzik QI Pro</string>
     <string name="title_activity_history">Historial</string>
@@ -133,7 +133,7 @@
     <string name="invalid_file">El fitxer no existeix o bé no teniu permisos de lectura/escriptura</string>
     <string name="file_name_empty_error">El nom del fitxer no pot estar en blanc</string>
     <string name="error_occurred_detail">S\'ha produït un error: %1$s</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Informa d\'aquest error per correu electrònic</string>
     <string name="error_snackbar_message">S\'han produït alguns errors.</string>
     <string name="error_snackbar_action">Informe</string>
     <string name="what_device_headline">Informació:</string>
@@ -172,8 +172,8 @@
     <string name="charset_letters_and_digits">Lletres i dígits</string>
     <string name="title_activity_about">Quant al Muzik QI Pro</string>
     <string name="app_description">Reprodueix transmissions de manera lliure i lleugera a l\'Android.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
+    <string name="view_on_github">Visualitza a GitHub</string>
+    <string name="donation_title">Feu una donació</string>
     <string name="website_encouragement">Per a més informació i notícies, visiteu el nostre web.</string>
     <string name="title_last_played">Últimes reproduccions</string>
     <string name="title_most_played">Més reproduïts</string>
@@ -218,8 +218,8 @@
 \nper a obrir el mode emergent</string>
     <string name="title_activity_recaptcha">Camp reCAPTCHA</string>
     <string name="charset_most_special_characters">Principals caràcters especials</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_encouragement">Idees, traduccions, canvis en el disseny, neteja del codi, canvis importants de programació… La vostra ajuda sempre és benvinguda. Com més feina feta hi hagi, millor!</string>
+    <string name="donation_encouragement">El Muzik QI Pro està desenvolupat per voluntaris que fan servir el seu temps lliure per oferir-vos la millor experiència possible. Feu una aportació per assegurar que els nostres desenvolupadors puguin millorar encara més el Muzik QI Pro mentre fan un cafè.</string>
     <string name="no_channel_subscribed_yet">Encara no us heu subscrit a cap canal</string>
     <string name="new_and_hot">Novetats</string>
     <string name="hold_to_append">Manteniu premut per afegir a la cua</string>
@@ -506,9 +506,9 @@
     <string name="select_a_playlist">Sel·leccioneu una llista de reproducció</string>
     <string name="recaptcha_done_button">Fet</string>
     <string name="msg_calculating_hash">Calculant-ne la funció de verificació</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_github_notice">Si us plau, comproveu abans si el problema que ha causat aquesta fallada ja ha estat informat. Els tiquets per duplicat fan que perdem temps que podríem aprofitar resolent-los.</string>
+    <string name="error_report_open_issue_button_text">Avisa del problema a GitHub</string>
+    <string name="copy_for_github">Copia l\'informe d\'errors</string>
     <string name="clear_cookie_summary">Esborra les galetes que Muzik QI Pro desa quan resoleu un reCAPTCHA</string>
     <string name="recaptcha_cookies_cleared">Les galetes del reCAPTCHA han estat esborrades</string>
     <string name="clear_cookie_title">Esborra les galetes del reCAPTCHA</string>

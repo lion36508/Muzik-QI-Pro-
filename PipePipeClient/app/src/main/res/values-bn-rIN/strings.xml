@@ -37,7 +37,7 @@
     <string name="what_device_headline">তথ্য:</string>
     <string name="error_snackbar_action">প্রতিবেদন</string>
     <string name="error_snackbar_message">দুঃখিত, কিছু ত্রুটি ঘটেছে।</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">মেইলের মাধ্যমে ত্রুটি প্রতিবেদন করুন</string>
     <string name="sorry_string">দুঃখিত, এটা ঘটা উচিত ছিল না।</string>
     <string name="app_ui_crash">অ্যাপ / UI ক্র্যাশ করেছে</string>
     <string name="could_not_setup_download_menu">ডাউনলোড মেনু সেটআপ করা যায়নি</string>
@@ -157,7 +157,7 @@
     <string name="blank_page_summary">খালি পাতা</string>
     <string name="app_license_title">নিউপাইপ এর লাইসেন্স</string>
     <string name="privacy_policy_title">নিউপাইপ এর প্রাইভেসি পলিসি</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">গিটহাব এ দেখুন</string>
     <string name="settings_category_downloads_title">ডাউনলোড</string>
     <string name="one_item_deleted">একটি আইটেম ডিলিট হয়েছে।</string>
     <string name="dismiss">ডিসমিস</string>
@@ -169,7 +169,7 @@
     <string name="name">নাম</string>
     <string name="rename_playlist">নাম পরিবর্তন</string>
     <string name="action_history">ইতিহাস</string>
-    <string name="donation_title">Project information</string>
+    <string name="donation_title">দান করুন</string>
     <string name="create">তৈরি করুন</string>
     <string name="retry">পুনরায় চেষ্টা করুন</string>
     <string name="help">সাহায্য</string>
@@ -218,7 +218,7 @@
     <string name="local">স্থানীয়</string>
     <string name="title_most_played">সবথেকে বেশি চালানো</string>
     <string name="title_last_played">শেষ চালানো</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_title">যোগদান</string>
     <string name="title_activity_about">নিউ পাইপ এর সম্বন্ধে</string>
     <string name="charset_letters_and_digits">শব্দ ও নম্বর</string>
     <string name="recaptcha_done_button">হয়েছে</string>
@@ -247,7 +247,7 @@
     <string name="show_error">এরর দেখান</string>
     <string name="select_a_playlist">একটি প্লে লিস্ট পছন্দ করুন</string>
     <string name="tab_about">সম্পর্কিত</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_issue_button_text">গিটহাব এ রিপোর্ট করুন</string>
     <string name="restore_defaults">ডিফল্ট এ ফিরে যান</string>
     <string name="search_showing_result_for">রেজাল্ট দেখান হচ্ছেঃ %s</string>
     <string name="notification_action_repeat">পুনরায়</string>

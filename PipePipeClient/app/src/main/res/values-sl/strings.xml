@@ -38,7 +38,7 @@
     <string name="could_not_setup_download_menu">Ni mogoče nastaviti menija za prejem datotek.</string>
     <string name="content">Vsebina</string>
     <string name="sorry_string">Do te napake naj ne bi prišlo.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Prijavite to napako po e-pošti</string>
     <string name="error_snackbar_message">Prišlo je do napak.</string>
     <string name="error_snackbar_action">Poročilo</string>
     <string name="what_device_headline">Podrobnosti:</string>
@@ -88,7 +88,7 @@
     <string name="best_resolution">Najboljša ločljivost</string>
     <string name="title_activity_about">O programu</string>
     <string name="tab_about">O programu</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Pokaži na Github</string>
     <string name="app_license_title">Dovoljenje Muzik QI Pro</string>
     <string name="app_description">Odprtokodni predvajalnik za Android.</string>
     <string name="subscribe_button_title">Naroči</string>
@@ -110,10 +110,10 @@
     <string name="resume_on_audio_focus_gain_summary">Nadaljuj s predvajanjem po prekinitvi (npr. po telefonskem klicu)</string>
     <string name="notification_channel_name">Obvestila Muzik QI Pro</string>
     <string name="notification_channel_description">Obvestila predvajalnika Muzik QI Pro</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_title">Doprinos k projektu</string>
     <string name="title_activity_history">Zgodovina</string>
     <string name="action_history">Zgodovina</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_encouragement">Če imate odlične zamisli, predloge za prevode in oblikovne spremembe, izboljšave kode ali obvladate programiranje in bi želeli sodelovati, vedite, da je pomoč vedno dobrodošla!</string>
     <string name="settings_category_player_title">Predvajalnik</string>
     <string name="settings_category_history_title">Zgodovina in predpomnilnik</string>
     <string name="undo">Razveljavi</string>
@@ -153,7 +153,7 @@
     <string name="play_queue_remove">Odstrani</string>
     <string name="play_queue_stream_detail">Podrobnosti</string>
     <string name="play_queue_audio_settings">Nastavitve zvoka</string>
-    <string name="donation_title">Project information</string>
+    <string name="donation_title">Donacija</string>
     <string name="website_title">Spletišče</string>
     <string name="controls_download_desc">Prenesi pretočno datoteko</string>
     <string name="show_info">Pokaži podrobnosti</string>
@@ -325,7 +325,7 @@
     <string name="select_a_playlist">Izberi seznam predvajanja</string>
     <string name="privacy_policy_encouragement">Projekt Muzik QI Pro jemlje vašo zasebnost zelo resno. Aplikacija zato ne zbira kakršnih koli podatkov brez vašega dovoljenja.
 \nPolitika zasebnosti Muzik QI Pro-a podrobno pojasnjuje, kateri podatki so poslani in shranjeni, ko pošljete poročilo o zrušitvi.</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_encouragement">Muzik QI Pro razvijajo prostovoljci, ki preživljajo svoj prosti čas, da vam prinašajo najboljšo uporabniško izkušnjo. Pomagajte razvijalcem pri izdelavi še boljšega Muzik QI Pro-a medtem ko uživajo skodelico kave.</string>
     <string name="toast_no_player">Za predvajanje te datoteke ni nameščena nobena aplikacija</string>
     <string name="subtitle_activity_recaptcha">Pritisni \"končano\" ko je rešena</string>
     <string name="one_item_deleted">Odstranjen 1 element.</string>
@@ -350,9 +350,9 @@
     <string name="description_tab_description">Opis</string>
     <string name="related_items_tab_description">Podobni pretoki</string>
     <string name="comments_tab_description">Komentarji</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_github_notice">Prosimo preverite, če težava, ki opisuje vašo zrušitev aplikacije že obstaja. Ko ustvarite dvojne pripombe, vzamete naš čas, ki bi ga lahko porabili z odpravljanjem dejanske napake.</string>
+    <string name="error_report_open_issue_button_text">Prijavite na GitHub-u</string>
+    <string name="copy_for_github">Kopiraj oblikovano poročilo</string>
     <string name="permission_display_over_apps">Odobrite dovoljenje, da se ta aplikacija prikaže pred drugimi aplikacijami</string>
     <string name="restore_defaults_confirmation">Ali želite obnoviti privzete vrednosti\?</string>
     <string name="restore_defaults">Povrni privzeto</string>

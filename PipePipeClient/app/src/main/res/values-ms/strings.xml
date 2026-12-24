@@ -139,7 +139,7 @@
     <string name="restore_defaults">Kembali kepada asal</string>
     <string name="restore_defaults_confirmation">Adakah anda mahu kembali kepada asal\?</string>
     <string name="sorry_string">Maaf, itu tidak sepatutnya berlaku.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Laporkan ralat melalui e-mel</string>
     <string name="error_snackbar_message">Maaf, ada ralat yang berlaku.</string>
     <string name="error_snackbar_action">Lapor</string>
     <string name="what_device_headline">Maklumat:</string>
@@ -198,11 +198,11 @@
     <string name="title_activity_about">Tentang Muzik QI Pro</string>
     <string name="tab_about">Tentang</string>
     <string name="app_description">Aplikasi strim yang percuma dan ringan untuk Android.</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Sumbang</string>
+    <string name="contribution_encouragement">Sama ada anda mempunyai idea; terjemahan, perubahan reka bentuk, pembersihan kod, atau perubahan kod sebenar yang berat-bantuan sentiasa dialu-alukan. Semakin banyak yang dilakukan semakin baik!</string>
+    <string name="view_on_github">Lihat di GitHub</string>
+    <string name="donation_title">Derma</string>
+    <string name="donation_encouragement">Muzik QI Pro dibangunkan oleh sukarelawan menghabiskan masa membawa pengalaman terbaik. Beri balik untuk membantu pemaju membuat Muzik QI Pro lebih baik sambil menikmati secawan kopi.</string>
     <string name="website_title">Laman Web</string>
     <string name="website_encouragement">Lawati Laman Web Muzik QI Pro untuk maklumat lanjut dan berita.</string>
     <string name="privacy_policy_title">Dasar Privasi Muzik QI Pro</string>
@@ -368,8 +368,8 @@
     <string name="no_one_watching">Tidak ada yang menonton</string>
     <string name="description_tab_description">Deskripsi</string>
     <string name="comments_tab_description">Ulasan</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_github_notice">Sila periksa jika isu yang sama sudah dilaporkan. Jika laporan anda ternyata sudah ada, anda membuat kami membuang masa yang seharusnya boleh digunakan untuk memperbaiki pepijat yang sebenar.</string>
+    <string name="error_report_open_issue_button_text">Laporkan di GitHub</string>
     <string name="artists">Artis</string>
     <string name="albums">Album</string>
     <string name="songs">Lagu</string>

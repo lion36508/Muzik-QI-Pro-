@@ -38,7 +38,7 @@
     <string name="content">Conteúdo</string>
     <string name="could_not_setup_download_menu">Não foi possível configurar o menu de descargas</string>
     <string name="sorry_string">Bolas, isto não deveria ter acontecido.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Reportar erro por e-mail</string>
     <string name="error_snackbar_message">Desculpe mas algo correu mal.</string>
     <string name="error_snackbar_action">Relatório</string>
     <string name="what_device_headline">Informação:</string>
@@ -89,10 +89,10 @@
     <string name="title_activity_about">Acerca de Muzik QI Pro</string>
     <string name="tab_about">Acerca</string>
     <string name="app_description">Aplicação livre de reprodução de emissões para Android.</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Ver no GitHub</string>
     <string name="app_license_title">Licença do Muzik QI Pro</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Se tem ideias para: tradução, alterações de desenho, limpeza de código, ou alterações significativas no código fonte - todas as ajudas são bem-vindas. Quanto mais se faz, melhor ficará!</string>
+    <string name="contribution_title">Participar</string>
     <string name="subscribe_button_title">Inscrever-se</string>
     <string name="subscribed_button_title">Inscrito</string>
     <string name="channel_unsubscribed">Canal não inscrito</string>
@@ -169,7 +169,7 @@
     <string name="detail_drag_description">Arraste para reordenar</string>
     <string name="create">Criar</string>
     <string name="rename">Mudar nome</string>
-    <string name="donation_title">Project information</string>
+    <string name="donation_title">Doar</string>
     <string name="no_player_found_toast">Não foi encontrado um reprodutor (pode instalar o VLC para reproduzir).</string>
     <string name="controls_download_desc">Baixar arquivo de vídeo</string>
     <string name="controls_add_to_playlist_title">Adicionar a</string>
@@ -267,7 +267,7 @@
     <string name="search_history_deleted">Histórico de pesquisa removido</string>
     <string name="one_item_deleted">1 item eliminado.</string>
     <string name="toast_no_player">Não existe uma aplicação para reproduzir este ficheiro</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_encouragement">Muzik QI Pro é desenvolvido por voluntários que utilizam o seu tempo livre para nos proporcionar a melhor experiência. Retribua para ajudar os programadores a tornarem Muzik QI Pro ainda melhor.</string>
     <string name="privacy_policy_title">Política de privacidade do Muzik QI Pro</string>
     <string name="privacy_policy_encouragement">O projeto Muzik QI Pro leva a sua privacidade muito a sério. Por isso, não recolhe nenhum dado sem o seu consentimento.
 \nA polícia de privacidade do Muzik QI Pro explica, em detalhe, os tipos de dados enviados sempre que submete um relatório de erro.</string>
@@ -495,9 +495,9 @@
     <string name="playlist_page_summary">Página da lista de reprodução</string>
     <string name="no_playlist_bookmarked_yet">Ainda não há listas de reprodução favoritas</string>
     <string name="select_a_playlist">Selecione uma lista de reprodução</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_github_notice">Verifique se o seu erro já foi reportado. A criação de erros em duplicado tira-nos tempo que pode ser utilizado para corrigir os erros.</string>
+    <string name="error_report_open_issue_button_text">Reportar no GitHub</string>
+    <string name="copy_for_github">Copiar relatório formatado</string>
     <string name="search_showing_result_for">Mostrando resultados para: %s</string>
     <string name="notification_action_3_title">Quarto botão de ação</string>
     <string name="notification_action_2_title">Terceiro botão de ação</string>

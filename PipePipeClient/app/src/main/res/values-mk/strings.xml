@@ -110,7 +110,7 @@
     <string name="file_name_empty_error">Датотеката не може да биде празна</string>
     <string name="error_occurred_detail">Настана проблем: %1$s</string>
     <string name="sorry_string">Извинете, не требаше да се случи тоа.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Извести за грешката по е-пошта</string>
     <string name="error_snackbar_message">Извинете, настана проблем.</string>
     <string name="error_snackbar_action">ИЗВЕШТАЈ</string>
     <string name="what_device_headline">Инфо:</string>
@@ -172,11 +172,11 @@
     <string name="title_activity_about">За Muzik QI Pro</string>
     <string name="tab_about">За апликацијата</string>
     <string name="app_description">Слободна, лесна YouTube апликација за Андроид.</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Допринеси</string>
+    <string name="contribution_encouragement">Ако имаш идеи за; превод, дизајн, чистење или големи промени во кодот - помошта е секогаш добредојдена. Што повеќе се работи, подобра е апликацијата!</string>
+    <string name="view_on_github">Види на GitHub</string>
+    <string name="donation_title">Донирај</string>
+    <string name="donation_encouragement">Muzik QI Pro се гради од волонтери кои го вложуваат слободното време за важето задоволство. Време е да им возвратиме за тие да можат да ја подобрат апликацијата, уживајќи во топло кафе.</string>
     <string name="website_title">Вебсајт</string>
     <string name="website_encouragement">За повеќе информации и новости за Muzik QI Pro посети ја вебстраната.</string>
     <string name="app_license_title">Лиценцата на Muzik QI Pro</string>

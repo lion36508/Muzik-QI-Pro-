@@ -37,7 +37,7 @@
     <string name="download_path_dialog_title">Elektu lokon por konservi elŝutitajn filmetojn</string>
     <string name="download_path_audio_dialog_title">Elektu lokon por konservi elŝutitajn muzikojn</string>
     <string name="content">Enhavo</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Signali tion eraron retpoŝte</string>
     <string name="error_snackbar_action">Signali</string>
     <string name="what_device_headline">Informoj:</string>
     <string name="your_comment">Vian komenton (angle):</string>
@@ -248,10 +248,10 @@
     <string name="short_billion">Mrd</string>
     <string name="title_activity_about">Pri Muzik QI Pro</string>
     <string name="tab_about">Pri</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">Rigardu ĉe GitHub</string>
     <string name="app_license_title">Permesilo de Muzik QI Pro</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Ĉu vi havas ideojn pri; traduko, desegnaĵoj ŝanĝoj, purigado de kodo, aŭ realaj masivaj ŝanĝoj—helpo ĉiam estas bonvena. Ju pli oni faras, des pli bonas!</string>
+    <string name="contribution_title">Kontribui</string>
     <string name="settings_file_charset_title">Permesitaj karakteroj en dosiernomoj</string>
     <string name="title_activity_history">Historio</string>
     <string name="action_history">Historio</string>
@@ -273,8 +273,8 @@
     <string name="no_channel_subscribed_yet">Neniuj kanalaj abonoj ankoraŭ</string>
     <string name="select_a_kiosk">Elekti kioskon</string>
     <string name="start_here_on_background">Komenci ludi fone</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_title">Donaci</string>
+    <string name="donation_encouragement">Muzik QI Pro estas programadita par volontuoj, elspezante lia tempo por alporti vin la plej bona uzanta sperto. Redoni por helpi programistojn plibonigi Muzik QI Pro dum ili ĝuas tason da kafo.</string>
     <string name="website_title">Retejo</string>
     <string name="website_encouragement">Viziti la retejon de Muzik QI Pro por pli da informoj kaj novaĵoj.</string>
     <string name="drawer_open">Malfermi la tirkeston</string>

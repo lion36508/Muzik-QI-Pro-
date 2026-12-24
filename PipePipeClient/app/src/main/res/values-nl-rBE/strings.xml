@@ -111,7 +111,7 @@
     <string name="error_occurred_detail">Er is een fout opgetreden: %1$s</string>
     <string name="no_streams_available_download">Geen streams beschikbaar voor downloaden</string>
     <string name="sorry_string">Sorry, dit zou niet mogen gebeuren.</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">Meld deze fout via e-mail</string>
     <string name="error_snackbar_message">Sorry, er is iets fout gegaan.</string>
     <string name="error_snackbar_action">Melden</string>
     <string name="what_device_headline">Info:</string>
@@ -174,11 +174,11 @@
     <string name="title_activity_about">Over Muzik QI Pro</string>
     <string name="tab_about">Over</string>
     <string name="app_description">Vrij en licht streamen voor Android.</string>
-    <string name="contribution_title">Project information</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="view_on_github">Project details</string>
-    <string name="donation_title">Project information</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Bijdragen</string>
+    <string name="contribution_encouragement">Hulp is altijd welkom, of u nu nieuwe ideeën hebt, vertalingen kunt bijdragen, wijzigingen hebt voor het ontwerp, de code kunt opkuisen of er zelfs grote wijzigingen in wilt maken. Hoe meer hulp, hoe beter dat het wordt!</string>
+    <string name="view_on_github">Bekijken op GitHub</string>
+    <string name="donation_title">Doneren</string>
+    <string name="donation_encouragement">Muzik QI Pro wordt door vrijwilligers in hun vrije tijd ontwikkeld om jou de beste ervaring te brengen. Geef wat terug zodat onze ontwikkelaars Muzik QI Pro nóg beter kunnen maken terwijl ze van hun kopje koffie genieten.</string>
     <string name="website_title">Website</string>
     <string name="website_encouragement">Bezoek de website van Muzik QI Pro voor meer informatie en het laatste nieuws.</string>
     <string name="app_license_title">Licentie van Muzik QI Pro</string>
@@ -476,9 +476,9 @@
     </plurals>
     <string name="no_one_watching">Niemand is aan het kijken</string>
     <string name="drawer_header_description">Toggle service, momenteel geselecteerd:</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_github_notice">Controleer aub of er al een probleem bestaat dat uw crash beschrijft. Wanneer u dubbele tickets aanmaakt, neemt dit tijd van ons in beslag die we beter kunnen besteden aan het oplossen van het daadwerkelijke probleem.</string>
+    <string name="error_report_open_issue_button_text">In GitHub rapporteren</string>
+    <string name="copy_for_github">Kopieer opgemaakt rapport</string>
     <string name="permission_display_over_apps">Geef toestemming voor weergave over andere apps</string>
     <string name="missing_file">Stream bestand downloaden</string>
     <string name="help">Hulp</string>

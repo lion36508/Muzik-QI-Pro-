@@ -52,7 +52,7 @@
     <string name="player_stream_failure">ఈ స్ట్రీమ్ని ప్లే చేయడం విఫలమైంది</string>
     <string name="player_recoverable_failure">ప్లేయర్ లోపం నుండి పునరుద్ధరించబడుతున్నది</string>
     <string name="sorry_string">క్షమించాలి, అది జరగకూడదు</string>
-    <string name="error_report_button_text">Copy or share the error report.</string>
+    <string name="error_report_button_text">ఇ-మెయిల్ ద్వారా లోపాన్ని నివేదించుము</string>
     <string name="error_snackbar_message">క్షమించండి, ఏదో తప్పు జరిగింది.</string>
     <string name="error_snackbar_action">నివేదిక</string>
     <string name="what_device_headline">సమాచారం:</string>
@@ -101,10 +101,10 @@
     <string name="charset_letters_and_digits">లెటర్స్ మరియు అంకెలు</string>
     <string name="title_activity_about">న్యూపిప్ గురించి</string>
     <string name="tab_about">గురించి</string>
-    <string name="view_on_github">Project details</string>
+    <string name="view_on_github">GitHub పై చూడండి</string>
     <string name="app_license_title">న్యూపెయిప్స్ లైసెన్స్</string>
-    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
-    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">మీకు ఆలోచనలు ఉన్నాయా; అనువాదం, డిజైన్ మార్పులు, కోడ్ శుభ్రపరచడం లేదా నిజమైన భారీ కోడ్ మార్పులు-సహాయం ఎల్లప్పుడూ స్వాగతం. ఎంత ఎక్కువ చేస్తే అంత మంచిది!</string>
+    <string name="contribution_title">సహకరించటానికి</string>
     <string name="title_activity_history">చరిత్ర</string>
     <string name="action_history">చరిత్ర</string>
     <string name="delete_item_search_history">మీరు ఈ అంశాన్ని శోధన చరిత్ర నుండి తొలగించాలనుకుంటున్నారా?</string>
@@ -232,7 +232,7 @@
     <string name="external_player_unsupported_link_type">బాహ్య ప్లేయర్‌లు ఈ రకమైన లింక్‌లకు మద్దతు ఇవ్వవు</string>
     <string name="checksum">చెక్సమ్</string>
     <string name="youtube_signature_deobfuscation_error">వీడియో URL సంతకాన్ని డీఓబ్‌ఫస్కేట్ చేయడం సాధ్యపడలేదు</string>
-    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_issue_button_text">GitHubపై నివేదించు</string>
     <string name="empty_subscription_feed_subtitle">ఇక్కడ క్రికెట్‌లు తప్ప మరేమీ లేదు</string>
     <string name="no_one_listening">ఎవరూ వినడం లేదు</string>
     <string name="no_one_watching">ఎవరూ చూడటం లేదు</string>
@@ -251,7 +251,7 @@
     <string name="audio_streams_empty">ఆడియో స్ట్రీమ్‌లు ఏవీ కనుగొనబడలేదు</string>
     <string name="invalid_directory">అటువంటి ఫోల్డర్ లేదు</string>
     <string name="permission_display_over_apps">ఇతర యాప్‌లలో ప్రదర్శించడానికి అనుమతి ఇవ్వండి</string>
-    <string name="copy_for_github">Copy error report</string>
+    <string name="copy_for_github">ఫార్మాట్ చేసిన నివేదికను కాపీ చేయండి</string>
     <string name="description_tab_description">వివరణ</string>
     <string name="drawer_header_description">టోగుల్ సేవ, ప్రస్తుతం ఎంపిక చేయబడింది:</string>
     <plurals name="listening">
@@ -271,7 +271,7 @@
     <string name="clear_playback_states_summary">అన్ని ప్లేబ్యాక్ స్థానాలను తొలగిస్తుంది</string>
     <string name="clear_views_history_summary">ప్లే చేసిన స్ట్రీమ్‌ల చరిత్ర మరియు ప్లేబ్యాక్ స్థానాలను తొలగిస్తుంది</string>
     <string name="invalid_source">అటువంటి ఫైల్/కంటెంట్ సోర్స్ లేదు</string>
-    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_github_notice">దయచేసి మీ క్రాష్‌ను చర్చిస్తున్న సమస్య ఇప్పటికే ఉందో లేదో తనిఖీ చేయండి. డూప్లికేట్ టిక్కెట్‌లను క్రియేట్ చేస్తున్నప్పుడు, అసలు బగ్‌ని పరిష్కరించడానికి మేము వెచ్చించే సమయాన్ని మీరు మా నుండి తీసుకుంటారు.</string>
     <string name="comments_tab_description">వ్యాఖ్యలు</string>
     <string name="related_items_tab_description">సంబంధిత అంశాలు</string>
     <string name="subscribers_count_not_available">సభ్యుల సంఖ్య అందుబాటులో లేదు</string>
@@ -294,7 +294,7 @@
 \nMuzik QI Pro యొక్క గోప్యతా విధానం మీరు క్రాష్ నివేదికను పంపినప్పుడు ఏ డేటా పంపబడుతుందో మరియు నిల్వ చేయబడుతుందో వివరంగా వివరిస్తుంది.</string>
     <string name="no_playlist_bookmarked_yet">ప్లేజాబితా బుక్‌మార్క్‌లు ఇంకా లేవు</string>
     <string name="detail_uploader_thumbnail_view_description">అప్‌లోడర్ అవతార్ థంబ్‌నెయిల్</string>
-    <string name="donation_title">Project information</string>
+    <string name="donation_title">విరాళం ఇవ్వండి</string>
     <string name="select_a_kiosk">కియోస్క్‌ని ఎంచుకోండి</string>
     <string name="recaptcha_cookies_cleared">reCAPTCHA కుక్కీలను క్లియర్ చేయండి</string>
     <string name="msg_popup_permission">దీనికి ఈ అనుమతి అవసరం
@@ -315,7 +315,7 @@
     <string name="recaptcha_done_button">పూర్తి</string>
     <string name="charset_most_special_characters">చాలా ప్రత్యేక పాత్రలు</string>
     <string name="app_description">ఆండ్రాయిడ్‌లో లిబ్రే తేలికపాటి స్ట్రీమింగ్.</string>
-    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_encouragement">వాలంటీర్లు తమ ఖాళీ సమయాన్ని వెచ్చిస్తూ మీకు ఉత్తమ వినియోగదారు అనుభవాన్ని అందించడం ద్వారా Muzik QI Pro అభివృద్ధి చేయబడింది. డెవలపర్‌లు ఒక కప్పు కాఫీని ఆస్వాదిస్తున్నప్పుడు న్యూపైప్‌ని మరింత మెరుగ్గా చేయడంలో సహాయపడటానికి తిరిగి ఇవ్వండి.</string>
     <string name="website_title">వెబ్సైట్</string>
     <string name="privacy_policy_title">Muzik QI Pro యొక్క గోప్యతా విధానం</string>
     <string name="title_most_played">ఎక్కువగా ఆడినవి</string>
