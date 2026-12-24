@@ -132,12 +132,7 @@ public final class NavigationHelper {
     /* PLAY */
     public static void playOnMainPlayer(final AppCompatActivity activity,
                                         @NonNull final PlayQueue playQueue) {
-        final PlayerMediaItem item = playQueue.getItem();
-        if (item != null) {
-            openVideoDetailFragment(activity, activity.getSupportFragmentManager(),
-                    item.getServiceId(), item.getUrl(), item.getTitle(), playQueue,
-                    false);
-        }
+        playOnMainPlayer((Context) activity, playQueue, false, false);
     }
 
     public static void playOnMainPlayer(final Context context,
@@ -150,11 +145,24 @@ public final class NavigationHelper {
                                         @NonNull final PlayQueue playQueue,
                                         final boolean switchingPlayers,
                                         final boolean forcePlayFullscreen) {
-        final PlayerMediaItem item = playQueue.getItem();
-        if (item != null) {
-            openVideoDetail(context,
-                    item.getServiceId(), item.getUrl(), item.getTitle(), playQueue,
-                    switchingPlayers, forcePlayFullscreen);
+        if (playQueue.getItem() == null) {
+            return;
+        }
+        // The player service owns decoding and transport. MuzikMainActivity owns every visible
+        // player control and attaches only the video surface; never launch the upstream player UI.
+        final boolean resumePlayback = switchingPlayers
+                ? PlayerHolder.getInstance().isPlaying()
+                : PlayerHelper.isAutoplayAllowedByUser(context);
+        final Intent intent = getPlayerIntent(
+                context, DeviceUtils.getPlayerServiceClass(), playQueue, false, resumePlayback);
+        ContextCompat.startForegroundService(context, intent);
+        if (!(context instanceof org.schabi.newpipe.MuzikMainActivity)) {
+            final Intent shell = new Intent(context, org.schabi.newpipe.MuzikMainActivity.class)
+                    .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_OPEN_PLAYER, true);
+            if (!(context instanceof Activity)) {
+                shell.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(shell);
         }
     }
 
@@ -627,10 +635,9 @@ public final class NavigationHelper {
     }
 
     public static void openMainActivity(final Context context) {
-        final Intent mIntent = new Intent(context, MainActivity.class);
-        mIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        mIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        context.startActivity(mIntent);
+        final Intent intent = new Intent(context, org.schabi.newpipe.MuzikMainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        context.startActivity(intent);
     }
 
     public static void openRouterActivity(final Context context, final String url) {
@@ -640,27 +647,36 @@ public final class NavigationHelper {
     }
 
     public static void openAbout(final Context context) {
-        final Intent intent = new Intent(context, AboutActivity.class);
+        final Intent intent = new Intent(context, org.schabi.newpipe.MuzikMainActivity.class)
+                .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_SETTINGS_SECTION, "about");
+        if (!(context instanceof Activity)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
         context.startActivity(intent);
     }
 
     public static void openSettings(final Context context) {
-        final Intent intent = new Intent(context, SettingsActivity.class);
+        final Intent intent = new Intent(context, org.schabi.newpipe.MuzikMainActivity.class);
+        if (!(context instanceof Activity)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
         context.startActivity(intent);
     }
 
     public static void openDownloads(final Activity activity) {
         if (PermissionHelper.checkStoragePermissions(
                 activity, PermissionHelper.DOWNLOADS_REQUEST_CODE)) {
-            final Intent intent = new Intent(activity, DownloadActivity.class);
+            final Intent intent = new Intent(activity, org.schabi.newpipe.MuzikMainActivity.class)
+                    .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_LIBRARY_SECTION, "downloads");
             activity.startActivity(intent);
         }
     }
 
     public static Intent getPlayQueueActivityIntent(final Context context) {
-        final Intent intent = new Intent(context, PlayQueueActivity.class);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        final Intent intent = new Intent(context, org.schabi.newpipe.MuzikMainActivity.class)
+                .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_OPEN_PLAYER, true);
+        if (!(context instanceof Activity)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }
         return intent;
     }
@@ -671,11 +687,14 @@ public final class NavigationHelper {
 
     private static Intent getOpenIntent(final Context context, final String url,
                                         final int serviceId, final StreamingService.LinkType type) {
-        final Intent mIntent = new Intent(context, MainActivity.class);
-        mIntent.putExtra(Constants.KEY_SERVICE_ID, serviceId);
-        mIntent.putExtra(Constants.KEY_URL, url);
-        mIntent.putExtra(Constants.KEY_LINK_TYPE, type);
-        return mIntent;
+        // URLs are resolved by the extractor inside the Muzik shell. Keep only the content URL
+        // in the hand-off; no upstream MainActivity or fragment destination is launched.
+        final Intent intent = new Intent(context, org.schabi.newpipe.MuzikMainActivity.class)
+                .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_OPEN_URL, url);
+        if (!(context instanceof Activity)) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        return intent;
     }
 
     public static Intent getIntentByLink(final Context context, final String url)
