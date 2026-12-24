@@ -25,3 +25,6 @@ bin/
 /requirements.txt
 __pycache__
 .claude/settings.local.json
+
+# CI-only debug signing key (never commit)
+.ci-signing/

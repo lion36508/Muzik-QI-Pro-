@@ -172,29 +172,38 @@ jobs:
           fi
 
       - name: Restore persistent debug signing identity
+        id: debug-signing-cache
         if: steps.signing.outputs.enabled != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.android/debug.keystore
-          key: muzik-qi-pro-debug-keystore-v1-${{ runner.os }}
+          path: PipePipeClient/.ci-signing/debug.keystore
+          key: muzik-qi-pro-debug-signing-v2-${{ runner.os }}
 
       - name: Initialize persistent debug signing identity
         if: steps.signing.outputs.enabled != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.android"
-          if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
+          key_file="PipePipeClient/.ci-signing/debug.keystore"
+          mkdir -p "$(dirname "$key_file")"
+          if [[ ! -s "$key_file" ]]; then
             keytool -genkeypair -v \
-              -keystore "$HOME/.android/debug.keystore" \
+              -keystore "$key_file" \
               -storepass android \
               -alias androiddebugkey \
               -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-          keytool -list -keystore "$HOME/.android/debug.keystore" \
+          keytool -list -v -keystore "$key_file" \
             -storepass android -alias androiddebugkey
+
+      - name: Save persistent debug signing identity
+        if: steps.signing.outputs.enabled != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: PipePipeClient/.ci-signing/debug.keystore
+          key: muzik-qi-pro-debug-signing-v2-${{ runner.os }}
 
       - name: Decode release keystore
         if: steps.signing.outputs.enabled == 'true'
