@@ -141,12 +141,13 @@ def transform(path: Path) -> bool:
             if is_default_locale:
                 new_value = TEXT_OVERRIDES[name]
             else:
-                new_value = PROXY_TITLE_TRANSLATIONS.get(locale, value)
+                original_title = source_values.get(name, value)
+                new_value = PROXY_TITLE_TRANSLATIONS.get(locale, original_title)
                 if locale not in PROXY_TITLE_TRANSLATIONS:
-                    # Neutralize common translated "(Supporters)" suffixes while
-                    # retaining the locale's own wording for the Proxy label.
+                    # Neutralize a translated "(Supporters)" suffix while
+                    # retaining the original locale's wording for Proxy.
                     new_value = re.sub(
-                        r"\\s*[（(][^（）()]{0,36}[）)]\\s*$", "", new_value
+                        r"\\s*[（(][^（）()]{0,36}[）)]\\s*$", "", original_title
                     )
         elif is_default_locale and name in TEXT_OVERRIDES:
             new_value = TEXT_OVERRIDES[name]
