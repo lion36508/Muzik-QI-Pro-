@@ -968,7 +968,7 @@ Muzik QI Pro предлагает две стратегии загрузки л�
     <string name="search_result">Результаты поиска</string>
     <string name="channel_videos">Видео канала</string>
     <string name="success">Успешно</string>
-    <string name="settings_category_proxy_title">Прокси (для спонсоров)</string>
+    <string name="settings_category_proxy_title">Proxy settings</string>
     <string name="proxy_token_title">Токен</string>
     <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
     <string name="enable_proxy_title">Включить прокси</string>

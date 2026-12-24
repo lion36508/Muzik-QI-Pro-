@@ -915,7 +915,7 @@
     <string name="channel_videos">Kanalens videor</string>
     <string name="channel_is_blocked">Den här kanalen finns i din blockeringslista</string>
     <string name="success">Klart</string>
-    <string name="settings_category_proxy_title">Proxy (supportrar)</string>
+    <string name="settings_category_proxy_title">Proxy settings</string>
     <string name="proxy_token_title">Åtkomsttoken</string>
     <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
     <string name="enable_proxy_title">Aktivera proxy</string>

@@ -912,7 +912,7 @@
     <string name="search_result">نتائج البحث</string>
     <string name="channel_videos">فيديوهات القناة</string>
     <string name="success">تم بنجاح</string>
-    <string name="settings_category_proxy_title">الوكيل (للداعمين)</string>
+    <string name="settings_category_proxy_title">Proxy settings</string>
     <string name="proxy_token_title">الرمز</string>
     <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
     <string name="enable_proxy_title">تفعيل الوكيل</string>

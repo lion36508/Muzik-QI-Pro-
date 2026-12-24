@@ -905,7 +905,7 @@
 <string name="search_result">Arama sonuçları</string>
 <string name="channel_videos">Kanal videoları</string>
 <string name="success">Başarılı</string>
-<string name="settings_category_proxy_title">Proxy (Destekçiler)</string>
+<string name="settings_category_proxy_title">Proxy settings</string>
 <string name="proxy_token_title">Token</string>
 <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
 <string name="enable_proxy_title">Proxy\'yi Etkinleştir</string>

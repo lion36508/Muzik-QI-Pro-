@@ -778,7 +778,7 @@
 <string name="filter_field_summary">フィルターの適用先</string>
 <string name="channel_videos">チャンネル動画</string>
 <string name="success">成功</string>
-<string name="settings_category_proxy_title">プロキシ（サポーター）</string>
+<string name="settings_category_proxy_title">Proxy settings</string>
 <string name="proxy_token_title">トークン</string>
 <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
 <string name="enable_proxy_title">プロキシを有効にする</string>

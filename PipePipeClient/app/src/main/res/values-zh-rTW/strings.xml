@@ -811,7 +811,7 @@
 <string name="filter_field_summary">將過濾器套用至</string>
 <string name="channel_videos">頻道影片</string>
 <string name="success">成功</string>
-<string name="settings_category_proxy_title">代理（支持者）</string>
+<string name="settings_category_proxy_title">Proxy settings</string>
 <string name="proxy_token_title">憑證</string>
 <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
 <string name="enable_proxy_title">啟用代理</string>

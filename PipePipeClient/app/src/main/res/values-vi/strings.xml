@@ -866,7 +866,7 @@ nSự khác biệt giữa hai loại này là cái nào nhanh thường thiếu 
 <string name="filter_field_summary">Áp dụng bộ lọc cho</string>
 <string name="channel_videos">Video của kênh</string>
 <string name="success">Thành công</string>
-<string name="settings_category_proxy_title">Proxy (Người ủng hộ)</string>
+<string name="settings_category_proxy_title">Proxy settings</string>
 <string name="proxy_token_title">Mã thông báo</string>
 <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
 <string name="enable_proxy_title">Bật Proxy</string>

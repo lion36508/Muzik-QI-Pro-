@@ -947,7 +947,7 @@ Deseja continuar?</string>
 <string name="channel_videos">Vídeos do canal</string>
 <string name="channel_is_blocked">Este canal está na sua lista de bloqueio</string>
 <string name="success">Sucesso</string>
-<string name="settings_category_proxy_title">Proxy (Apoiadores)</string>
+<string name="settings_category_proxy_title">Proxy settings</string>
 <string name="proxy_token_title">Token</string>
 <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
 <string name="enable_proxy_title">Ativar proxy</string>

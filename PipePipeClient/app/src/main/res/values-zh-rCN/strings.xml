@@ -825,7 +825,7 @@
 <string name="filter_field_summary">将过滤器应用于</string>
 <string name="channel_videos">频道视频</string>
 <string name="success">成功</string>
-<string name="settings_category_proxy_title">代理（支持者）</string>
+<string name="settings_category_proxy_title">Proxy settings</string>
 <string name="proxy_token_title">令牌</string>
 <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
 <string name="enable_proxy_title">启用代理</string>

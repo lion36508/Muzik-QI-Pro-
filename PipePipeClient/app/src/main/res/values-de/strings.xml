@@ -755,7 +755,7 @@
 <string name="filter_field_summary">Filter anwenden auf</string>
 <string name="channel_videos">Kanalvideos</string>
 <string name="success">Erfolg</string>
-<string name="settings_category_proxy_title">Proxy (Unterstützer)</string>
+<string name="settings_category_proxy_title">Proxy settings</string>
 <string name="proxy_token_title">Zeichen</string>
 <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
 <string name="enable_proxy_title">Proxy aktivieren</string>

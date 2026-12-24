@@ -969,7 +969,7 @@
     <string name="channel_videos">Videoclipurile canalului</string>
     <string name="channel_is_blocked">Acest canal este în lista dvs. de blocare</string>
     <string name="success">Succes</string>
-    <string name="settings_category_proxy_title">Proxy (susținători)</string>
+    <string name="settings_category_proxy_title">Proxy settings</string>
     <string name="proxy_token_title">Token</string>
     <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
     <string name="enable_proxy_title">Activează proxy</string>
