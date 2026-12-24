@@ -171,6 +171,31 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Restore persistent debug signing identity
+        if: steps.signing.outputs.enabled != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: muzik-qi-pro-debug-keystore-v1-${{ runner.os }}
+
+      - name: Initialize persistent debug signing identity
+        if: steps.signing.outputs.enabled != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [[ ! -s "$HOME/.android/debug.keystore" ]]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey
+
       - name: Decode release keystore
         if: steps.signing.outputs.enabled == 'true'
         shell: bash
@@ -199,6 +224,29 @@ jobs:
         shell: bash
         run: |
           ./gradlew assembleDebug testDebugUnitTest -x lint --no-daemon --no-configuration-cache --stacktrace
+
+      - name: Verify APK package, SDK range and signing certificate
+        shell: bash
+        env:
+          BUILD_VARIANT: ${{ steps.signing.outputs.enabled == 'true' && 'release' || 'debug' }}
+        run: |
+          set -euo pipefail
+          output_dir="PipePipeClient/app/build/outputs/apk/$BUILD_VARIANT"
+          mapfile -d '' apks < <(find "$output_dir" -type f -name '*.apk' -print0 | sort -z)
+          if (( ${#apks[@]} != 1 )); then
+            echo "Expected exactly one APK before signing verification." >&2
+            exit 1
+          fi
+          apk="${apks[0]}"
+          build_tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk"
+          badging="$("$build_tools/aapt" dump badging "$apk")"
+          printf '%s\n' "$badging"
+          grep -F "name='com.muzikqi.pro'" <<< "$badging"
+          grep -F "versionCode='2'" <<< "$badging"
+          grep -F "versionName='1.0.0'" <<< "$badging"
+          grep -F "sdkVersion:'24'" <<< "$badging"
+          grep -F "targetSdkVersion:'36'" <<< "$badging"
 
       - name: Prepare single universal APK
         shell: bash

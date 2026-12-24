@@ -10,7 +10,7 @@ def keyPath = System.getenv("KEY_PATH")
 def keyStorePassword = System.getenv("KEY_STORE_PASSWORD")
 def signingKeyAlias = System.getenv("KEY_ALIAS")
 def signingKeyPassword = System.getenv("KEY_PASSWORD")
-def baseVersionCode = 1
+def baseVersionCode = 2
 def appVersionName = "1.0.0"
 def stableBuildConfigVersionCode = baseVersionCode
 
