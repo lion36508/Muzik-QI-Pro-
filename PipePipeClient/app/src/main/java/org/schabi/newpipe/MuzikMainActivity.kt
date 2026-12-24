@@ -261,6 +261,10 @@ private fun MuzikApplication() {
     // This keeps the existing video fragment, notification and media-session callbacks intact.
     LaunchedEffect(isResumed, playerHolder) {
         if (isResumed) {
+            // Bind only to an already-running player service. Never start/stop playback here.
+            if (playerHolder.player == null && !playerHolder.isBound()) {
+                playerHolder.startService(false, null)
+            }
             while (isResumed) {
                 val player = playerHolder.player
                 val metadata = player?.currentMetadata
