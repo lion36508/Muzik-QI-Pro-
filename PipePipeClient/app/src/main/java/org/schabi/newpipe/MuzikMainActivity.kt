@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.preference.PreferenceManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -109,6 +110,7 @@ import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.player.Player
+import org.schabi.newpipe.player.PlayerService
 import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.settings.SettingsActivity
@@ -324,14 +326,20 @@ private fun MuzikApplication() {
         }
     }
 
-    // This observer owns a separate binding and never touches PlayerHolder's legacy listener.
-    // It binds only to an already-running PlayerService (without BIND_AUTO_CREATE), and releases
-    // that binding whenever the Compose shell is paused or disposed.
-    DisposableEffect(isResumed, playerObserver) {
-        if (isResumed) {
-            playerObserver.bind()
+    // Keep a passive binding for the lifetime of this shell. The process lifecycle, rather
+    // than Activity.onPause(), decides when playback must stop: opening another Activity inside
+    // Muzik must not look like leaving the app, while switching to Instagram or Home must.
+    val processLifecycle = remember { ProcessLifecycleOwner.get().lifecycle }
+    DisposableEffect(playerObserver, processLifecycle) {
+        val processObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                pauseVideoPlayback(observedPlayer)
+            }
         }
+        processLifecycle.addObserver(processObserver)
+        playerObserver.bind()
         onDispose {
+            processLifecycle.removeObserver(processObserver)
             playerObserver.unbind()
         }
     }
@@ -421,7 +429,10 @@ private fun MuzikApplication() {
                 )
                 NavigationBarItem(
                     selected = tab == MuzikTab.SETTINGS,
-                    onClick = { tab = MuzikTab.SETTINGS },
+                    onClick = {
+                        pauseVideoPlayback(observedPlayer)
+                        tab = MuzikTab.SETTINGS
+                    },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                     label = { Text(stringResource(R.string.settings)) }
                 )
@@ -476,6 +487,16 @@ private fun MuzikApplication() {
             MuzikTab.LIBRARY -> LibraryPage(Modifier.padding(padding))
             MuzikTab.SETTINGS -> SettingsPage(Modifier.padding(padding))
         }
+    }
+}
+
+private fun pauseVideoPlayback(player: Player?) {
+    // Audio-only playback may continue in the background; visual video/popup playback must pause.
+    if (player != null
+        && player.playerType != PlayerService.PlayerType.AUDIO
+        && player.playWhenReady
+    ) {
+        player.pause()
     }
 }
 

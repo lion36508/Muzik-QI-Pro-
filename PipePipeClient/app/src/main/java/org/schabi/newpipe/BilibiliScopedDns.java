@@ -38,9 +38,26 @@ final class BilibiliScopedDns implements Dns {
     @NonNull
     public List<InetAddress> lookup(@NonNull final String hostname)
             throws UnknownHostException {
-        return isBilibiliHost(hostname)
-                ? bilibiliDoh.lookup(hostname)
-                : originalDns.lookup(hostname);
+        if (!isBilibiliHost(hostname)) {
+            return originalDns.lookup(hostname);
+        }
+
+        try {
+            final List<InetAddress> addresses = bilibiliDoh.lookup(hostname);
+            if (addresses != null && !addresses.isEmpty()) {
+                return addresses;
+            }
+            throw new UnknownHostException("Bilibili DoH returned no addresses for " + hostname);
+        } catch (final UnknownHostException dohFailure) {
+            // Cloudflare DoH can be blocked or unreachable on some mobile/Wi-Fi networks.
+            // A failed DoH request must not make every Bilibili endpoint unusable.
+            try {
+                return originalDns.lookup(hostname);
+            } catch (final UnknownHostException systemFailure) {
+                systemFailure.addSuppressed(dohFailure);
+                throw systemFailure;
+            }
+        }
     }
 
     static boolean isBilibiliHost(final String hostname) {

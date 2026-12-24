@@ -2,6 +2,7 @@ package org.schabi.newpipe;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
@@ -39,6 +40,7 @@ import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -55,6 +57,7 @@ public final class DownloaderImpl extends Downloader {
 
     private static final int MAX_DNS_RETRIES = 2;
     private static final long DNS_RETRY_DELAY_MS = 500L;
+    private static final long API_CALL_TIMEOUT_SECONDS = 90L;
 
     /**
      * Name of a synthetic header carrying the page where the user can solve the challenge that
@@ -122,7 +125,7 @@ public final class DownloaderImpl extends Downloader {
     private static DownloaderImpl instance;
     private final Map<String, String> mCookies;
     private final OkHttpClient client;
-    private Integer customTimeout;
+    private volatile Integer customTimeout;
     @Nullable
     private volatile YoutubePlayerResponseCache youtubePlayerResponseCache;
 
@@ -130,6 +133,8 @@ public final class DownloaderImpl extends Downloader {
         final OkHttpClient baseClient = builder
                 .addNetworkInterceptor(BOT_CHECK_INTERCEPTOR)
                 .addNetworkInterceptor(NETWORK_INFO_INTERCEPTOR)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .build();
 
@@ -150,7 +155,7 @@ public final class DownloaderImpl extends Downloader {
         this.client = baseClient.newBuilder()
                 .dns(new BilibiliScopedDns(originalDns, bilibiliDoh))
                 .build();
-        this.mCookies = new HashMap<>();
+        this.mCookies = new ConcurrentHashMap<>();
     }
 
     private static InetAddress byteAddress(final int a, final int b,
@@ -460,18 +465,15 @@ public final class DownloaderImpl extends Downloader {
                 .method(httpMethod, requestBody).url(url);
         applyHeaders(requestBuilder, url, headers);
 
-        OkHttpClient tmpClient = client;
         okhttp3.Response response = null;
-
-        if (customTimeout != null || !request.followRedirects()) {
-            final OkHttpClient.Builder builder = client.newBuilder()
-                    .followRedirects(request.followRedirects())
-                    .followSslRedirects(request.followRedirects());
-            if (customTimeout != null) {
-                builder.readTimeout(customTimeout, TimeUnit.SECONDS);
-            }
-            tmpClient = builder.build();
+        final OkHttpClient.Builder requestClientBuilder = client.newBuilder()
+                .callTimeout(API_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .followRedirects(request.followRedirects())
+                .followSslRedirects(request.followRedirects());
+        if (customTimeout != null) {
+            requestClientBuilder.readTimeout(customTimeout, TimeUnit.SECONDS);
         }
+        final OkHttpClient tmpClient = requestClientBuilder.build();
 
         int maxRetries = MAX_DNS_RETRIES;
         int retryCount = 0;
@@ -624,22 +626,22 @@ public final class DownloaderImpl extends Downloader {
         RequestBody requestBody = null;
         if (dataToSend != null) {
             requestBody = RequestBody.create(null, dataToSend);
+        } else if ("POST".equals(httpMethod)) {
+            requestBody = RequestBody.create(null, new byte[0]);
         }
 
         final okhttp3.Request.Builder requestBuilder = new okhttp3.Request.Builder()
                 .method(httpMethod, requestBody).url(url);
         applyHeaders(requestBuilder, url, headers);
 
-        OkHttpClient tmpClient = client;
-        if (customTimeout != null || !request.followRedirects()) {
-            final OkHttpClient.Builder builder = client.newBuilder()
-                    .followRedirects(request.followRedirects())
-                    .followSslRedirects(request.followRedirects());
-            if (customTimeout != null) {
-                builder.readTimeout(customTimeout, TimeUnit.SECONDS);
-            }
-            tmpClient = builder.build();
+        final OkHttpClient.Builder requestClientBuilder = client.newBuilder()
+                .callTimeout(API_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .followRedirects(request.followRedirects())
+                .followSslRedirects(request.followRedirects());
+        if (customTimeout != null) {
+            requestClientBuilder.readTimeout(customTimeout, TimeUnit.SECONDS);
         }
+        final OkHttpClient tmpClient = requestClientBuilder.build();
 
         final Call call = tmpClient.newCall(requestBuilder.build());
         // A DNS retry replaces the okhttp call, so cancel() must reach the current one.
@@ -703,25 +705,23 @@ public final class DownloaderImpl extends Downloader {
 
             @Override
             public void onResponse(Call call, okhttp3.Response response) throws IOException {
+                boolean callbackInvoked = false;
                 try {
                     final AntiBotException block = getBlock(response, url);
                     if (block != null) {
+                        callbackInvoked = true;
                         callback.onError(block);
                         return;
                     }
 
-                    ResponseBody body = response.body();
+                    final ResponseBody body = response.body();
                     String responseBodyToReturn = null;
                     byte[] rawBodyBytes = null;
 
                     if (body != null) {
-                        // OkHttp does not call onFailure once it has delivered the headers.
-                        try {
-                            rawBodyBytes = body.bytes();
-                        } catch (final IOException e) {
-                            callback.onError(e);
-                            return;
-                        }
+                        // Once response headers arrive, OkHttp reports body-read failures here,
+                        // not through onFailure. Route them through the same task error callback.
+                        rawBodyBytes = body.bytes();
                         responseBodyToReturn = new String(rawBodyBytes, StandardCharsets.UTF_8);
                     }
 
@@ -730,13 +730,23 @@ public final class DownloaderImpl extends Downloader {
                         responseCache.write(url, headers, dataToSend, rawBodyBytes);
                     }
 
-                    String latestUrl = response.request().url().toString();
-                    Response newPipeResponse = new Response(response.code(), response.message(),
+                    final String latestUrl = response.request().url().toString();
+                    final Response newPipeResponse = new Response(response.code(), response.message(),
                             response.headers().toMultimap(), responseBodyToReturn, rawBodyBytes, latestUrl);
 
+                    callbackInvoked = true;
                     callback.onSuccess(newPipeResponse);
-                } catch (Exception e) {
-                    e.printStackTrace();
+                } catch (final Exception e) {
+                    Log.e("DownloaderImpl", "Failed while processing HTTP response for " + url, e);
+                    if (!callbackInvoked) {
+                        callbackInvoked = true;
+                        try {
+                            callback.onError(e);
+                        } catch (final Exception callbackError) {
+                            Log.e("DownloaderImpl", "Async error callback failed for " + url,
+                                    callbackError);
+                        }
+                    }
                 } finally {
                     response.close();
                     cancellableCall.setFinished();

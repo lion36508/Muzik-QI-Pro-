@@ -1,6 +1,7 @@
 package org.schabi.newpipe;
 
 import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -80,6 +81,46 @@ public class BilibiliScopedDnsTest {
                 "googlevideo.com",
                 "assets.akamaized.net"
         ), originalLookups);
+    }
+
+    @Test
+    public void fallsBackToSystemDnsWhenBilibiliDohIsUnavailable() throws Exception {
+        final List<String> systemLookups = new ArrayList<>();
+        final Dns systemDns = hostname -> {
+            systemLookups.add(hostname);
+            return Collections.singletonList(InetAddress.getLoopbackAddress());
+        };
+        final Dns unavailableDoh = hostname -> {
+            throw new UnknownHostException("DoH endpoint is unavailable");
+        };
+
+        final BilibiliScopedDns scopedDns = new BilibiliScopedDns(systemDns, unavailableDoh);
+        final List<InetAddress> result = scopedDns.lookup("api.bilibili.com");
+
+        assertEquals(1, result.size());
+        assertEquals(Collections.singletonList("api.bilibili.com"), systemLookups);
+    }
+
+    @Test
+    public void reportsSystemAndDohFailureWhenBothResolversFail() throws Exception {
+        final UnknownHostException dohFailure =
+                new UnknownHostException("DoH endpoint is unavailable");
+        final Dns unavailableDoh = hostname -> {
+            throw dohFailure;
+        };
+        final Dns unavailableSystem = hostname -> {
+            throw new UnknownHostException("System DNS is unavailable");
+        };
+
+        try {
+            new BilibiliScopedDns(unavailableSystem, unavailableDoh)
+                    .lookup("api.bilibili.com");
+            throw new AssertionError("Expected DNS lookup to fail");
+        } catch (final UnknownHostException error) {
+            assertEquals("System DNS is unavailable", error.getMessage());
+            assertEquals(1, error.getSuppressed().length);
+            assertEquals(dohFailure, error.getSuppressed()[0]);
+        }
     }
 
     @Test
