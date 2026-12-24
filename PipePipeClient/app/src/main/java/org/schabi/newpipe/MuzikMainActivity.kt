@@ -187,7 +187,7 @@ private fun MuzikApplication() {
                 val metadata = player.currentMetadata ?: return null
                 return PlayerSnapshot(
                     title = metadata.title,
-                    uploader = metadata.uploaderName,
+                    uploader = metadata.uploader,
                     thumbnailUrl = metadata.thumbnailUrl,
                     isPlaying = player.isPlaying,
                     currentProgress = player.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
