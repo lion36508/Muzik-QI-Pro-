@@ -76,6 +76,18 @@ public class DownloadManager {
         loadPendingMissions(context);
     }
 
+    /**
+     * Return a stable snapshot for custom UI clients. Mission objects remain owned by the manager;
+     * callers must use pauseMission/resumeMission/deleteMission for state changes.
+     */
+    public synchronized List<Mission> getMissionsSnapshot() {
+        final ArrayList<Mission> snapshot = new ArrayList<>(
+                mMissionsPending.size() + mMissionsFinished.size());
+        snapshot.addAll(mMissionsPending);
+        snapshot.addAll(mMissionsFinished);
+        return snapshot;
+    }
+
     private static File getPendingDir(@NonNull Context context) {
         File dir = context.getExternalFilesDir(DOWNLOADS_METADATA_FOLDER);
         if (testDir(dir)) return dir;
