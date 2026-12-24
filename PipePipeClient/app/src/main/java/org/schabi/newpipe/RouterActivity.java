@@ -2,6 +2,7 @@ package org.schabi.newpipe;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.TextUtils;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -31,7 +32,7 @@ public class RouterActivity extends AppCompatActivity {
                 : source.getIntExtra(Constants.KEY_SERVICE_ID, ServiceList.YouTube.getServiceId());
 
         final Intent destination;
-        if (url != null && !url.isBlank()) {
+        if (!TextUtils.isEmpty(url)) {
             int serviceId = defaultServiceId;
             try {
                 serviceId = NewPipe.getServiceByUrl(url).getServiceId();
