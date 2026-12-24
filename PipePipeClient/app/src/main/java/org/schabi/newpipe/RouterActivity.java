@@ -213,90 +213,28 @@ public class RouterActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * Routes supported and unsupported external links into the app-owned Compose shell.
+     * The upstream chooser and unsupported-link dialogs are intentionally not surfaced.
+     */
     private void showUnsupportedUrlDialog(final String url) {
-        final Context context = getThemeWrapperContext();
-        new AlertDialog.Builder(context)
-                .setTitle(R.string.unsupported_url)
-                .setMessage(R.string.unsupported_url_dialog_message)
-                .setIcon(R.drawable.ic_share)
-                .setPositiveButton(R.string.open_in_browser,
-                        (dialog, which) -> ShareUtils.openUrlInBrowser(this, url))
-                .setNegativeButton(R.string.share,
-                        (dialog, which) -> ShareUtils.shareText(this, "", url)) // no subject
-                .setNeutralButton(R.string.cancel, null)
-                .setOnDismissListener(dialog -> finish())
-                .show();
+        openInMuzikShell(url);
+    }
+
+    private void openInMuzikShell(final String url) {
+        final int serviceId = currentServiceId >= 0
+                ? currentServiceId : org.schabi.newpipe.extractor.ServiceList.YouTube.getServiceId();
+        final Intent destination = new Intent(this, MuzikMainActivity.class)
+                .putExtra(MuzikMainActivity.EXTRA_OPEN_URL, url == null ? "" : url)
+                .putExtra(MuzikMainActivity.EXTRA_SERVICE_ID, serviceId)
+                .putExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false);
+        destination.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(destination);
+        finish();
     }
 
     protected void onSuccess() {
-        final SharedPreferences preferences = PreferenceManager
-                .getDefaultSharedPreferences(this);
-        final String selectedChoiceKey = preferences
-                .getString(getString(R.string.preferred_open_action_key),
-                        getString(R.string.preferred_open_action_default));
-
-        final String showInfoKey = getString(R.string.show_info_key);
-        final String videoPlayerKey = getString(R.string.video_player_key);
-        final String backgroundPlayerKey = getString(R.string.background_player_key);
-        final String popupPlayerKey = getString(R.string.popup_player_key);
-        final String downloadKey = getString(R.string.download_key);
-        final String addToPlaylistKey = getString(R.string.add_to_playlist_key);
-        final String alwaysAskKey = getString(R.string.always_ask_open_action_key);
-
-        if (selectedChoiceKey.equals(alwaysAskKey)) {
-            final List<AdapterChoiceItem> choices
-                    = getChoicesForService(currentService, currentLinkType);
-
-            switch (choices.size()) {
-                case 1:
-                    handleChoice(choices.get(0).key);
-                    break;
-                case 0:
-                    handleChoice(showInfoKey);
-                    break;
-                default:
-                    showDialog(choices);
-                    break;
-            }
-        } else if (selectedChoiceKey.equals(showInfoKey)) {
-            handleChoice(showInfoKey);
-        } else if (selectedChoiceKey.equals(downloadKey)) {
-            handleChoice(downloadKey);
-        } else if (selectedChoiceKey.equals(addToPlaylistKey)) {
-            handleChoice(addToPlaylistKey);
-        } else {
-            final boolean isExtVideoEnabled = false;
-            final boolean isExtAudioEnabled = false;
-            final boolean isVideoPlayerSelected = selectedChoiceKey.equals(videoPlayerKey)
-                    || selectedChoiceKey.equals(popupPlayerKey);
-            final boolean isAudioPlayerSelected = selectedChoiceKey.equals(backgroundPlayerKey);
-
-            if (currentLinkType != LinkType.STREAM) {
-                if (isExtAudioEnabled && isAudioPlayerSelected
-                        || isExtVideoEnabled && isVideoPlayerSelected) {
-                    Toast.makeText(this, R.string.external_player_unsupported_link_type,
-                            Toast.LENGTH_LONG).show();
-                    handleChoice(showInfoKey);
-                    return;
-                }
-            }
-
-            final List<StreamingService.ServiceInfo.MediaCapability> capabilities
-                    = currentService.getServiceInfo().getMediaCapabilities();
-
-            boolean serviceSupportsChoice = false;
-            if (isVideoPlayerSelected) {
-                serviceSupportsChoice = capabilities.contains(VIDEO);
-            } else if (selectedChoiceKey.equals(backgroundPlayerKey)) {
-                serviceSupportsChoice = capabilities.contains(AUDIO);
-            }
-
-            if (serviceSupportsChoice) {
-                handleChoice(selectedChoiceKey);
-            } else {
-                handleChoice(showInfoKey);
-            }
-        }
+        openInMuzikShell(currentUrl);
     }
 
     private void showDialog(final List<AdapterChoiceItem> choices) {
