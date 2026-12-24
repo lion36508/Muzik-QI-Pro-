@@ -89,6 +89,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.DownloaderImpl
+import org.schabi.newpipe.about.AboutActivity
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.StreamingService
@@ -1272,13 +1273,13 @@ private fun SettingsPage(modifier: Modifier) {
         }
         item {
             LibraryAction("All settings", "Open the complete preference index and search", Icons.Default.Settings) {
-                openLegacy(context, "settings")
+                context.startActivity(Intent(context, SettingsActivity::class.java))
             }
             LibraryAction("About Muzik QI Pro", "Version, licenses and app information", Icons.Default.Info) {
-                openLegacy(context, "about")
+                openAbout(context, false)
             }
             LibraryAction("Privacy & data", "What the app stores and which services receive requests", Icons.Default.Info) {
-                openLegacy(context, "privacy")
+                openAbout(context, true)
             }
         }
     }
@@ -1322,4 +1323,12 @@ private fun openLegacy(context: Context, destination: String) {
         Intent(context, MainActivity::class.java)
             .putExtra(MainActivity.EXTRA_MUZIK_DESTINATION, destination)
     )
+}
+
+private fun openAbout(context: Context, openPrivacy: Boolean) {
+    val intent = Intent(context, AboutActivity::class.java)
+    if (openPrivacy) {
+        intent.putExtra(AboutActivity.EXTRA_OPEN_PRIVACY, true)
+    }
+    context.startActivity(intent)
 }
