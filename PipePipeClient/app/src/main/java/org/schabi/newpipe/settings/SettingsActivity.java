@@ -94,9 +94,6 @@ public class SettingsActivity extends AppCompatActivity implements
     @Override
     protected void onCreate(final Bundle savedInstanceBundle) {
         super.onCreate(savedInstanceBundle);
-
-        // Compatibility bridge: engine/configuration callers may still target this Activity,
-        // but all user-visible settings are owned by MuzikMainActivity.
         final Intent source = getIntent();
         final Intent destination = new Intent(this, org.schabi.newpipe.MuzikMainActivity.class);
         final String screen = source.getStringExtra(EXTRA_SETTINGS_SCREEN);
@@ -120,60 +117,7 @@ public class SettingsActivity extends AppCompatActivity implements
         destination.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(destination);
         finish();
-        return;
-
-        /* Legacy settings UI retained only for source compatibility; no longer reachable. */
-        setTheme(ThemeHelper.getSettingsThemeStyle(this));
-        assureCorrectAppLanguage(this);
-
-        if (savedInstanceBundle != null) {
-            searchText = savedInstanceBundle.getString("searchText");
-            wasSearchActive = savedInstanceBundle.getBoolean("wasSearchActive", false);
-        }
-        final boolean restored = savedInstanceBundle != null;
-
-        final SettingsLayoutBinding settingsLayoutBinding =
-                SettingsLayoutBinding.inflate(getLayoutInflater());
-        setContentView(settingsLayoutBinding.getRoot());
-        initSearch(settingsLayoutBinding, restored);
-
-        setSupportActionBar(settingsLayoutBinding.settingsToolbarLayout.toolbar);
-
-        if (restored) {
-            // Restore state
-            if (this.wasSearchActive) {
-                setSearchActive(true);
-                if (!TextUtils.isEmpty(this.searchText)) {
-                    this.searchEditText.setText(this.searchText);
-                }
-            }
-        } else {
-            final Fragment initialFragment;
-            if (getIntent().hasExtra(EXTRA_SETTINGS_SCREEN)) {
-                initialFragment = createSettingsFragment(
-                        getIntent().getStringExtra(EXTRA_SETTINGS_SCREEN));
-            } else if (getIntent().hasExtra(EXTRA_ACCOUNT_SERVICE_ID)) {
-                initialFragment = createAccountSettingsFragment(
-                        getIntent().getIntExtra(EXTRA_ACCOUNT_SERVICE_ID, -1));
-            } else if (getIntent().getBooleanExtra(EXTRA_PLUGINS, false)) {
-                initialFragment = new PluginSettingsFragment();
-            } else if (getIntent().getBooleanExtra(EXTRA_EXOPLAYER, false)) {
-                initialFragment = new ExoPlayerSettingsFragment();
-            } else if (getIntent().getBooleanExtra(EXTRA_CONTENT_FILTER, false)) {
-                initialFragment = new FilterSettingsFragment();
-            } else {
-                initialFragment = new MainSettingsFragment();
-            }
-            getSupportFragmentManager().beginTransaction()
-                    .replace(R.id.settings_fragment_holder, initialFragment)
-                    .commit();
-        }
-
-        if (DeviceUtils.isTv(this)) {
-            FocusOverlayView.setupFocusObserver(this);
-        }
     }
-
     @Override
     protected void onSaveInstanceState(@NonNull final Bundle outState) {
         super.onSaveInstanceState(outState);
