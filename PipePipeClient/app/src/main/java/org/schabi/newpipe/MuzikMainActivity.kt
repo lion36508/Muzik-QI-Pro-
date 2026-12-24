@@ -218,6 +218,7 @@ private fun MuzikApplication() {
     }
     var playerSnapshot by remember { mutableStateOf<PlayerSnapshot?>(null) }
     var detailUrl by rememberSaveable { mutableStateOf(incomingUrl) }
+    var detailReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
     var tab by rememberSaveable {
         mutableStateOf(
             when {
@@ -349,7 +350,12 @@ private fun MuzikApplication() {
                 serviceId = serviceId,
                 onServiceChanged = { serviceId = it },
                 initialQuery = pendingQuery,
-                onQueryConsumed = { pendingQuery = "" }
+                onQueryConsumed = { pendingQuery = "" },
+                onOpenDetail = { url ->
+                    detailUrl = url
+                    detailReturnTab = MuzikTab.SEARCH
+                    tab = MuzikTab.DETAIL
+                }
             )
             MuzikTab.DETAIL -> ExternalDetailPage(
                 modifier = Modifier.padding(padding),
@@ -358,7 +364,7 @@ private fun MuzikApplication() {
                 autoPlay = incomingAutoPlay,
                 onBack = {
                     detailUrl = ""
-                    tab = MuzikTab.HOME
+                    tab = detailReturnTab
                 }
             )
             MuzikTab.LIBRARY -> LibraryPage(Modifier.padding(padding))
@@ -887,7 +893,8 @@ private fun SearchPage(
     serviceId: Int,
     onServiceChanged: (Int) -> Unit,
     initialQuery: String,
-    onQueryConsumed: () -> Unit
+    onQueryConsumed: () -> Unit,
+    onOpenDetail: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1091,6 +1098,11 @@ private fun SearchPage(
                 SearchResultItemCard(item = item, imageLoader = imageLoader, onClick = {
                     if (item is StreamInfoItem) {
                         NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                    } else if (
+                        item.infoType == InfoItem.InfoType.CHANNEL
+                        || item.infoType == InfoItem.InfoType.PLAYLIST
+                    ) {
+                        onOpenDetail(item.url)
                     } else {
                         try {
                             context.startActivity(NavigationHelper.getIntentByLink(context, item.url))
