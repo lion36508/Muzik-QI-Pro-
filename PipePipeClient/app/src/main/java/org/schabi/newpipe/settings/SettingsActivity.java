@@ -265,6 +265,8 @@ public class SettingsActivity extends AppCompatActivity implements
                 return new PluginSettingsFragment();
             case "advanced":
                 return new AdvancedSettingsFragment();
+            case "updates":
+                return new UpdateSettingsFragment();
             case "exoplayer":
                 return new ExoPlayerSettingsFragment();
             default:

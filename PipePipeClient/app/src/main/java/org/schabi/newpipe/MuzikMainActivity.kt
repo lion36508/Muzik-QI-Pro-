@@ -199,6 +199,14 @@ class MuzikMainActivity : AppCompatActivity() {
             preferences.edit().putInt("isFirstRun", 1).apply()
             PermissionChecker.checkNotificationPermission(this)
         }
+        // Only signed release builds can safely update themselves. The worker also filters
+        // release APK assets so debug-signed CI builds are never offered as an update.
+        if (BuildConfig.BUILD_TYPE == "release"
+            && preferences.getBoolean(getString(R.string.update_app_key), true)
+            && NotificationManagerCompat.from(this).areNotificationsEnabled()
+        ) {
+            NewVersionWorker.enqueueNewVersionCheckingWork(this, false)
+        }
     }
 }
 
