@@ -50,15 +50,13 @@ TEXT_OVERRIDES = {
     "contribution_encouragement": "Muzik QI Pro is maintained as an independent open-source project.",
 }
 
-# Restore these resource values from the original locale file for translated
-# folders. Their English defaults remain neutral via TEXT_OVERRIDES above.
+# Restore these values from the original locale file for translated folders.
 RESTORE_TRANSLATIONS = set(TEXT_OVERRIDES) - {
     "app_name",
     "settings_category_proxy_title",
 }
 
-# Some strings refer to a cross-compatible NewPipe backup format or a named
-# community plugin repository, not to the app's user-facing identity.
+# These names describe a compatible export format or an upstream repository.
 PRESERVE_UPSTREAM_TERMS = {
     "export_data_to_newpipe_title",
     "export_data_to_newpipe_summary",
@@ -86,12 +84,11 @@ PROXY_TITLE_TRANSLATIONS = {
 }
 
 BRAND_WORDS = re.compile(r"(?:PipePipe|NewPipe)", re.IGNORECASE)
-SOURCE_TAG = re.compile(r"(<(?:string|item)(?=[\s>])[^>]*>)(.*?)(</(?:string|item)>)", re.DOTALL)
 
 
 def resource_values(xml: str) -> dict[str, str]:
     values: dict[str, str] = {}
-    for match in SOURCE_TAG.finditer(xml):
+    for match in STRING_TAG.finditer(xml):
         name_match = NAME_ATTR.search(match.group(1))
         if name_match:
             values[name_match.group(1)] = match.group(2)
@@ -99,8 +96,7 @@ def resource_values(xml: str) -> dict[str, str]:
 
 
 def original_locale_values(path: Path) -> dict[str, str]:
-    relative_path = path.as_posix()
-    revision = f"{TRANSLATION_BASELINE_COMMIT}:{relative_path}"
+    revision = f"{TRANSLATION_BASELINE_COMMIT}:{path.as_posix()}"
     result = subprocess.run(
         ["git", "show", revision],
         check=False,
@@ -109,12 +105,13 @@ def original_locale_values(path: Path) -> dict[str, str]:
         encoding="utf-8",
     )
     if result.returncode != 0:
+        print(f"Warning: no original locale file found for {path}")
         return {}
-        return r"\n\n".join(parts[:-1])
+    return resource_values(result.stdout)
 
 
 def remove_final_update_support_paragraph(value: str) -> str:
-    # The last paragraph in upstream translations directed users to GitHub.
+    # The final paragraph in upstream translations directed users to GitHub.
     # Keep the localized explanation and numbered reasons, dropping only that tail.
     parts = re.split(r"\\n\\n", value)
     if len(parts) >= 3:
@@ -129,7 +126,7 @@ def transform(path: Path) -> bool:
     source_values = {} if is_default_locale else original_locale_values(path)
     changed = False
 
-    def replace_resource(match: re.Match[str]) -> str:
+    def replace_string(match: re.Match[str]) -> str:
         nonlocal changed
         open_tag, value, close_tag = match.groups()
         name_match = NAME_ATTR.search(open_tag)
@@ -141,11 +138,11 @@ def transform(path: Path) -> bool:
             if is_default_locale:
                 new_value = TEXT_OVERRIDES[name]
             else:
-                        r"\s*[（(][^（）()]{0,36}[）)]\s*$", "", original_title
-                        r"\s*[（(][^（）()]{0,36}[）)]\s*$", "", original_title
+                original_title = source_values.get(name, value)
+                new_value = PROXY_TITLE_TRANSLATIONS.get(locale, original_title)
                 if locale not in PROXY_TITLE_TRANSLATIONS:
-                    # Neutralize a translated "(Supporters)" suffix while
-                    # retaining the original locale's wording for Proxy.
+                    # Strip a translated "(Supporters)" suffix without replacing the
+                    # locale's own wording for Proxy with English.
                     new_value = re.sub(
                         r"\s*[（(][^（）()]{0,36}[）)]\s*$", "", original_title
                     )
@@ -172,8 +169,8 @@ def transform(path: Path) -> bool:
             changed = True
         return open_tag + new_value + close_tag
 
-    updated = STRING_TAG.sub(replace_resource, original)
-    updated = ITEM_TAG.sub(replace_resource, updated)
+    updated = STRING_TAG.sub(replace_string, original)
+    updated = ITEM_TAG.sub(replace_string, updated)
     if changed:
         path.write_text(updated, encoding="utf-8")
     return changed
