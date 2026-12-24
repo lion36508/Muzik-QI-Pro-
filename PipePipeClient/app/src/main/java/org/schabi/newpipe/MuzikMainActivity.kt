@@ -129,7 +129,9 @@ private data class ExternalDetailData(
     val thumbnailUrl: String?,
     val description: String,
     val statText: String,
-    val playableStream: StreamInfo?
+    val playableStream: StreamInfo?,
+    val contentItems: List<StreamInfoItem> = emptyList(),
+    val nextPage: Page? = null
 )
 
 private data class PlayerSnapshot(
@@ -442,9 +444,41 @@ private fun ExternalDetailPage(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val detailScope = rememberCoroutineScope()
     var detail by remember(url) { mutableStateOf<ExternalDetailData?>(null) }
     var loading by remember(url) { mutableStateOf(false) }
+    var loadingMore by remember(url) { mutableStateOf(false) }
     var error by remember(url) { mutableStateOf<String?>(null) }
+
+    fun loadMore(detailItem: ExternalDetailData) {
+        val page = detailItem.nextPage ?: return
+        if (loadingMore) return
+        loadingMore = true
+        detailScope.launch {
+            try {
+                val more = withContext(Dispatchers.IO) {
+                    val service = NewPipe.getServiceByUrl(detailItem.url)
+                    when (detailItem.kind) {
+                        "Channel" -> ChannelInfo.getMoreItems(service, detailItem.url, page)
+                        "Playlist" -> PlaylistInfo.getMoreItems(service, detailItem.url, page)
+                        else -> throw IllegalStateException("This page has no additional items.")
+                    }
+                }
+                if (detail?.url == detailItem.url) {
+                    detail = detailItem.copy(
+                        contentItems = detailItem.contentItems + more.items,
+                        nextPage = more.nextPage
+                    )
+                }
+            } catch (t: Throwable) {
+                if (detail?.url == detailItem.url) {
+                    error = t.localizedMessage ?: "Could not load more videos."
+                }
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
 
     BackHandler(enabled = true, onBack = onBack)
 
@@ -493,7 +527,9 @@ private fun ExternalDetailPage(
                             thumbnailUrl = info.avatarUrl,
                             description = info.description.orEmpty(),
                             statText = stats,
-                            playableStream = null
+                            playableStream = null,
+                            contentItems = info.relatedItems.orEmpty(),
+                            nextPage = info.nextPage
                         )
                     }
                     StreamingService.LinkType.PLAYLIST -> {
@@ -507,7 +543,9 @@ private fun ExternalDetailPage(
                             thumbnailUrl = info.thumbnailUrl,
                             description = "",
                             statText = stats,
-                            playableStream = null
+                            playableStream = null,
+                            contentItems = info.relatedItems.orEmpty(),
+                            nextPage = info.nextPage
                         )
                     }
                     else -> throw IllegalArgumentException("This link type is not supported in the app.")
@@ -622,6 +660,39 @@ private fun ExternalDetailPage(
                 item {
                     Text("Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(detailItem.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (detailItem.contentItems.isNotEmpty()) {
+                item {
+                    Text(
+                        if (detailItem.kind == "Channel") "Videos" else "Playlist videos",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                items(detailItem.contentItems, key = { it.url }) { streamItem ->
+                    StreamResultCard(streamItem, imageLoader) {
+                        NavigationHelper.playOnMainPlayer(
+                            context,
+                            SinglePlayQueue(streamItem),
+                            false
+                        )
+                    }
+                }
+            }
+            if (detailItem.nextPage != null) {
+                item {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !loadingMore,
+                        onClick = { loadMore(detailItem) }
+                    ) {
+                        if (loadingMore) {
+                            CircularProgressIndicator(Modifier.size(18.dp))
+                        } else {
+                            Text("Load more")
+                        }
+                    }
                 }
             }
         }
