@@ -137,7 +137,10 @@ private class SearchScreenState {
 
 private data class DiscoverFeed(
     val title: String,
-    val items: List<StreamInfoItem>
+    val items: List<StreamInfoItem>,
+    val url: String,
+    val serviceId: Int,
+    val nextPage: Page?
 )
 
 private data class ExternalDetailData(
@@ -783,9 +786,46 @@ private fun HomePage(
 ) {
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
+    val homeScope = rememberCoroutineScope()
     var feed by remember { mutableStateOf<DiscoverFeed?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
     var feedError by remember { mutableStateOf<String?>(null) }
+
+    fun loadMoreFeed() {
+        val currentFeed = feed ?: return
+        val page = currentFeed.nextPage ?: return
+        if (loadingMore) return
+
+        loadingMore = true
+        feedError = null
+        homeScope.launch {
+            try {
+                val next = withContext(Dispatchers.IO) {
+                    val selected = if (currentFeed.serviceId == ServiceList.BiliBili.serviceId) {
+                        ServiceList.BiliBili
+                    } else {
+                        ServiceList.YouTube
+                    }
+                    KioskInfo.getMoreItems(selected, currentFeed.url, page)
+                }
+                if (serviceId == currentFeed.serviceId && feed?.url == currentFeed.url) {
+                    feed = currentFeed.copy(
+                        items = currentFeed.items + next.items,
+                        nextPage = next.nextPage
+                    )
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (t: Throwable) {
+                if (serviceId == currentFeed.serviceId && feed?.url == currentFeed.url) {
+                    feedError = t.localizedMessage ?: context.getString(R.string.muzik_home_feed_error)
+                }
+            } finally {
+                if (currentCoroutineContext().isActive) loadingMore = false
+            }
+        }
+    }
 
     LaunchedEffect(serviceId) {
         loading = true
@@ -801,7 +841,13 @@ private fun HomePage(
                 val extractor = selected.kioskList.defaultKioskExtractor
                     ?: throw IllegalStateException(context.getString(R.string.muzik_home_no_feed))
                 val info = KioskInfo.getInfo(extractor)
-                DiscoverFeed(extractor.name, info.relatedItems)
+                DiscoverFeed(
+                    title = extractor.name,
+                    items = info.relatedItems,
+                    url = extractor.url,
+                    serviceId = serviceId,
+                    nextPage = info.nextPage
+                )
             }
             feed = loaded
             if (loaded.items.isEmpty()) feedError = context.getString(R.string.muzik_home_feed_empty)
@@ -895,10 +941,25 @@ private fun HomePage(
                 Text(stringResource(R.string.muzik_home_loading), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
-        items(feed?.items?.take(18).orEmpty(), key = { it.url }) { item ->
+        items(feed?.items.orEmpty(), key = { it.url }) { item ->
             StreamResultCard(item = item, imageLoader = imageLoader, onClick = {
                 NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
             })
+        }
+        if (feed?.nextPage != null) {
+            item {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !loadingMore,
+                    onClick = { loadMoreFeed() }
+                ) {
+                    if (loadingMore) {
+                        CircularProgressIndicator(Modifier.size(18.dp))
+                    } else {
+                        Text(stringResource(R.string.muzik_search_load_more))
+                    }
+                }
+            }
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
