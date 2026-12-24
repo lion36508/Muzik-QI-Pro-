@@ -10,7 +10,7 @@ The project combines a new Compose-based app shell with the existing PipePipe pl
 - **Search** — service-specific search, cancellation-safe pagination, and filters for videos, channels, and playlists.
 - **Shared links** — YouTube and Bilibili stream/channel/playlist links open a Compose detail page; stream links can play through the existing player service, and channel/playlist pages include paginated video lists.
 - **Library** — subscriptions, feed, bookmarks, watch history, downloads, and Now Playing routes.
-- **Settings** — dedicated entry points for playback, gestures, downloads, appearance, accounts, notifications, backup, filters, SponsorBlock, proxy, plugins, and advanced preferences.
+- **Settings** — dedicated entry points for playback, gestures, downloads, appearance, accounts, notifications, updates, backup, filters, SponsorBlock, proxy, plugins, and advanced preferences.
 - **Playback** — the established ExoPlayer-based playback service, queue, media session, and background playback path.
 - **Downloads** — the existing download manager and post-processing pipeline.
 - **Bilibili networking** — a hostname-scoped DNS-over-HTTPS resolver for Bilibili service/API domains, short links and media CDNs (`b23.tv`, `bilivideo.cn`, `mountaintoys.cn`, `hdslb.com`, `bilivideo.com`, plus Bilibili UPOS Akamai hosts). Other Akamai hosts, YouTube and unrelated services retain the original resolver.

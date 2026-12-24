@@ -45,6 +45,18 @@ class NewVersionWorker(
      * @param apkLocationUrl Url with the new apk
      * @param versionCode    Code of new version
      */
+    private fun showUpdateUnavailableIfManual() {
+        if (inputData.getBoolean(IS_MANUAL, false)) {
+            ContextCompat.getMainExecutor(applicationContext).execute {
+                Toast.makeText(
+                    applicationContext,
+                    R.string.app_update_unavailable_toast,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     private fun compareAppVersionAndShowNotification(
         versionName: String,
         apkLocationUrl: String?,
@@ -64,8 +76,8 @@ class NewVersionWorker(
             return
         }
 
-        // A pending intent to open the apk location url in the browser.
-        val intent = Intent(Intent.ACTION_VIEW, apkLocationUrl?.toUri())
+        // Only a compatible signed release asset reaches this method.
+        val intent = Intent(Intent.ACTION_VIEW, apkLocationUrl.toUri())
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pendingIntent = PendingIntent.getActivity(
             applicationContext, 0, intent,
@@ -142,11 +154,24 @@ class NewVersionWorker(
                 }
             }
 
-            selectedRelease?.let { release ->
-                val versionName = release.getString("name").removePrefix("v")
-                val apkUrl = findCompatibleApkUrl(release, Build.SUPPORTED_ABIS)
-                compareAppVersionAndShowNotification(versionName, apkUrl, inputData.getBoolean(IS_MANUAL, false))
+            if (selectedRelease == null) {
+                showUpdateUnavailableIfManual()
+                return
             }
+
+            val versionName = selectedRelease.getString("name").removePrefix("v")
+            val apkUrl = findCompatibleApkUrl(selectedRelease, Build.SUPPORTED_ABIS)
+            if (apkUrl == null) {
+                // A newer pre-release may exist without a signed release APK. Never create
+                // a notification with a null ACTION_VIEW URI or offer a debug-signed build.
+                showUpdateUnavailableIfManual()
+                return
+            }
+            compareAppVersionAndShowNotification(
+                versionName,
+                apkUrl,
+                inputData.getBoolean(IS_MANUAL, false)
+            )
         } catch (e: JsonParserException) {
             if (DEBUG) Log.w(TAG, "JSON解析错误", e)
         }

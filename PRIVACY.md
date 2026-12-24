@@ -12,14 +12,17 @@ When you choose to sign in to a service, its session data is handled by the exis
 
 ## DNS and network routing
 
-The main HTTP(S) downloader routes Bilibili service, API and media hostname lookups through Cloudflare DNS-over-HTTPS. The hostname scope is limited to:
+The main HTTP(S) downloader routes Bilibili service, API and media hostname lookups through Cloudflare DNS-over-HTTPS. The resolver matches these suffix-boundary-checked domains:
 
 - `bilibili.com`
 - `biliapi.net`
+- `b23.tv` (Bilibili short links)
 - `bilivideo.com`
+- `bilivideo.cn`
 - `hdslb.com`
+- `mountaintoys.cn`
 
-YouTube, Google video hosts and all other domains continue to use the DNS resolver configured by Android/the device network. This DoH resolver is used only by the app's OkHttp downloader to resolve hostnames; it does not proxy video traffic. Bilibili live-comment WebSocket traffic uses a separate Java-WebSocket client and therefore continues to use the device's configured DNS resolver.
+It also matches Bilibili UPOS media hosts under `*.akamaized.net` when the hostname begins with `upos-`; other Akamai hostnames do not match. YouTube, Google video hosts and all unrelated domains continue to use the DNS resolver configured by Android/the device network. This DoH resolver is used only by the app's OkHttp downloader to resolve hostnames; it does not proxy video traffic. Bilibili live-comment WebSocket traffic uses a separate Java-WebSocket client and therefore continues to use the device's configured DNS resolver.
 
 ## On-device storage
 
