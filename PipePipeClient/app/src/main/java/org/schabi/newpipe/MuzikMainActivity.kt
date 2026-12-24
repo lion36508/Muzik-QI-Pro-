@@ -83,9 +83,12 @@ import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.DownloaderImpl
@@ -116,6 +119,20 @@ private data class LoadedSearch(
     val items: List<InfoItem>,
     val nextPage: Page?
 )
+
+private class SearchScreenState {
+    val query = mutableStateOf("")
+    val results = mutableStateOf<List<InfoItem>>(emptyList())
+    val handler = mutableStateOf<SearchQueryHandler?>(null)
+    val nextPage = mutableStateOf<Page?>(null)
+    val resultsServiceId = mutableStateOf(ServiceList.YouTube.serviceId)
+    val resultFilter = mutableStateOf("All")
+    val loading = mutableStateOf(false)
+    val loadingMore = mutableStateOf(false)
+    val error = mutableStateOf<String?>(null)
+    val searchGeneration = mutableStateOf(0)
+    val activeSearchJob = mutableStateOf<Job?>(null)
+}
 
 private data class DiscoverFeed(
     val title: String,
@@ -237,6 +254,7 @@ private fun MuzikApplication() {
         )
     }
     var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
+    val searchState = remember { SearchScreenState() }
 
     var isResumed by remember(lifecycleOwner) {
         mutableStateOf(
@@ -347,6 +365,7 @@ private fun MuzikApplication() {
             MuzikTab.SEARCH -> SearchPage(
                 modifier = Modifier.padding(padding),
                 imageLoader = imageLoader,
+                searchState = searchState,
                 serviceId = serviceId,
                 onServiceChanged = { serviceId = it },
                 initialQuery = pendingQuery,
@@ -477,12 +496,14 @@ private fun ExternalDetailPage(
                         nextPage = more.nextPage
                     )
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (t: Throwable) {
                 if (detail?.url == detailItem.url) {
                     error = t.localizedMessage ?: context.getString(R.string.muzik_detail_more_error)
                 }
             } finally {
-                loadingMore = false
+                if (currentCoroutineContext().isActive) loadingMore = false
             }
         }
     }
@@ -567,10 +588,12 @@ private fun ExternalDetailPage(
                     false
                 )
             }
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (t: Throwable) {
             error = t.localizedMessage ?: context.getString(R.string.muzik_detail_load_error)
         } finally {
-            loading = false
+            if (currentCoroutineContext().isActive) loading = false
         }
     }
 
@@ -754,10 +777,12 @@ private fun HomePage(
             }
             feed = loaded
             if (loaded.items.isEmpty()) feedError = context.getString(R.string.muzik_home_feed_empty)
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (t: Throwable) {
             feedError = t.localizedMessage ?: context.getString(R.string.muzik_home_feed_error)
         } finally {
-            loading = false
+            if (currentCoroutineContext().isActive) loading = false
         }
     }
 
@@ -890,6 +915,7 @@ private fun ServiceCard(
 private fun SearchPage(
     modifier: Modifier,
     imageLoader: ImageLoader,
+    searchState: SearchScreenState,
     serviceId: Int,
     onServiceChanged: (Int) -> Unit,
     initialQuery: String,
@@ -898,29 +924,41 @@ private fun SearchPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
-    var results by remember { mutableStateOf<List<InfoItem>>(emptyList()) }
-    var handler by remember { mutableStateOf<SearchQueryHandler?>(null) }
-    var nextPage by remember { mutableStateOf<Page?>(null) }
-    var resultsServiceId by remember { mutableStateOf(serviceId) }
-    var resultFilter by rememberSaveable { mutableStateOf("All") }
-    var loading by remember { mutableStateOf(false) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var searchGeneration by remember { mutableStateOf(0) }
-    var activeSearchJob by remember { mutableStateOf<Job?>(null) }
+    var query by searchState.query
+    var results by searchState.results
+    var handler by searchState.handler
+    var nextPage by searchState.nextPage
+    var resultsServiceId by searchState.resultsServiceId
+    var resultFilter by searchState.resultFilter
+    var loading by searchState.loading
+    var loadingMore by searchState.loadingMore
+    var error by searchState.error
+    var searchGeneration by searchState.searchGeneration
+    var activeSearchJob by searchState.activeSearchJob
+
+    DisposableEffect(searchState) {
+        onDispose {
+            activeSearchJob?.cancel()
+            activeSearchJob = null
+            searchGeneration += 1
+            loading = false
+            loadingMore = false
+        }
+    }
 
     LaunchedEffect(serviceId) {
-        searchGeneration += 1
-        activeSearchJob?.cancel()
-        activeSearchJob = null
-        results = emptyList()
-        handler = null
-        nextPage = null
-        error = null
-        loading = false
-        loadingMore = false
-        resultsServiceId = serviceId
+        if (resultsServiceId != serviceId) {
+            searchGeneration += 1
+            activeSearchJob?.cancel()
+            activeSearchJob = null
+            results = emptyList()
+            handler = null
+            nextPage = null
+            error = null
+            loading = false
+            loadingMore = false
+            resultsServiceId = serviceId
+        }
     }
 
     fun submitSearch(rawQuery: String = query) {
@@ -960,12 +998,14 @@ private fun SearchPage(
                     }
                     onQueryConsumed()
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (t: Throwable) {
                 if (generation == searchGeneration && searchServiceId == serviceId) {
                     error = t.localizedMessage ?: context.getString(R.string.muzik_search_error)
                 }
             } finally {
-                if (generation == searchGeneration) {
+                if (generation == searchGeneration && currentCoroutineContext().isActive) {
                     loading = false
                     activeSearchJob = null
                 }
@@ -1003,13 +1043,15 @@ private fun SearchPage(
                     results = results + more.items
                     nextPage = more.nextPage
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (t: Throwable) {
                 if (generation == searchGeneration && pageServiceId == serviceId
                     && currentHandler === handler) {
                     error = t.localizedMessage ?: context.getString(R.string.muzik_search_more_error)
                 }
             } finally {
-                if (generation == searchGeneration) {
+                if (generation == searchGeneration && currentCoroutineContext().isActive) {
                     loadingMore = false
                 }
             }
