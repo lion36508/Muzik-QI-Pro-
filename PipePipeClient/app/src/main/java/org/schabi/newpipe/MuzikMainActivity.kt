@@ -1173,20 +1173,6 @@ private fun SearchPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val speechLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                ?.trim()
-            if (!spoken.isNullOrEmpty()) {
-                query = spoken
-                submitSearch(spoken)
-            }
-        }
-    }
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     var recentSearches by rememberSaveable {
         mutableStateOf(preferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList())
@@ -1309,6 +1295,21 @@ private fun SearchPage(
                     loading = false
                     activeSearchJob = null
                 }
+            }
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrEmpty()) {
+                query = spoken
+                submitSearch(spoken)
             }
         }
     }
