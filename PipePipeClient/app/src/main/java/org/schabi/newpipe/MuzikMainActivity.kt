@@ -134,6 +134,7 @@ private class SearchScreenState {
     val error = mutableStateOf<String?>(null)
     val searchGeneration = mutableStateOf(0)
     val activeSearchJob = mutableStateOf<Job?>(null)
+    val activeSearchMoreJob = mutableStateOf<Job?>(null)
 }
 
 private data class DiscoverFeed(
@@ -1120,11 +1121,14 @@ private fun SearchPage(
     var error by searchState.error
     var searchGeneration by searchState.searchGeneration
     var activeSearchJob by searchState.activeSearchJob
+    var activeSearchMoreJob by searchState.activeSearchMoreJob
 
     DisposableEffect(searchState) {
         onDispose {
             activeSearchJob?.cancel()
             activeSearchJob = null
+            activeSearchMoreJob?.cancel()
+            activeSearchMoreJob = null
             searchGeneration += 1
             loading = false
             loadingMore = false
@@ -1136,6 +1140,8 @@ private fun SearchPage(
             searchGeneration += 1
             activeSearchJob?.cancel()
             activeSearchJob = null
+            activeSearchMoreJob?.cancel()
+            activeSearchMoreJob = null
             results = emptyList()
             handler = null
             nextPage = null
@@ -1151,6 +1157,8 @@ private fun SearchPage(
         if (term.isEmpty()) return
 
         activeSearchJob?.cancel()
+        activeSearchMoreJob?.cancel()
+        activeSearchMoreJob = null
         searchGeneration += 1
         val generation = searchGeneration
         val searchServiceId = serviceId
@@ -1211,8 +1219,10 @@ private fun SearchPage(
         val pageServiceId = resultsServiceId
         val generation = searchGeneration
         if (loadingMore || pageServiceId != serviceId || loading) return
+        activeSearchMoreJob?.cancel()
         loadingMore = true
-        scope.launch {
+        error = null
+        activeSearchMoreJob = scope.launch {
             try {
                 val pageService = if (pageServiceId == ServiceList.BiliBili.serviceId) {
                     ServiceList.BiliBili
@@ -1238,6 +1248,7 @@ private fun SearchPage(
             } finally {
                 if (generation == searchGeneration && currentCoroutineContext().isActive) {
                     loadingMore = false
+                    activeSearchMoreJob = null
                 }
             }
         }
