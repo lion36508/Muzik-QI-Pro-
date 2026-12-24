@@ -721,15 +721,20 @@ public class MainActivity extends AppCompatActivity {
             Log.d(TAG, "initFragments() called");
         }
         StateSaver.clearStateFiles();
-        if (getIntent() != null && getIntent().hasExtra(Constants.KEY_LINK_TYPE)) {
-            // When user watch a video inside popup and then tries to open the video in main player
-            // while the app is closed he will see a blank fragment on place of kiosk.
-            // Let's open it first
+
+        final Intent launchIntent = getIntent();
+        final boolean hasRoutedIntent = launchIntent != null
+                && (launchIntent.hasExtra(Constants.KEY_LINK_TYPE)
+                || launchIntent.hasExtra(Constants.KEY_OPEN_SEARCH)
+                || launchIntent.hasExtra(EXTRA_MUZIK_DESTINATION));
+
+        if (hasRoutedIntent) {
+            // Open the host fragment first so search, library routes and stream details
+            // all have a valid fragment container on a cold start.
             if (getSupportFragmentManager().getBackStackEntryCount() == 0) {
                 NavigationHelper.openMainFragment(getSupportFragmentManager());
             }
-
-            handleIntent(getIntent());
+            handleIntent(launchIntent);
         } else {
             NavigationHelper.gotoMainFragment(getSupportFragmentManager());
         }
@@ -831,6 +836,12 @@ public class MainActivity extends AppCompatActivity {
                     NavigationHelper.openSettings(this);
                 } else if ("about".equals(destination)) {
                     NavigationHelper.openAbout(this);
+                } else if ("player".equals(destination)) {
+                    if (PlayerHolder.getInstance().isPlayerOpen()) {
+                        NavigationHelper.expandMainPlayer(this);
+                    } else {
+                        NavigationHelper.gotoMainFragment(getSupportFragmentManager());
+                    }
                 } else {
                     NavigationHelper.gotoMainFragment(getSupportFragmentManager());
                 }

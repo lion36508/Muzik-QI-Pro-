@@ -73,6 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
@@ -86,7 +87,7 @@ private enum class MuzikTab { HOME, SEARCH, LIBRARY, SETTINGS }
 
 private data class LoadedSearch(
     val handler: SearchQueryHandler,
-    val items: List<StreamInfoItem>,
+    val items: List<InfoItem>,
     val nextPage: Page?
 )
 
@@ -358,7 +359,7 @@ private fun SearchPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
-    var results by remember { mutableStateOf<List<StreamInfoItem>>(emptyList()) }
+    var results by remember { mutableStateOf<List<InfoItem>>(emptyList()) }
     var handler by remember { mutableStateOf<SearchQueryHandler?>(null) }
     var nextPage by remember { mutableStateOf<Page?>(null) }
     var resultsServiceId by remember { mutableStateOf(serviceId) }
@@ -392,7 +393,7 @@ private fun SearchPage(
                     val info = SearchInfo.getInfo(selected, searchHandler)
                     LoadedSearch(
                         searchHandler,
-                        info.relatedItems.filterIsInstance<StreamInfoItem>(),
+                        info.relatedItems,
                         info.nextPage
                     )
                 }
@@ -436,7 +437,7 @@ private fun SearchPage(
                 val more = withContext(Dispatchers.IO) {
                     SearchInfo.getMoreItems(pageService, currentHandler, currentPage)
                 }
-                results = results + more.items.filterIsInstance<StreamInfoItem>()
+                results = results + more.items
                 nextPage = more.nextPage
             } catch (t: Throwable) {
                 error = t.localizedMessage ?: "Could not load the next page."
@@ -498,8 +499,16 @@ private fun SearchPage(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(results, key = { it.url }) { item ->
-                StreamResultCard(item = item, onClick = {
-                    NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                SearchResultItemCard(item = item, onClick = {
+                    if (item is StreamInfoItem) {
+                        NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                    } else {
+                        try {
+                            context.startActivity(NavigationHelper.getIntentByLink(context, item.url))
+                        } catch (t: Exception) {
+                            error = t.localizedMessage ?: "This creator or playlist could not be opened."
+                        }
+                    }
                 })
             }
             if (nextPage != null) {
@@ -512,6 +521,39 @@ private fun SearchPage(
                         if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
                         else Text("Load more")
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultItemCard(item: InfoItem, onClick: () -> Unit) {
+    if (item is StreamInfoItem) {
+        StreamResultCard(item, onClick)
+    } else {
+        Card(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AsyncImage(
+                    model = item.thumbnailUrl,
+                    contentDescription = item.name,
+                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "Creator or playlist",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -562,6 +604,7 @@ private fun LibraryPage(modifier: Modifier) {
     ) {
         Text("Your Library", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Pick up where you left off.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LibraryAction("Now Playing", "Open the current player and queue", Icons.Default.LibraryMusic) { openLegacy(context, "player") }
         LibraryAction("Subscriptions", "Channels you follow", Icons.Default.Subscriptions) { openLegacy(context, "subscriptions") }
         LibraryAction("Watch history", "Recently played videos", Icons.Default.History) { openLegacy(context, "history") }
         LibraryAction("Bookmarks", "Saved streams and playlists", Icons.Default.LibraryMusic) { openLegacy(context, "bookmarks") }
