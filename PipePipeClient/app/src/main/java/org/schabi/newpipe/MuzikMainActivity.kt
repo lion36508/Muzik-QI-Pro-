@@ -509,7 +509,8 @@ private fun ExternalDetailPage(
                             thumbnailUrl = info.thumbnailUrl,
                             description = description,
                             statText = stats,
-                            playableStream = info
+                            playableStream = info,
+                            contentItems = info.relatedItems.filterIsInstance<StreamInfoItem>()
                         )
                     }
                     StreamingService.LinkType.CHANNEL -> {
@@ -665,7 +666,11 @@ private fun ExternalDetailPage(
             if (detailItem.contentItems.isNotEmpty()) {
                 item {
                     Text(
-                        if (detailItem.kind == "Channel") "Videos" else "Playlist videos",
+                        when (detailItem.kind) {
+                            "Channel" -> "Videos"
+                            "Playlist" -> "Playlist videos"
+                            else -> "Related videos"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
