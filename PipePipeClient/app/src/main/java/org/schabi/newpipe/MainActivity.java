@@ -821,9 +821,8 @@ public class MainActivity extends AppCompatActivity {
                 } else if ("about".equals(destination)) {
                     NavigationHelper.openAbout(this);
                 } else if ("privacy".equals(destination)) {
-                    startActivity(new Intent(this,
-                            org.schabi.newpipe.about.AboutActivity.class)
-                            .putExtra(org.schabi.newpipe.about.AboutActivity.EXTRA_OPEN_PRIVACY, true));
+                    startActivity(new Intent(this, MuzikMainActivity.class)
+                            .putExtra(MuzikMainActivity.EXTRA_SETTINGS_SECTION, "privacy"));
                 } else if ("player".equals(destination)) {
                     if (PlayerHolder.getInstance().isPlayerOpen()) {
                         NavigationHelper.expandMainPlayer(this);
