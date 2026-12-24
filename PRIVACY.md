@@ -29,7 +29,7 @@ Android's storage, notification and background-playback controls determine how f
 
 ## Error reports and plugins
 
-The app includes ACRA crash-report support and an in-app error-report flow. A report can include technical details such as the app version, Android/device information, the failed action and diagnostic data. Review a report before copying or sharing it.
+ACRA uses a custom on-device sender: when an uncaught crash is captured, it opens the app's local error-report screen. The app does not automatically upload crash reports. A report can include technical details such as the app version, Android/device information, the failed action and stack traces. Copying or sharing a report is user-initiated; review it before sharing.
 
 The app supports third-party extractor plugins. A plugin runs with the permissions and data access available to the app, including service-session data where applicable. Install plugins only from repositories you trust.
 
