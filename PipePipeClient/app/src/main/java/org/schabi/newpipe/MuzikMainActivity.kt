@@ -146,6 +146,7 @@ class MuzikMainActivity : AppCompatActivity() {
         const val EXTRA_OPEN_URL = "com.muzikqi.pro.OPEN_URL"
         const val EXTRA_SEARCH_QUERY = "com.muzikqi.pro.SEARCH_QUERY"
         const val EXTRA_SERVICE_ID = "com.muzikqi.pro.SERVICE_ID"
+        const val EXTRA_AUTO_PLAY = "com.muzikqi.pro.AUTO_PLAY"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -201,6 +202,7 @@ private fun MuzikApplication() {
     val launcherActivity = context as? MuzikMainActivity
     val incomingUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_OPEN_URL).orEmpty() }
     val incomingQuery = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY).orEmpty() }
+    val incomingAutoPlay = remember { launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false) ?: false }
     val lifecycleOwner = LocalLifecycleOwner.current
     val playerHolder = remember { PlayerHolder.getInstance() }
     val imageLoader = remember(context) {
@@ -353,6 +355,7 @@ private fun MuzikApplication() {
                 modifier = Modifier.padding(padding),
                 url = detailUrl,
                 imageLoader = imageLoader,
+                autoPlay = incomingAutoPlay,
                 onBack = {
                     detailUrl = ""
                     tab = MuzikTab.HOME
@@ -435,6 +438,7 @@ private fun ExternalDetailPage(
     modifier: Modifier,
     url: String,
     imageLoader: ImageLoader,
+    autoPlay: Boolean,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -510,6 +514,13 @@ private fun ExternalDetailPage(
                 }
             }
             detail = loaded
+            if (autoPlay && loaded.playableStream != null) {
+                NavigationHelper.playOnMainPlayer(
+                    context,
+                    SinglePlayQueue(loaded.playableStream),
+                    false
+                )
+            }
         } catch (t: Throwable) {
             error = t.localizedMessage ?: "Could not load this link."
         } finally {
