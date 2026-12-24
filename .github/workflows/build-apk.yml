@@ -239,12 +239,26 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Advance latest-build tag
+        if: success() && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/latest-build" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest-build" \
+              -f sha="$BUILD_SHA" -F force=true
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/latest-build" -f sha="$BUILD_SHA"
+          fi
+
       - name: Publish latest-build GitHub Release
         if: success()
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest-build
-          target_commitish: ${{ env.BUILD_SHA }}
           name: Muzik QI Pro — Latest Build
           body: |
             Automated Muzik QI Pro build from commit ${{ env.BUILD_SHA }}.
