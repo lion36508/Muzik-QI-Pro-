@@ -29,55 +29,11 @@ public class DownloadActivity extends AppCompatActivity {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // Compatibility bridge only. The transfer manager runs headlessly; Muzik renders
-        // the queue, progress, pause/resume and delete controls.
         startActivity(new Intent(this, org.schabi.newpipe.MuzikMainActivity.class)
                 .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_LIBRARY_SECTION, "downloads")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
-        return;
-
-        // The old MissionsFragment UI is intentionally not reachable.
-        final Intent i = new Intent();
-        i.setClass(this, DownloadManagerService.class);
-        startService(i);
-
-        final ActivityDownloaderBinding downloaderBinding =
-                ActivityDownloaderBinding.inflate(getLayoutInflater());
-        setContentView(downloaderBinding.getRoot());
-
-        setSupportActionBar(downloaderBinding.toolbarLayout.toolbar);
-
-        final ActionBar actionBar = getSupportActionBar();
-        if (actionBar != null) {
-            actionBar.setDisplayHomeAsUpEnabled(true);
-            actionBar.setTitle(R.string.downloads_title);
-            actionBar.setDisplayShowTitleEnabled(true);
-        }
-
-        getWindow().getDecorView().getViewTreeObserver()
-                .addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-            @Override
-            public void onGlobalLayout() {
-                updateFragments();
-                getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(this);
-            }
-        });
-
-        if (DeviceUtils.isTv(this)) {
-            FocusOverlayView.setupFocusObserver(this);
-        }
     }
-
-    private void updateFragments() {
-        final MissionsFragment fragment = new MissionsFragment();
-
-        getSupportFragmentManager().beginTransaction()
-                .replace(R.id.frame, fragment, MISSIONS_FRAGMENT_TAG)
-                .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
-                .commit();
-    }
-
     @Override
     public boolean onCreateOptionsMenu(final Menu menu) {
         super.onCreateOptionsMenu(menu);
