@@ -442,49 +442,55 @@ private fun PlayerMiniBar(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AsyncImage(
-                model = snapshot.thumbnailUrl,
-                contentDescription = null,
-                imageLoader = imageLoader,
-                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    snapshot.title,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AsyncImage(
+                    model = snapshot.thumbnailUrl,
+                    contentDescription = null,
+                    imageLoader = imageLoader,
+                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)),
+                    contentScale = ContentScale.Crop
                 )
-                Text(
-                    buildString {
-                        if (snapshot.uploader.isNotBlank()) append(snapshot.uploader)
-                        if (snapshot.duration > 0) {
-                            if (isNotEmpty()) append(" · ")
-                            append(formatTime(snapshot.currentProgress.coerceAtLeast(0) / 1000L))
-                            append(" / ")
-                            append(formatTime(snapshot.duration.coerceAtLeast(0) / 1000L))
-                        } else if (isEmpty()) {
-                            append(playbackStateLabel)
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = onToggle) {
-                Icon(
-                    if (snapshot.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = stringResource(if (snapshot.isPlaying) R.string.muzik_mini_pause else R.string.muzik_mini_play)
-                )
-            }
-            IconButton(onClick = onNext) {
-                Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.muzik_mini_next))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        snapshot.title,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        buildString {
+                            if (snapshot.uploader.isNotBlank()) append(snapshot.uploader)
+                            if (snapshot.duration > 0) {
+                                if (isNotEmpty()) append(" · ")
+                                append(formatTime(snapshot.currentProgress.coerceAtLeast(0) / 1000L))
+                                append(" / ")
+                                append(formatTime(snapshot.duration.coerceAtLeast(0) / 1000L))
+                            } else if (isEmpty()) {
+                                append(playbackStateLabel)
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onToggle) {
+                    Icon(
+                        if (snapshot.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = stringResource(
+                            if (snapshot.isPlaying) R.string.muzik_mini_pause else R.string.muzik_mini_play
+                        )
+                    )
+                }
+                IconButton(onClick = onNext) {
+                    Icon(
+                        Icons.Default.SkipNext,
+                        contentDescription = stringResource(R.string.muzik_mini_next)
+                    )
+                }
             }
             if (snapshot.duration > 0) {
                 val fraction = (
@@ -496,12 +502,6 @@ private fun PlayerMiniBar(
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
-            }
-            }
-        }
-    }
-}
-.string.muzik_mini_next))
             }
         }
     }
