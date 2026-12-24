@@ -125,10 +125,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/brand_localized_strings.py
           if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
             git fetch origin main
             git merge --ff-only origin/main
+          fi
+          python3 scripts/brand_localized_strings.py
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
             git add PipePipeClient/app/src/main/res/values*/strings.xml
             if ! git diff --cached --quiet; then
               git config user.name "github-actions[bot]"
@@ -174,14 +176,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease -x lint -x test --no-daemon --no-configuration-cache --stacktrace
+          ./gradlew assembleRelease testReleaseUnitTest -x lint --no-daemon --no-configuration-cache --stacktrace
 
       - name: Build installable debug APK
         if: steps.signing.outputs.enabled != 'true'
         working-directory: PipePipeClient
         shell: bash
         run: |
-          ./gradlew assembleDebug -x lint -x test --no-daemon --no-configuration-cache --stacktrace
+          ./gradlew assembleDebug testDebugUnitTest -x lint --no-daemon --no-configuration-cache --stacktrace
 
       - name: Prepare APK artifacts
         shell: bash

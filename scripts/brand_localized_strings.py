@@ -8,8 +8,8 @@ from pathlib import Path
 
 RESOURCE_ROOT = Path("PipePipeClient/app/src/main/res")
 STRING_FILE = re.compile(r"values[^/]*")
-STRING_TAG = re.compile(r"(<string\\b[^>]*>)(.*?)(</string>)", re.DOTALL)
-NAME_ATTR = re.compile(r'\\bname="([^"]+)"')
+STRING_TAG = re.compile(r"(<string(?=[\s>])[^>]*>)(.*?)(</string>)", re.DOTALL)
+NAME_ATTR = re.compile(r'\bname="([^"]+)"')
 
 TEXT_OVERRIDES = {
     "app_name": "Muzik QI Pro",
@@ -42,7 +42,7 @@ TEXT_OVERRIDES = {
     "contribution_encouragement": "Muzik QI Pro is maintained as an independent open-source project.",
 }
 
-BRAND_WORDS = re.compile(r"\\b(?:PipePipe|NewPipe)\\b", re.IGNORECASE)
+BRAND_WORDS = re.compile(r"\b(?:PipePipe|NewPipe)\b", re.IGNORECASE)
 
 
 def transform(path: Path) -> bool:
