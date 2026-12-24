@@ -68,6 +68,25 @@ PRESERVE_UPSTREAM_TERMS = {
     "view_on_github",
 }
 
+COPY_REPORT_TRANSLATIONS = {
+    "values-ar": "نسخ تقرير الخطأ",
+    "values-bn-rIN": "ত্রুটি প্রতিবেদন কপি করুন",
+    "values-de": "Fehlerbericht kopieren",
+    "values-es": "Copiar informe de error",
+    "values-fr": "Copier le rapport d’erreur",
+    "values-hi": "स्वरूपित रिपोर्ट कॉपी करें",
+    "values-it": "Copia il rapporto di errore",
+    "values-ja": "エラーレポートをコピー",
+    "values-ko": "오류 보고서 복사",
+    "values-nl": "Foutrapport kopiëren",
+    "values-pt-rBR": "Copiar relatório de erro",
+    "values-ru": "Копировать отчёт об ошибке",
+    "values-tr": "Hata raporunu kopyala",
+    "values-uk": "Копіювати звіт про помилку",
+    "values-zh-rCN": "复制错误报告",
+    "values-zh-rTW": "複製錯誤報告",
+}
+
 PROXY_TITLE_TRANSLATIONS = {
     "values-ar": "إعدادات الوكيل",
     "values-bn-rIN": "প্রক্সি সেটিংস",
@@ -139,6 +158,16 @@ def transform(path: Path) -> tuple[bool, int]:
 
         if name == "app_name":
             new_value = "Muzik QI Pro"
+        elif name == "copy_for_github":
+            if is_default_locale:
+                new_value = TEXT_OVERRIDES[name]
+            else:
+                original_copy = source_values.get(name, value)
+                new_value = COPY_REPORT_TRANSLATIONS.get(locale, original_copy)
+                if locale not in COPY_REPORT_TRANSLATIONS and re.search(
+                    r"GitHub", original_copy, re.IGNORECASE
+                ):
+                    new_value = "Copy error report"
         elif name == "settings_category_proxy_title":
             if is_default_locale:
                 new_value = TEXT_OVERRIDES[name]
