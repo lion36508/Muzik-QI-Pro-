@@ -538,24 +538,24 @@ private fun ExternalDetailPage(
                 Text(error!!, color = MaterialTheme.colorScheme.error)
             }
         }
-        detail?.let { item ->
+        detail?.let { detailItem ->
             item {
                 AsyncImage(
-                    model = item.thumbnailUrl,
+                    model = detailItem.thumbnailUrl,
                     imageLoader = imageLoader,
-                    contentDescription = item.title,
+                    contentDescription = detailItem.title,
                     modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)),
                     contentScale = ContentScale.Crop
                 )
             }
             item {
-                Text(item.kind.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                if (item.subtitle.isNotBlank()) {
-                    Text(item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(detailItem.kind.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                Text(detailItem.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (detailItem.subtitle.isNotBlank()) {
+                    Text(detailItem.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (item.statText.isNotBlank()) {
-                    Text(item.statText, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (detailItem.statText.isNotBlank()) {
+                    Text(detailItem.statText, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
             item {
@@ -563,19 +563,19 @@ private fun ExternalDetailPage(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         try {
-                            context.startActivity(NavigationHelper.getIntentByLink(context, item.url))
+                            context.startActivity(NavigationHelper.getIntentByLink(context, detailItem.url))
                         } catch (t: Throwable) {
                             error = t.localizedMessage ?: "Could not open this item."
                         }
                     }
                 ) {
-                    Text(if (item.kind == "Video") "Open in player" else "Open page")
+                    Text(if (detailItem.kind == "Video") "Open in player" else "Open page")
                 }
             }
-            if (item.description.isNotBlank()) {
+            if (detailItem.description.isNotBlank()) {
                 item {
                     Text("Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(item.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(detailItem.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
