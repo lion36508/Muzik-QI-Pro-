@@ -223,12 +223,21 @@ jobs:
             primary="${apks[0]}"
           fi
 
-          cp "$primary" dist/Muzik_QI_Pro_v1.0.0.apk
+          app_version="$(sed -nE "s/^[[:space:]]*appVersionName[[:space:]]*=[[:space:]]*['\"]([^'\"]+)['\"].*/\\1/p" PipePipeClient/app/build.gradle | head -n1)"
+          if [[ -z "$app_version" ]]; then
+            echo "Could not read appVersionName from app/build.gradle" >&2
+            exit 1
+          fi
+          primary_name="Muzik_QI_Pro_v${app_version}.apk"
+          cp "$primary" "dist/$primary_name"
           (
             cd dist
-            sha256sum Muzik_QI_Pro_v1.0.0.apk > SHA256SUMS.txt
+            sha256sum "$primary_name" > SHA256SUMS.txt
           )
+          echo "APP_VERSION=$app_version" >> "$GITHUB_ENV"
+          echo "PRIMARY_APK_NAME=$primary_name" >> "$GITHUB_ENV"
           echo "Primary APK source: $primary"
+          echo "Primary APK name: $primary_name"
           ls -lh dist dist/abi
 
       - name: Upload APK artifacts
@@ -259,18 +268,18 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest-build
-          name: Muzik QI Pro — Latest Build
+          name: v${{ env.APP_VERSION }}
           body: |
             Automated Muzik QI Pro build from commit ${{ env.BUILD_SHA }}.
 
             The primary APK is the universal all-ABI installable build. ABI-specific APKs are also included under the release assets and workflow artifact.
           files: |
-            dist/Muzik_QI_Pro_v1.0.0.apk
+            dist/${{ env.PRIMARY_APK_NAME }}
             dist/abi/*.apk
             dist/SHA256SUMS.txt
           overwrite_files: true
           fail_on_unmatched_files: true
-          prerelease: true
+          prerelease: false
 
       - name: Remove legacy PipePipe release assets
         if: success()
