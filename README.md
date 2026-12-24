@@ -7,7 +7,8 @@ The project combines a new Compose-based app shell with the existing PipePipe pl
 ## What is included
 
 - **Home** — service selection and live discovery feeds from YouTube and Bilibili.
-- **Search** — service-specific search, pagination, and filters for videos, channels, and playlists.
+- **Search** — service-specific search, cancellation-safe pagination, and filters for videos, channels, and playlists.
+- **Shared links** — YouTube and Bilibili stream/channel/playlist links open a Compose detail page; stream links can play through the existing player service, and channel/playlist pages include paginated video lists.
 - **Library** — subscriptions, feed, bookmarks, watch history, downloads, and Now Playing routes.
 - **Settings** — dedicated entry points for playback, gestures, downloads, appearance, accounts, notifications, backup, filters, SponsorBlock, proxy, plugins, and advanced preferences.
 - **Playback** — the established ExoPlayer-based playback service, queue, media session, and background playback path.
@@ -47,7 +48,7 @@ For a release build, configure the following GitHub Actions secrets before runni
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
 
-The workflow builds the signed release variant when all four secrets are present; otherwise it builds the installable debug variant. In-app update checks run only in the signed release variant; debug builds show a note because signing keys are not guaranteed to be stable between CI runs.
+The workflow builds the signed release variant when all four secrets are present; otherwise it builds the installable debug variant and publishes it as a pre-release. Only signed builds are published as stable releases. In-app update checks run only in the signed release variant, and the updater accepts only `*-release.apk` assets; debug builds show a note because signing keys are not guaranteed to be stable between CI runs.
 
 ## Source attribution and licenses
 
