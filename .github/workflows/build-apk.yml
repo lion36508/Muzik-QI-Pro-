@@ -129,6 +129,7 @@ jobs:
             git fetch origin main
             git merge --ff-only origin/main
           fi
+          python3 -m py_compile scripts/brand_localized_strings.py
           python3 scripts/brand_localized_strings.py
           if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
             git add -A -- PipePipeClient/app/src/main/res

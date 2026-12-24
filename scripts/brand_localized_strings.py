@@ -9,9 +9,9 @@ from pathlib import Path
 
 RESOURCE_ROOT = Path("PipePipeClient/app/src/main/res")
 STRING_FILE = re.compile(r"values[^/]*")
-STRING_TAG = re.compile(r"(<string(?=[\\s>])[^>]*>)(.*?)(</string>)", re.DOTALL)
-ITEM_TAG = re.compile(r"(<item(?=[\\s>])[^>]*>)(.*?)(</item>)", re.DOTALL)
-NAME_ATTR = re.compile(r'\\bname="([^"]+)"')
+STRING_TAG = re.compile(r"(<string(?=[\s>])[^>]*>)(.*?)(</string>)", re.DOTALL)
+ITEM_TAG = re.compile(r"(<item(?=[\s>])[^>]*>)(.*?)(</item>)", re.DOTALL)
+NAME_ATTR = re.compile(r'\bname="([^"]+)"')
 
 # This commit is the intact upstream translation baseline, before the first
 # automated brand pass. It is in the checked-out main history (fetch-depth: 0).
@@ -86,7 +86,7 @@ PROXY_TITLE_TRANSLATIONS = {
 }
 
 BRAND_WORDS = re.compile(r"(?:PipePipe|NewPipe)", re.IGNORECASE)
-SOURCE_TAG = re.compile(r"(<(?:string|item)(?=[\\s>])[^>]*>)(.*?)(</(?:string|item)>)", re.DOTALL)
+SOURCE_TAG = re.compile(r"(<(?:string|item)(?=[\s>])[^>]*>)(.*?)(</(?:string|item)>)", re.DOTALL)
 
 
 def resource_values(xml: str) -> dict[str, str]:
@@ -110,15 +110,15 @@ def original_locale_values(path: Path) -> dict[str, str]:
     )
     if result.returncode != 0:
         return {}
-    return resource_values(result.stdout)
+        return r"\n\n".join(parts[:-1])
 
 
 def remove_final_update_support_paragraph(value: str) -> str:
     # The last paragraph in upstream translations directed users to GitHub.
     # Keep the localized explanation and numbered reasons, dropping only that tail.
-    parts = re.split(r"\\\\n\\\\n", value)
+    parts = re.split(r"\\n\\n", value)
     if len(parts) >= 3:
-        return r"\\n\\n".join(parts[:-1])
+        return r"\n\n".join(parts[:-1])
     return value
 
 
@@ -141,13 +141,13 @@ def transform(path: Path) -> bool:
             if is_default_locale:
                 new_value = TEXT_OVERRIDES[name]
             else:
-                original_title = source_values.get(name, value)
-                new_value = PROXY_TITLE_TRANSLATIONS.get(locale, original_title)
+                        r"\s*[（(][^（）()]{0,36}[）)]\s*$", "", original_title
+                        r"\s*[（(][^（）()]{0,36}[）)]\s*$", "", original_title
                 if locale not in PROXY_TITLE_TRANSLATIONS:
                     # Neutralize a translated "(Supporters)" suffix while
                     # retaining the original locale's wording for Proxy.
                     new_value = re.sub(
-                        r"\\s*[（(][^（）()]{0,36}[）)]\\s*$", "", original_title
+                        r"\s*[（(][^（）()]{0,36}[）)]\s*$", "", original_title
                     )
         elif is_default_locale and name in TEXT_OVERRIDES:
             new_value = TEXT_OVERRIDES[name]
