@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -312,25 +313,25 @@ private fun MuzikApplication() {
                         selected = tab == MuzikTab.HOME,
                         onClick = { tab = MuzikTab.HOME },
                         icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text("Home") }
+                        label = { Text(stringResource(R.string.muzik_nav_home)) }
                     )
                     NavigationBarItem(
                         selected = tab == MuzikTab.SEARCH,
                         onClick = { tab = MuzikTab.SEARCH },
                         icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        label = { Text("Search") }
+                        label = { Text(stringResource(R.string.search)) }
                     )
                     NavigationBarItem(
                         selected = tab == MuzikTab.LIBRARY,
                         onClick = { tab = MuzikTab.LIBRARY },
                         icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
-                        label = { Text("Library") }
+                        label = { Text(stringResource(R.string.muzik_nav_library)) }
                     )
                     NavigationBarItem(
                         selected = tab == MuzikTab.SETTINGS,
                         onClick = { tab = MuzikTab.SETTINGS },
                         icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text("Settings") }
+                        label = { Text(stringResource(R.string.settings)) }
                     )
                 }
             }
@@ -410,11 +411,11 @@ private fun PlayerMiniBar(
                         if (snapshot.uploader.isNotBlank()) append(snapshot.uploader)
                         if (snapshot.duration > 0) {
                             if (isNotEmpty()) append(" · ")
-                            append(formatDuration(snapshot.currentProgress.coerceAtLeast(0) / 1000L))
+                            append(formatTime(snapshot.currentProgress.coerceAtLeast(0) / 1000L))
                             append(" / ")
-                            append(formatDuration(snapshot.duration.coerceAtLeast(0) / 1000L))
+                            append(formatTime(snapshot.duration.coerceAtLeast(0) / 1000L))
                         } else if (isEmpty()) {
-                            append(if (snapshot.isPlaying) "Playing" else "Paused")
+                            append(stringResource(if (snapshot.isPlaying) R.string.muzik_mini_playing else R.string.muzik_mini_paused))
                         }
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -426,11 +427,11 @@ private fun PlayerMiniBar(
             IconButton(onClick = onToggle) {
                 Icon(
                     if (snapshot.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (snapshot.isPlaying) "Pause" else "Play"
+                    contentDescription = stringResource(if (snapshot.isPlaying) R.string.muzik_mini_pause else R.string.muzik_mini_play)
                 )
             }
             IconButton(onClick = onNext) {
-                Icon(Icons.Default.SkipNext, contentDescription = "Next")
+                Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.muzik_mini_next))
             }
         }
     }
@@ -462,7 +463,7 @@ private fun ExternalDetailPage(
                     when (detailItem.kind) {
                         "Channel" -> ChannelInfo.getMoreItems(service, detailItem.url, page)
                         "Playlist" -> PlaylistInfo.getMoreItems(service, detailItem.url, page)
-                        else -> throw IllegalStateException("This page has no additional items.")
+                        else -> throw IllegalStateException(context.getString(R.string.muzik_detail_no_items))
                     }
                 }
                 if (detail?.url == detailItem.url) {
@@ -473,7 +474,7 @@ private fun ExternalDetailPage(
                 }
             } catch (t: Throwable) {
                 if (detail?.url == detailItem.url) {
-                    error = t.localizedMessage ?: "Could not load more videos."
+                    error = t.localizedMessage ?: context.getString(R.string.muzik_detail_more_error)
                 }
             } finally {
                 loadingMore = false
@@ -485,7 +486,7 @@ private fun ExternalDetailPage(
 
     LaunchedEffect(url) {
         if (url.isBlank()) {
-            error = "No link was provided."
+            error = context.getString(R.string.muzik_detail_no_link)
             return@LaunchedEffect
         }
         loading = true
@@ -499,8 +500,8 @@ private fun ExternalDetailPage(
                         val info = StreamInfo.getInfo(service, url)
                         val description = info.description?.content.orEmpty()
                         val stats = buildList {
-                            if (info.duration > 0) add(formatDuration(info.duration))
-                            if (info.viewCount >= 0) add("${info.viewCount} views")
+                            if (info.duration > 0) add(formatTime(info.duration))
+                            if (info.viewCount >= 0) add(context.getString(R.string.muzik_detail_views, info.viewCount))
                         }.joinToString(" · ")
                         ExternalDetailData(
                             url = info.url,
@@ -517,7 +518,7 @@ private fun ExternalDetailPage(
                     StreamingService.LinkType.CHANNEL -> {
                         val info = ChannelInfo.getInfo(service, url)
                         val stats = if (info.subscriberCount >= 0) {
-                            "${info.subscriberCount} subscribers"
+                            context.getString(R.string.muzik_detail_subscribers, info.subscriberCount)
                         } else {
                             ""
                         }
@@ -536,7 +537,7 @@ private fun ExternalDetailPage(
                     }
                     StreamingService.LinkType.PLAYLIST -> {
                         val info = PlaylistInfo.getInfo(service, url)
-                        val stats = if (info.streamCount >= 0) "${info.streamCount} videos" else ""
+                        val stats = if (info.streamCount >= 0) context.getString(R.string.muzik_detail_video_count, info.streamCount) else ""
                         ExternalDetailData(
                             url = info.url,
                             kind = "Playlist",
@@ -550,7 +551,7 @@ private fun ExternalDetailPage(
                             nextPage = info.nextPage
                         )
                     }
-                    else -> throw IllegalArgumentException("This link type is not supported in the app.")
+                    else -> throw IllegalArgumentException(context.getString(R.string.muzik_detail_unsupported))
                 }
             }
             detail = loaded
@@ -562,7 +563,7 @@ private fun ExternalDetailPage(
                 )
             }
         } catch (t: Throwable) {
-            error = t.localizedMessage ?: "Could not load this link."
+            error = t.localizedMessage ?: context.getString(R.string.muzik_detail_load_error)
         } finally {
             loading = false
         }
@@ -576,9 +577,9 @@ private fun ExternalDetailPage(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.muzik_back))
                 }
-                Text("Shared link", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.muzik_shared_link), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
         }
         if (loading) {
@@ -604,7 +605,17 @@ private fun ExternalDetailPage(
                 )
             }
             item {
-                Text(detailItem.kind.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(
+                        when (detailItem.kind) {
+                            "Channel" -> R.string.muzik_result_channel
+                            "Playlist" -> R.string.muzik_result_playlist
+                            else -> R.string.muzik_result_video
+                        }
+                    ).uppercase(),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium
+                )
                 Text(detailItem.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 if (detailItem.subtitle.isNotBlank()) {
                     Text(detailItem.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -625,7 +636,7 @@ private fun ExternalDetailPage(
                             )
                         }
                     ) {
-                        Text("Play now")
+                        Text(stringResource(R.string.muzik_play_now))
                     }
                     androidx.compose.material3.OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
@@ -635,11 +646,11 @@ private fun ExternalDetailPage(
                                     NavigationHelper.getIntentByLink(context, detailItem.url)
                                 )
                             } catch (t: Throwable) {
-                                error = t.localizedMessage ?: "Could not open full details."
+                                error = t.localizedMessage ?: context.getString(R.string.muzik_detail_open_error)
                             }
                         }
                     ) {
-                        Text("Open full details")
+                        Text(stringResource(R.string.muzik_open_full_details))
                     }
                 } else {
                     Button(
@@ -650,28 +661,30 @@ private fun ExternalDetailPage(
                                     NavigationHelper.getIntentByLink(context, detailItem.url)
                                 )
                             } catch (t: Throwable) {
-                                error = t.localizedMessage ?: "Could not open this item."
+                                error = t.localizedMessage ?: context.getString(R.string.muzik_detail_open_item_error)
                             }
                         }
                     ) {
-                        Text("Open page")
+                        Text(stringResource(R.string.muzik_open_page))
                     }
                 }
             }
             if (detailItem.description.isNotBlank()) {
                 item {
-                    Text("Description", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.muzik_description), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(detailItem.description, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (detailItem.contentItems.isNotEmpty()) {
                 item {
                     Text(
-                        when (detailItem.kind) {
-                            "Channel" -> "Videos"
-                            "Playlist" -> "Playlist videos"
-                            else -> "Related videos"
-                        },
+                        stringResource(
+                            when (detailItem.kind) {
+                                "Channel" -> R.string.muzik_detail_videos
+                                "Playlist" -> R.string.muzik_detail_playlist_videos
+                                else -> R.string.muzik_detail_related_videos
+                            }
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -696,7 +709,7 @@ private fun ExternalDetailPage(
                         if (loadingMore) {
                             CircularProgressIndicator(Modifier.size(18.dp))
                         } else {
-                            Text("Load more")
+                            Text(stringResource(R.string.muzik_search_load_more))
                         }
                     }
                 }
@@ -730,14 +743,14 @@ private fun HomePage(
                     ServiceList.YouTube
                 }
                 val extractor = selected.kioskList.defaultKioskExtractor
-                    ?: throw IllegalStateException("This service has no discovery feed.")
+                    ?: throw IllegalStateException(context.getString(R.string.muzik_home_no_feed))
                 val info = KioskInfo.getInfo(extractor)
                 DiscoverFeed(extractor.name, info.relatedItems)
             }
             feed = loaded
-            if (loaded.items.isEmpty()) feedError = "This service did not return featured videos."
+            if (loaded.items.isEmpty()) feedError = context.getString(R.string.muzik_home_feed_empty)
         } catch (t: Throwable) {
-            feedError = t.localizedMessage ?: "Could not load the discovery feed."
+            feedError = t.localizedMessage ?: context.getString(R.string.muzik_home_feed_error)
         } finally {
             loading = false
         }
@@ -752,23 +765,23 @@ private fun HomePage(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     painter = painterResource(R.drawable.ic_pipepipe),
-                    contentDescription = "Muzik QI Pro",
+                    contentDescription = stringResource(R.string.app_name),
                     modifier = Modifier.size(54.dp),
                     tint = Color.Unspecified
                 )
                 Column(modifier = Modifier.padding(start = 12.dp)) {
-                    Text("Muzik QI Pro", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Video, music and creators in one place", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.muzik_app_tagline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         item {
-            Text("Discover", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.muzik_home_discover), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = quickQuery,
                 onValueChange = { quickQuery = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search videos, music or channels") },
+                placeholder = { Text(stringResource(R.string.muzik_home_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -778,7 +791,7 @@ private fun HomePage(
             )
         }
         item {
-            Text("Choose a service", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.muzik_home_choose_service), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = selectedServiceId == ServiceList.YouTube.serviceId,
@@ -793,9 +806,14 @@ private fun HomePage(
             }
         }
         item {
-            Text("Quick searches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.muzik_home_quick_searches), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Music", "Live", "Gaming").forEach { term ->
+                listOf(
+                    R.string.muzik_quick_music,
+                    R.string.muzik_quick_live,
+                    R.string.muzik_quick_gaming
+                ).forEach { termResource ->
+                    val term = stringResource(termResource)
                     FilterChip(
                         selected = false,
                         onClick = { onSearch(selectedServiceId, term) },
@@ -810,13 +828,13 @@ private fun HomePage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(feed?.title ?: "Featured for you", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(feed?.title ?: stringResource(R.string.muzik_home_featured), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
             if (feedError != null) {
                 Text(feedError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             } else if (loading) {
-                Text("Loading live recommendations…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.muzik_home_loading), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         items(feed?.items?.take(18).orEmpty(), key = { it.url }) { item ->
@@ -827,9 +845,9 @@ private fun HomePage(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Your player stays yours", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.muzik_home_player_title), fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Streams open in the original playback engine, preserving queues, background audio, downloads and service-specific extraction.",
+                        stringResource(R.string.muzik_home_player_message),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -932,13 +950,13 @@ private fun SearchPage(
                     nextPage = loaded.nextPage
                     resultsServiceId = searchServiceId
                     if (loaded.items.isEmpty()) {
-                        error = "No results were returned for this search."
+                        error = context.getString(R.string.muzik_search_no_results)
                     }
                     onQueryConsumed()
                 }
             } catch (t: Throwable) {
                 if (generation == searchGeneration && searchServiceId == serviceId) {
-                    error = t.localizedMessage ?: "Search could not be completed."
+                    error = t.localizedMessage ?: context.getString(R.string.muzik_search_error)
                 }
             } finally {
                 if (generation == searchGeneration) {
@@ -982,7 +1000,7 @@ private fun SearchPage(
             } catch (t: Throwable) {
                 if (generation == searchGeneration && pageServiceId == serviceId
                     && currentHandler === handler) {
-                    error = t.localizedMessage ?: "Could not load the next page."
+                    error = t.localizedMessage ?: context.getString(R.string.muzik_search_more_error)
                 }
             } finally {
                 if (generation == searchGeneration) {
@@ -1019,11 +1037,16 @@ private fun SearchPage(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("All", "Videos", "Channels", "Playlists").forEach { filter ->
+            listOf(
+                "All" to R.string.muzik_filter_all,
+                "Videos" to R.string.muzik_filter_videos,
+                "Channels" to R.string.muzik_filter_channels,
+                "Playlists" to R.string.muzik_filter_playlists
+            ).forEach { (filter, labelResource) ->
                 FilterChip(
                     selected = resultFilter == filter,
                     onClick = { resultFilter = filter },
-                    label = { Text(filter) }
+                    label = { Text(stringResource(labelResource)) }
                 )
             }
         }
@@ -1031,11 +1054,11 @@ private fun SearchPage(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search videos or channels") },
+            placeholder = { Text(stringResource(R.string.muzik_search_hint)) },
             singleLine = true,
             trailingIcon = {
                 Button(onClick = { submitSearch() }, enabled = query.isNotBlank() && !loading) {
-                    Icon(Icons.Default.Search, contentDescription = "Search")
+                    Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -1052,9 +1075,9 @@ private fun SearchPage(
         if (!loading && visibleResults.isEmpty() && error == null) {
             Text(
                 if (results.isNotEmpty()) {
-                    "No results in the selected category."
+                    stringResource(R.string.muzik_search_filter_empty)
                 } else {
-                    "Search YouTube or Bilibili to see results here."
+                    stringResource(R.string.muzik_search_empty)
                 },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
@@ -1073,7 +1096,7 @@ private fun SearchPage(
                         try {
                             context.startActivity(NavigationHelper.getIntentByLink(context, item.url))
                         } catch (t: Exception) {
-                            error = t.localizedMessage ?: "This creator or playlist could not be opened."
+                            error = t.localizedMessage ?: context.getString(R.string.muzik_search_open_error)
                         }
                     }
                 })
@@ -1086,7 +1109,7 @@ private fun SearchPage(
                         enabled = !loadingMore
                     ) {
                         if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
-                        else Text("Load more")
+                        else Text(stringResource(R.string.muzik_search_load_more))
                     }
                 }
             }
@@ -1103,13 +1126,13 @@ private fun SearchResultItemCard(
     if (item is StreamInfoItem) {
         StreamResultCard(item, imageLoader, onClick)
     } else {
-        val kind = when (item.infoType) {
-            InfoItem.InfoType.CHANNEL -> "Channel"
-            InfoItem.InfoType.PLAYLIST -> "Playlist"
-            InfoItem.InfoType.STAFF -> "Creator"
-            InfoItem.InfoType.COMMENT -> "Comment"
-            InfoItem.InfoType.BULLET_COMMENT -> "Live comment"
-            InfoItem.InfoType.STREAM -> "Video"
+        val kindResource = when (item.infoType) {
+            InfoItem.InfoType.CHANNEL -> R.string.muzik_result_channel
+            InfoItem.InfoType.PLAYLIST -> R.string.muzik_result_playlist
+            InfoItem.InfoType.STAFF -> R.string.muzik_result_creator
+            InfoItem.InfoType.COMMENT -> R.string.muzik_result_comment
+            InfoItem.InfoType.BULLET_COMMENT -> R.string.muzik_result_live_comment
+            InfoItem.InfoType.STREAM -> R.string.muzik_result_video
         }
         Card(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -1130,7 +1153,7 @@ private fun SearchResultItemCard(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        kind,
+                        stringResource(kindResource),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1165,20 +1188,23 @@ private fun StreamResultCard(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(item.uploaderName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text(formatDuration(item.duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                Text(formatDuration(item.duration, stringResource(R.string.muzik_duration_unavailable)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
     }
 }
 
-private fun formatDuration(seconds: Long): String {
-    if (seconds <= 0L) return "Duration unavailable"
-    val hours = seconds / 3600
-    val minutes = (seconds % 3600) / 60
-    val remainder = seconds % 60
+private fun formatTime(seconds: Long): String {
+    val safeSeconds = seconds.coerceAtLeast(0L)
+    val hours = safeSeconds / 3600
+    val minutes = (safeSeconds % 3600) / 60
+    val remainder = safeSeconds % 60
     return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, remainder)
     else "%d:%02d".format(minutes, remainder)
 }
+
+private fun formatDuration(seconds: Long, unavailableLabel: String): String =
+    if (seconds <= 0L) unavailableLabel else formatTime(seconds)
 
 @Composable
 private fun LibraryPage(modifier: Modifier) {
@@ -1187,14 +1213,14 @@ private fun LibraryPage(modifier: Modifier) {
         modifier = modifier.fillMaxSize().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Your Library", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Pick up where you left off.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LibraryAction("Now Playing", "Open the current player and queue", Icons.Default.LibraryMusic) { openLegacy(context, "player") }
-        LibraryAction("Subscriptions", "Channels you follow", Icons.Default.Subscriptions) { openLegacy(context, "subscriptions") }
-        LibraryAction("Watch history", "Recently played videos", Icons.Default.History) { openLegacy(context, "history") }
-        LibraryAction("Bookmarks", "Saved streams and playlists", Icons.Default.LibraryMusic) { openLegacy(context, "bookmarks") }
-        LibraryAction("Downloads", "Offline media and download queue", Icons.Default.Download) { openLegacy(context, "downloads") }
-        LibraryAction("Feed", "New uploads from your subscriptions", Icons.Default.VideoLibrary) { openLegacy(context, "feed") }
+        Text(stringResource(R.string.muzik_library_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.muzik_library_subtitle), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LibraryAction(stringResource(R.string.muzik_library_now_playing), stringResource(R.string.muzik_library_now_playing_summary), Icons.Default.LibraryMusic) { openLegacy(context, "player") }
+        LibraryAction(stringResource(R.string.muzik_library_subscriptions), stringResource(R.string.muzik_library_subscriptions_summary), Icons.Default.Subscriptions) { openLegacy(context, "subscriptions") }
+        LibraryAction(stringResource(R.string.muzik_library_history), stringResource(R.string.muzik_library_history_summary), Icons.Default.History) { openLegacy(context, "history") }
+        LibraryAction(stringResource(R.string.muzik_library_bookmarks), stringResource(R.string.muzik_library_bookmarks_summary), Icons.Default.LibraryMusic) { openLegacy(context, "bookmarks") }
+        LibraryAction(stringResource(R.string.muzik_library_downloads), stringResource(R.string.muzik_library_downloads_summary), Icons.Default.Download) { openLegacy(context, "downloads") }
+        LibraryAction(stringResource(R.string.muzik_library_feed), stringResource(R.string.muzik_library_feed_summary), Icons.Default.VideoLibrary) { openLegacy(context, "feed") }
     }
 }
 
@@ -1213,76 +1239,76 @@ private fun SettingsPage(modifier: Modifier) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "Tune playback, downloads, appearance and your library.",
+                stringResource(R.string.muzik_settings_intro),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
         }
         item {
-            Text("Playback", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LibraryAction("Playback & audio", "Quality, audio mode and player behavior", Icons.Default.Settings) {
+            Text(stringResource(R.string.muzik_settings_playback_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LibraryAction(stringResource(R.string.muzik_settings_playback), stringResource(R.string.muzik_settings_playback_summary), Icons.Default.Settings) {
                 openSettingsScreen(context, "playback")
             }
-            LibraryAction("Gestures & controls", "Player gestures and control layout", Icons.Default.Settings) {
+            LibraryAction(stringResource(R.string.muzik_settings_gestures), stringResource(R.string.muzik_settings_gestures_summary), Icons.Default.Settings) {
                 openSettingsScreen(context, "gestures")
             }
-            LibraryAction("ExoPlayer", "Decoder and playback engine options", Icons.Default.Settings) {
+            LibraryAction(stringResource(R.string.muzik_settings_exoplayer), stringResource(R.string.muzik_settings_exoplayer_summary), Icons.Default.Settings) {
                 openSettingsScreen(context, "exoplayer")
             }
         }
         item {
-            Text("App experience", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LibraryAction("Appearance", "Theme, language and interface options", Icons.Default.Info) {
+            Text(stringResource(R.string.muzik_settings_app_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LibraryAction(stringResource(R.string.muzik_settings_appearance), stringResource(R.string.muzik_settings_appearance_summary), Icons.Default.Info) {
                 openSettingsScreen(context, "appearance")
             }
-            LibraryAction("Notifications & feed", "Subscription feed and notification behavior", Icons.Default.Subscriptions) {
+            LibraryAction(stringResource(R.string.muzik_settings_notifications), stringResource(R.string.muzik_settings_notifications_summary), Icons.Default.Subscriptions) {
                 openSettingsScreen(context, "notifications")
             }
-            LibraryAction("Content & language", "Preferred content and localization", Icons.Default.VideoLibrary) {
+            LibraryAction(stringResource(R.string.muzik_settings_content), stringResource(R.string.muzik_settings_content_summary), Icons.Default.VideoLibrary) {
                 openSettingsScreen(context, "content")
             }
         }
         item {
-            Text("Library & downloads", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LibraryAction("Downloads", "Storage location and download settings", Icons.Default.Download) {
+            Text(stringResource(R.string.muzik_settings_library_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LibraryAction(stringResource(R.string.muzik_settings_downloads), stringResource(R.string.muzik_settings_downloads_summary), Icons.Default.Download) {
                 openSettingsScreen(context, "downloads")
             }
-            LibraryAction("Watch history", "History and cleanup behavior", Icons.Default.History) {
+            LibraryAction(stringResource(R.string.muzik_settings_history), stringResource(R.string.muzik_settings_history_summary), Icons.Default.History) {
                 openSettingsScreen(context, "history")
             }
-            LibraryAction("Backup & restore", "Export and restore app data", Icons.Default.LibraryMusic) {
+            LibraryAction(stringResource(R.string.muzik_settings_backup), stringResource(R.string.muzik_settings_backup_summary), Icons.Default.LibraryMusic) {
                 openSettingsScreen(context, "backup")
             }
         }
         item {
-            Text("Services & advanced", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LibraryAction("Accounts", "YouTube, Bilibili and service sign-in", Icons.Default.Subscriptions) {
+            Text(stringResource(R.string.muzik_settings_services_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LibraryAction(stringResource(R.string.muzik_settings_accounts), stringResource(R.string.muzik_settings_accounts_summary), Icons.Default.Subscriptions) {
                 openSettingsScreen(context, "accounts")
             }
-            LibraryAction("Content filters", "Filter channels and content", Icons.Default.VideoLibrary) {
+            LibraryAction(stringResource(R.string.muzik_settings_filters), stringResource(R.string.muzik_settings_filters_summary), Icons.Default.VideoLibrary) {
                 openSettingsScreen(context, "filters")
             }
-            LibraryAction("SponsorBlock", "Configure sponsored segment skipping", Icons.Default.Settings) {
+            LibraryAction(stringResource(R.string.muzik_settings_sponsorblock), stringResource(R.string.muzik_settings_sponsorblock_summary), Icons.Default.Settings) {
                 openSettingsScreen(context, "sponsorblock")
             }
-            LibraryAction("Network & proxy", "Access token and proxy settings", Icons.Default.Settings) {
+            LibraryAction(stringResource(R.string.muzik_settings_proxy), stringResource(R.string.muzik_settings_proxy_summary), Icons.Default.Settings) {
                 openSettingsScreen(context, "proxy")
             }
-            LibraryAction("Plugins", "Manage supported extractor plugins", Icons.Default.Settings) {
+            LibraryAction(stringResource(R.string.muzik_settings_plugins), stringResource(R.string.muzik_settings_plugins_summary), Icons.Default.Settings) {
                 openSettingsScreen(context, "plugins")
             }
-            LibraryAction("Advanced", "Additional app and network options", Icons.Default.Settings) {
+            LibraryAction(stringResource(R.string.muzik_settings_advanced), stringResource(R.string.muzik_settings_advanced_summary), Icons.Default.Settings) {
                 openSettingsScreen(context, "advanced")
             }
         }
         item {
-            LibraryAction("All settings", "Open the complete preference index and search", Icons.Default.Settings) {
+            LibraryAction(stringResource(R.string.muzik_settings_all), stringResource(R.string.muzik_settings_all_summary), Icons.Default.Settings) {
                 context.startActivity(Intent(context, SettingsActivity::class.java))
             }
-            LibraryAction("About Muzik QI Pro", "Version, licenses and app information", Icons.Default.Info) {
+            LibraryAction(stringResource(R.string.muzik_settings_about), stringResource(R.string.muzik_settings_about_summary), Icons.Default.Info) {
                 openAbout(context, false)
             }
-            LibraryAction("Privacy & data", "What the app stores and which services receive requests", Icons.Default.Info) {
+            LibraryAction(stringResource(R.string.muzik_settings_privacy), stringResource(R.string.muzik_settings_privacy_summary), Icons.Default.Info) {
                 openAbout(context, true)
             }
         }
