@@ -96,6 +96,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import org.schabi.newpipe.DownloaderImpl
 import org.schabi.newpipe.about.AboutActivity
 import org.schabi.newpipe.extractor.ServiceList
@@ -633,7 +637,7 @@ private fun ExternalDetailPage(
                 throw cancel
             } catch (t: Throwable) {
                 if (detail?.url == detailItem.url) {
-                    error = t.localizedMessage ?: context.getString(R.string.muzik_detail_more_error)
+                    error = userFacingError(context, t, R.string.muzik_detail_more_error)
                 }
             } finally {
                 if (currentCoroutineContext().isActive) loadingMore = false
@@ -728,7 +732,7 @@ private fun ExternalDetailPage(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (t: Throwable) {
-            error = t.localizedMessage ?: context.getString(R.string.muzik_detail_load_error)
+            error = userFacingError(context, t, R.string.muzik_detail_load_error)
         } finally {
             if (currentCoroutineContext().isActive) loading = false
         }
@@ -930,7 +934,7 @@ private fun HomePage(
                 throw cancel
             } catch (t: Throwable) {
                 if (serviceId == currentFeed.serviceId && feed?.url == currentFeed.url) {
-                    feedError = t.localizedMessage ?: context.getString(R.string.muzik_home_feed_error)
+                    feedError = userFacingError(context, t, R.string.muzik_home_feed_error)
                 }
             } finally {
                 if (currentCoroutineContext().isActive) {
@@ -1204,7 +1208,7 @@ private fun SearchPage(
                 throw cancel
             } catch (t: Throwable) {
                 if (generation == searchGeneration && searchServiceId == serviceId) {
-                    error = t.localizedMessage ?: context.getString(R.string.muzik_search_error)
+                    error = userFacingError(context, t, R.string.muzik_search_error)
                 }
             } finally {
                 if (generation == searchGeneration && currentCoroutineContext().isActive) {
@@ -1252,7 +1256,7 @@ private fun SearchPage(
             } catch (t: Throwable) {
                 if (generation == searchGeneration && pageServiceId == serviceId
                     && currentHandler === handler) {
-                    error = t.localizedMessage ?: context.getString(R.string.muzik_search_more_error)
+                    error = userFacingError(context, t, R.string.muzik_search_more_error)
                 }
             } finally {
                 if (generation == searchGeneration && currentCoroutineContext().isActive) {
@@ -1366,7 +1370,7 @@ private fun SearchPage(
                         try {
                             context.startActivity(NavigationHelper.getIntentByLink(context, item.url))
                         } catch (t: Exception) {
-                            error = t.localizedMessage ?: context.getString(R.string.muzik_search_open_error)
+                            error = userFacingError(context, t, R.string.muzik_search_open_error)
                         }
                     }
                 })
@@ -1483,6 +1487,33 @@ private fun StreamResultCard(
             }
         }
     }
+}
+
+/**
+ * Present common transport failures without leaking low-level socket/DNS wording into the UI.
+ * Non-network extractor errors retain their original message so content and permission failures
+ * remain actionable.
+ */
+private fun userFacingError(context: Context, error: Throwable, fallbackResource: Int): String {
+    var cause: Throwable? = error
+    var depth = 0
+    while (cause != null && depth++ < 12) {
+        when (cause) {
+            is UnknownHostException ->
+                return "The server could not be found. Check your internet or DNS connection."
+            is SocketTimeoutException ->
+                return "The connection timed out. Check your network and try again."
+            is ConnectException ->
+                return "Could not connect to the server. Try another network or retry."
+            is SSLException ->
+                return "A secure connection could not be established. Check your network and device date/time."
+        }
+        val next = cause.cause
+        if (next === cause) break
+        cause = next
+    }
+    return error.localizedMessage?.takeIf { it.isNotBlank() }
+        ?: context.getString(fallbackResource)
 }
 
 private fun formatTime(seconds: Long): String {
