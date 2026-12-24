@@ -21,6 +21,10 @@ import org.schabi.newpipe.util.Localization
 import org.schabi.newpipe.util.ThemeHelper
 
 class AboutActivity : AppCompatActivity() {
+    companion object {
+        const val EXTRA_OPEN_PRIVACY = "com.muzikqi.pro.about.OPEN_PRIVACY"
+    }
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Localization.assureCorrectAppLanguage(this)
@@ -42,6 +46,9 @@ class AboutActivity : AppCompatActivity() {
         ) { tab, position ->
             tab.setText(mAboutStateAdapter.getPageTitle(position))
         }.attach()
+        if (intent.getBooleanExtra(EXTRA_OPEN_PRIVACY, false)) {
+            aboutBinding.aboutViewPager2.setCurrentItem(2, false)
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {

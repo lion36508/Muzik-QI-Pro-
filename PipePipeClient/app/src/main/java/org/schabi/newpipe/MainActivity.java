@@ -842,6 +842,10 @@ public class MainActivity extends AppCompatActivity {
                     NavigationHelper.openSettings(this);
                 } else if ("about".equals(destination)) {
                     NavigationHelper.openAbout(this);
+                } else if ("privacy".equals(destination)) {
+                    startActivity(new Intent(this,
+                            org.schabi.newpipe.about.AboutActivity.class)
+                            .putExtra(org.schabi.newpipe.about.AboutActivity.EXTRA_OPEN_PRIVACY, true));
                 } else if ("player".equals(destination)) {
                     if (PlayerHolder.getInstance().isPlayerOpen()) {
                         NavigationHelper.expandMainPlayer(this);

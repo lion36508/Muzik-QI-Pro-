@@ -1281,7 +1281,7 @@ private fun SettingsPage(modifier: Modifier) {
                 openLegacy(context, "about")
             }
             LibraryAction("Privacy & data", "What the app stores and which services receive requests", Icons.Default.Info) {
-                openLegacy(context, "about")
+                openLegacy(context, "privacy")
             }
         }
     }
