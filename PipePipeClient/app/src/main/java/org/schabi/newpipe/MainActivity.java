@@ -504,22 +504,37 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onNewIntent(final Intent intent) {
-        if (DEBUG) {
-            Log.d(TAG, "onNewIntent() called with: intent = [" + intent + "]");
-        }
-        if (intent != null) {
-            // Return if launched from a launcher (e.g. Nova Launcher, Pixel Launcher ...)
-            // to not destroy the already created backstack
-            final String action = intent.getAction();
-            if ((action != null && action.equals(Intent.ACTION_MAIN))
-                    && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
-                return;
-            }
-        }
-
         super.onNewIntent(intent);
         setIntent(intent);
-        handleIntent(intent);
+        final Intent source = intent == null ? new Intent() : intent;
+        final Intent destination = new Intent(this, MuzikMainActivity.class);
+        if (source.hasExtra(Constants.KEY_URL)) {
+            destination.putExtra(MuzikMainActivity.EXTRA_OPEN_URL,
+                    source.getStringExtra(Constants.KEY_URL));
+        }
+        if (source.hasExtra(Constants.KEY_OPEN_SEARCH)) {
+            destination.putExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY,
+                    source.getStringExtra(Constants.KEY_SEARCH_STRING));
+            destination.putExtra(MuzikMainActivity.EXTRA_SERVICE_ID,
+                    source.getIntExtra(Constants.KEY_SERVICE_ID, 0));
+        }
+        if (source.hasExtra(EXTRA_MUZIK_DESTINATION)) {
+            final String section = source.getStringExtra(EXTRA_MUZIK_DESTINATION);
+            if ("subscriptions".equals(section) || "history".equals(section)
+                    || "bookmarks".equals(section) || "downloads".equals(section)
+                    || "feed".equals(section)) {
+                destination.putExtra(MuzikMainActivity.EXTRA_LIBRARY_SECTION, section);
+            } else if ("player".equals(section)) {
+                destination.putExtra(MuzikMainActivity.EXTRA_OPEN_PLAYER, true);
+            } else if ("settings".equals(section)) {
+                destination.putExtra(MuzikMainActivity.EXTRA_OPEN_SETTINGS, true);
+            } else if ("about".equals(section) || "privacy".equals(section)) {
+                destination.putExtra(MuzikMainActivity.EXTRA_SETTINGS_SECTION, section);
+            }
+        }
+        destination.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(destination);
+        finish();
     }
 
     @Override
