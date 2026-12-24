@@ -562,6 +562,7 @@ private fun SearchPage(
         nextPage = null
         error = null
         loading = false
+        loadingMore = false
         resultsServiceId = serviceId
     }
 
@@ -614,11 +615,12 @@ private fun SearchPage(
     fun loadMore() {
         val currentHandler = handler ?: return
         val currentPage = nextPage ?: return
-        if (loadingMore) return
+        val pageServiceId = resultsServiceId
+        if (loadingMore || pageServiceId != serviceId) return
         loadingMore = true
         scope.launch {
             try {
-                val pageService = if (resultsServiceId == ServiceList.BiliBili.serviceId) {
+                val pageService = if (pageServiceId == ServiceList.BiliBili.serviceId) {
                     ServiceList.BiliBili
                 } else {
                     ServiceList.YouTube
@@ -626,12 +628,19 @@ private fun SearchPage(
                 val more = withContext(Dispatchers.IO) {
                     SearchInfo.getMoreItems(pageService, currentHandler, currentPage)
                 }
-                results = results + more.items
-                nextPage = more.nextPage
+                // Do not append a previous service/query page after the user has switched context.
+                if (pageServiceId == serviceId && currentHandler === handler) {
+                    results = results + more.items
+                    nextPage = more.nextPage
+                }
             } catch (t: Throwable) {
-                error = t.localizedMessage ?: "Could not load the next page."
+                if (pageServiceId == serviceId && currentHandler === handler) {
+                    error = t.localizedMessage ?: "Could not load the next page."
+                }
             } finally {
-                loadingMore = false
+                if (pageServiceId == serviceId) {
+                    loadingMore = false
+                }
             }
         }
     }
