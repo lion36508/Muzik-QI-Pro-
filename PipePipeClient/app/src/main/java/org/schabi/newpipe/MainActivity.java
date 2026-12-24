@@ -98,6 +98,8 @@ import javax.net.ssl.X509TrustManager;
 
 public class MainActivity extends AppCompatActivity {
     private static final String TAG = "MainActivity";
+    public static final String EXTRA_MUZIK_DESTINATION =
+            "com.muzikqi.pro.extra.MAIN_DESTINATION";
     @SuppressWarnings("ConstantConditions")
     public static final boolean DEBUG = !BuildConfig.BUILD_TYPE.equals("release");
 
@@ -815,6 +817,25 @@ public class MainActivity extends AppCompatActivity {
                         serviceId,
                         searchString);
 
+            } else if (intent.hasExtra(EXTRA_MUZIK_DESTINATION)) {
+                final String destination = intent.getStringExtra(EXTRA_MUZIK_DESTINATION);
+                if ("subscriptions".equals(destination)) {
+                    NavigationHelper.openSubscriptionFragment(getSupportFragmentManager());
+                } else if ("feed".equals(destination)) {
+                    NavigationHelper.openFeedFragment(getSupportFragmentManager());
+                } else if ("bookmarks".equals(destination)) {
+                    NavigationHelper.openBookmarksFragment(getSupportFragmentManager());
+                } else if ("history".equals(destination)) {
+                    NavigationHelper.openStatisticFragment(getSupportFragmentManager());
+                } else if ("downloads".equals(destination)) {
+                    NavigationHelper.openDownloads(this);
+                } else if ("settings".equals(destination)) {
+                    NavigationHelper.openSettings(this);
+                } else if ("about".equals(destination)) {
+                    NavigationHelper.openAbout(this);
+                } else {
+                    NavigationHelper.gotoMainFragment(getSupportFragmentManager());
+                }
             } else {
                 NavigationHelper.gotoMainFragment(getSupportFragmentManager());
             }

@@ -1,0 +1,530 @@
+package org.schabi.newpipe
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.player.playqueue.SinglePlayQueue
+import org.schabi.newpipe.util.NavigationHelper
+
+private enum class MuzikTab { HOME, SEARCH, LIBRARY, SETTINGS }
+
+private data class LoadedSearch(
+    val handler: SearchQueryHandler,
+    val items: List<StreamInfoItem>,
+    val nextPage: Page?
+)
+
+class MuzikMainActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.setDayNightMode(this)
+        ThemeHelper.setTheme(this)
+        super.onCreate(savedInstanceState)
+        setContent {
+            MuzikTheme {
+                MuzikApplication()
+            }
+        }
+    }
+}
+
+@Composable
+private fun MuzikTheme(content: @Composable () -> Unit) {
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = Color(0xFF34D399),
+            secondary = Color(0xFF38BDF8),
+            tertiary = Color(0xFFF472B6),
+            background = Color(0xFF101820),
+            surface = Color(0xFF17232D)
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFF059669),
+            secondary = Color(0xFF0284C7),
+            tertiary = Color(0xFFDB2777),
+            background = Color(0xFFFFFFFF),
+            surface = Color(0xFFF8FAFC)
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+@Composable
+private fun MuzikApplication() {
+    var tab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
+    var serviceId by rememberSaveable { mutableStateOf(ServiceList.YouTube.serviceId) }
+    var pendingQuery by rememberSaveable { mutableStateOf("") }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = tab == MuzikTab.HOME,
+                    onClick = { tab = MuzikTab.HOME },
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text("Home") }
+                )
+                NavigationBarItem(
+                    selected = tab == MuzikTab.SEARCH,
+                    onClick = { tab = MuzikTab.SEARCH },
+                    icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    label = { Text("Search") }
+                )
+                NavigationBarItem(
+                    selected = tab == MuzikTab.LIBRARY,
+                    onClick = { tab = MuzikTab.LIBRARY },
+                    icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                    label = { Text("Library") }
+                )
+                NavigationBarItem(
+                    selected = tab == MuzikTab.SETTINGS,
+                    onClick = { tab = MuzikTab.SETTINGS },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { Text("Settings") }
+                )
+            }
+        }
+    ) { padding ->
+        when (tab) {
+            MuzikTab.HOME -> HomePage(
+                modifier = Modifier.padding(padding),
+                onSearch = { selectedId, query ->
+                    serviceId = selectedId
+                    pendingQuery = query
+                    tab = MuzikTab.SEARCH
+                }
+            )
+            MuzikTab.SEARCH -> SearchPage(
+                modifier = Modifier.padding(padding),
+                serviceId = serviceId,
+                onServiceChanged = { serviceId = it },
+                initialQuery = pendingQuery,
+                onQueryConsumed = { pendingQuery = "" }
+            )
+            MuzikTab.LIBRARY -> LibraryPage(Modifier.padding(padding))
+            MuzikTab.SETTINGS -> SettingsPage(Modifier.padding(padding))
+        }
+    }
+}
+
+@Composable
+private fun HomePage(
+    modifier: Modifier,
+    onSearch: (Int, String) -> Unit
+) {
+    var quickQuery by rememberSaveable { mutableStateOf("") }
+    Column(
+        modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(R.drawable.ic_pipepipe),
+                contentDescription = "Muzik QI Pro",
+                modifier = Modifier.size(54.dp),
+                tint = Color.Unspecified
+            )
+            Column(modifier = Modifier.padding(start = 12.dp)) {
+                Text("Muzik QI Pro", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Video, music and creators in one place", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Text("Discover", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = quickQuery,
+            onValueChange = { quickQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search videos, music or channels") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                if (quickQuery.isNotBlank()) onSearch(serviceIdForDefault(), quickQuery.trim())
+            })
+        )
+        Text("Choose a service", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            ServiceCard(
+                title = "YouTube",
+                subtitle = "Videos, music and live",
+                modifier = Modifier.weight(1f),
+                color = Color(0xFF10B981),
+                onClick = { onSearch(ServiceList.YouTube.serviceId, quickQuery.trim()) }
+            )
+            ServiceCard(
+                title = "Bilibili",
+                subtitle = "Anime, creators and more",
+                modifier = Modifier.weight(1f),
+                color = Color(0xFF38BDF8),
+                onClick = { onSearch(ServiceList.BiliBili.serviceId, quickQuery.trim()) }
+            )
+        }
+        Text("Quick searches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Music", "Live", "Gaming").forEach { term ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onSearch(ServiceList.YouTube.serviceId, term) },
+                    label = { Text(term) }
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Your player stays yours", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Search results open in the original playback engine, preserving queues, background audio, downloads and service-specific extraction.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private fun serviceIdForDefault(): Int = ServiceList.YouTube.serviceId
+
+@Composable
+private fun ServiceCard(
+    title: String,
+    subtitle: String,
+    modifier: Modifier,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.height(126.dp).clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.10f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SearchPage(
+    modifier: Modifier,
+    serviceId: Int,
+    onServiceChanged: (Int) -> Unit,
+    initialQuery: String,
+    onQueryConsumed: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    var results by remember { mutableStateOf<List<StreamInfoItem>>(emptyList()) }
+    var handler by remember { mutableStateOf<SearchQueryHandler?>(null) }
+    var nextPage by remember { mutableStateOf<Page?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val service = if (serviceId == ServiceList.BiliBili.serviceId) ServiceList.BiliBili else ServiceList.YouTube
+
+    fun submitSearch() {
+        val term = query.trim()
+        if (term.isEmpty() || loading) return
+        loading = true
+        loadingMore = false
+        error = null
+        results = emptyList()
+        nextPage = null
+        scope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    val selected = if (serviceId == ServiceList.BiliBili.serviceId) ServiceList.BiliBili else ServiceList.YouTube
+                    val searchHandler = selected.searchQHFactory.fromQuery(term)
+                    val info = SearchInfo.getInfo(selected, searchHandler)
+                    LoadedSearch(
+                        searchHandler,
+                        info.relatedItems.filterIsInstance<StreamInfoItem>(),
+                        info.nextPage
+                    )
+                }
+                handler = loaded.handler
+                results = loaded.items
+                nextPage = loaded.nextPage
+                if (loaded.items.isEmpty()) error = "No video results were returned for this search."
+                onQueryConsumed()
+            } catch (t: Throwable) {
+                error = t.localizedMessage ?: "Search could not be completed."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun loadMore() {
+        val currentHandler = handler ?: return
+        val currentPage = nextPage ?: return
+        if (loadingMore) return
+        loadingMore = true
+        scope.launch {
+            try {
+                val more = withContext(Dispatchers.IO) {
+                    SearchInfo.getMoreItems(service, currentHandler, currentPage)
+                }
+                results = results + more.items.filterIsInstance<StreamInfoItem>()
+                nextPage = more.nextPage
+            } catch (t: Throwable) {
+                error = t.localizedMessage ?: "Could not load the next page."
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Search", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = serviceId == ServiceList.YouTube.serviceId,
+                onClick = { onServiceChanged(ServiceList.YouTube.serviceId) },
+                label = { Text("YouTube") }
+            )
+            FilterChip(
+                selected = serviceId == ServiceList.BiliBili.serviceId,
+                onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) },
+                label = { Text("Bilibili") }
+            )
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search videos or channels") },
+            singleLine = true,
+            trailingIcon = {
+                Button(onClick = { submitSearch() }, enabled = query.isNotBlank() && !loading) {
+                    Icon(Icons.Default.Search, contentDescription = "Search")
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { submitSearch() })
+        )
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        if (error != null) {
+            Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (!loading && results.isEmpty() && error == null) {
+            Text(
+                "Search YouTube or Bilibili to see results here.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(results, key = { it.url }) { item ->
+                StreamResultCard(item = item, onClick = {
+                    NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                })
+            }
+            if (nextPage != null) {
+                item {
+                    Button(
+                        onClick = { loadMore() },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !loadingMore
+                    ) {
+                        if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
+                        else Text("Load more")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreamResultCard(item: StreamInfoItem, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                model = item.thumbnailUrl,
+                contentDescription = item.name,
+                modifier = Modifier.size(width = 120.dp, height = 82.dp).clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item.uploaderName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(formatDuration(item.duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            }
+        }
+    }
+}
+
+private fun formatDuration(seconds: Long): String {
+    if (seconds <= 0L) return "Duration unavailable"
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val remainder = seconds % 60
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, remainder)
+    else "%d:%02d".format(minutes, remainder)
+}
+
+@Composable
+private fun LibraryPage(modifier: Modifier) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Your Library", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Pick up where you left off.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LibraryAction("Subscriptions", "Channels you follow", Icons.Default.Subscriptions) { openLegacy(context, "subscriptions") }
+        LibraryAction("Watch history", "Recently played videos", Icons.Default.History) { openLegacy(context, "history") }
+        LibraryAction("Bookmarks", "Saved streams and playlists", Icons.Default.LibraryMusic) { openLegacy(context, "bookmarks") }
+        LibraryAction("Downloads", "Offline media and download queue", Icons.Default.Download) { openLegacy(context, "downloads") }
+        LibraryAction("Feed", "New uploads from your subscriptions", Icons.Default.VideoLibrary) { openLegacy(context, "feed") }
+    }
+}
+
+@Composable
+private fun SettingsPage(modifier: Modifier) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Playback, downloads, appearance and privacy controls.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LibraryAction("App settings", "Open all playback and app preferences", Icons.Default.Settings) {
+            openLegacy(context, "settings")
+        }
+        LibraryAction("About Muzik QI Pro", "Version, licenses and app information", Icons.Default.Info) {
+            openLegacy(context, "about")
+        }
+    }
+}
+
+@Composable
+private fun LibraryAction(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private fun openLegacy(context: Context, destination: String) {
+    context.startActivity(
+        Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_MUZIK_DESTINATION, destination)
+    )
+}
