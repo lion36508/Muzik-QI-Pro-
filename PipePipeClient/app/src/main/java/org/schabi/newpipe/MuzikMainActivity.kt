@@ -2,6 +2,7 @@ package org.schabi.newpipe
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
@@ -30,11 +31,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -48,6 +56,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -239,18 +248,18 @@ class MuzikMainActivity : AppCompatActivity() {
 @Composable
 private fun MuzikTheme(content: @Composable () -> Unit) {
     val scheme = lightColorScheme(
-        primary = Color(0xFF258BFA),
+        primary = Color(0xFF6558D3),
         onPrimary = Color.White,
-        secondary = Color(0xFF18B98A),
+        secondary = Color(0xFF159C83),
         onSecondary = Color.White,
-        tertiary = Color(0xFFE4778C),
-        background = Color(0xFFF7FAFE),
-        onBackground = Color(0xFF172338),
+        tertiary = Color(0xFFE27D9A),
+        background = Color(0xFFF7F7FC),
+        onBackground = Color(0xFF172038),
         surface = Color.White,
-        onSurface = Color(0xFF172338),
-        surfaceVariant = Color(0xFFEEF4FB),
-        onSurfaceVariant = Color(0xFF718096),
-        outline = Color(0xFFDCE6F1),
+        onSurface = Color(0xFF172038),
+        surfaceVariant = Color(0xFFF0EFF8),
+        onSurfaceVariant = Color(0xFF717B91),
+        outline = Color(0xFFE1E3EE),
         error = Color(0xFFD9576C)
     )
     MaterialTheme(colorScheme = scheme, content = content)
@@ -907,11 +916,15 @@ private fun HomePage(
         }
     }
 
+    fun submitQuickSearch() {
+        val term = quickQuery.trim()
+        if (term.isNotEmpty()) onSearch(serviceId, term)
+    }
+
     fun loadMoreFeed() {
         val currentFeed = feed ?: return
         val page = currentFeed.nextPage ?: return
         if (loadingMore || activeHomeMoreJob?.isActive == true) return
-
         loadingMore = true
         feedError = null
         activeHomeMoreJob = homeScope.launch {
@@ -925,10 +938,7 @@ private fun HomePage(
                     KioskInfo.getMoreItems(selected, currentFeed.url, page)
                 }
                 if (serviceId == currentFeed.serviceId && feed?.url == currentFeed.url) {
-                    feed = currentFeed.copy(
-                        items = currentFeed.items + next.items,
-                        nextPage = next.nextPage
-                    )
+                    feed = currentFeed.copy(items = currentFeed.items + next.items, nextPage = next.nextPage)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -946,9 +956,7 @@ private fun HomePage(
     }
 
     LaunchedEffect(serviceId, retryGeneration) {
-        if (feed?.serviceId == serviceId && feedError == null) {
-            return@LaunchedEffect
-        }
+        if (feed?.serviceId == serviceId && feedError == null) return@LaunchedEffect
         activeHomeMoreJob?.cancel()
         activeHomeMoreJob = null
         loadingMore = false
@@ -979,54 +987,70 @@ private fun HomePage(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (t: Throwable) {
-            feedError = t.localizedMessage ?: context.getString(R.string.muzik_home_feed_error)
+            feedError = userFacingError(context, t, R.string.muzik_home_feed_error)
         } finally {
             if (currentCoroutineContext().isActive) loading = false
         }
     }
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 164.dp),
         modifier = modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("✦", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleLarge)
+                    Text("✦", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.headlineSmall)
                     Text(
                         stringResource(R.string.muzik_home_discover),
                         style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
                     )
-                    Text("✧", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.titleMedium)
+                    Text("✧", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.titleLarge)
                 }
                 Text(
                     "A calmer way to discover videos",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-        item {
+        item(span = { GridItemSpan(maxLineSpan) }) {
             OutlinedTextField(
                 value = quickQuery,
                 onValueChange = { quickQuery = it },
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.muzik_home_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (quickQuery.isNotBlank()) {
+                            IconButton(onClick = { quickQuery = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                        IconButton(onClick = { submitQuickSearch() }, enabled = quickQuery.isNotBlank()) {
+                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search), tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(24.dp),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    if (quickQuery.isNotBlank()) onSearch(serviceId, quickQuery.trim())
-                })
+                keyboardActions = KeyboardActions(onSearch = { submitQuickSearch() })
             )
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 FilterChip(
                     selected = serviceId == ServiceList.YouTube.serviceId,
                     onClick = { onServiceChanged(ServiceList.YouTube.serviceId) },
@@ -1039,50 +1063,66 @@ private fun HomePage(
                 )
             }
         }
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(feed?.title ?: stringResource(R.string.muzik_home_featured), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            }
-            if (feedError != null) {
-                Text(feedError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                Button(
-                    onClick = {
-                        if (feed?.nextPage != null) loadMoreFeed() else retryGeneration += 1
-                    },
-                    enabled = !loading && !loadingMore
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(stringResource(R.string.retry))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            feed?.title ?: stringResource(R.string.muzik_home_featured),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Fresh picks from your selected platform",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 }
-            } else if (loading) {
-                Text(stringResource(R.string.muzik_home_loading), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                if (feedError != null) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(feedError!!, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Button(
+                                onClick = {
+                                    if (feed?.nextPage != null) loadMoreFeed() else retryGeneration += 1
+                                },
+                                enabled = !loading && !loadingMore
+                            ) { Text(stringResource(R.string.retry)) }
+                        }
+                    }
+                } else if (loading) {
+                    Text(
+                        stringResource(R.string.muzik_home_loading),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
-        items(feed?.items.orEmpty(), key = { it.url }) { item ->
-            StreamResultCard(item = item, imageLoader = imageLoader, onClick = {
-                onOpenDetail(item.url)
-            })
+        gridItems(feed?.items.orEmpty(), key = { it.url }) { item ->
+            StreamResultCard(item = item, imageLoader = imageLoader, onClick = { onOpenDetail(item.url) })
         }
         if (feed?.nextPage != null) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Button(
+                    onClick = { loadMoreFeed() },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !loadingMore,
-                    onClick = { loadMoreFeed() }
+                    enabled = !loadingMore
                 ) {
-                    if (loadingMore) {
-                        CircularProgressIndicator(Modifier.size(18.dp))
-                    } else {
-                        Text(stringResource(R.string.muzik_search_load_more))
-                    }
+                    if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
+                    else Text(stringResource(R.string.muzik_search_load_more))
                 }
             }
         }
-
     }
 }
 
@@ -1123,6 +1163,10 @@ private fun SearchPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    var recentSearches by rememberSaveable {
+        mutableStateOf(preferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList())
+    }
     var query by searchState.query
     var results by searchState.results
     var handler by searchState.handler
@@ -1135,6 +1179,12 @@ private fun SearchPage(
     var searchGeneration by searchState.searchGeneration
     var activeSearchJob by searchState.activeSearchJob
     var activeSearchMoreJob by searchState.activeSearchMoreJob
+
+    fun rememberSearch(term: String) {
+        val updated = (listOf(term) + recentSearches.filterNot { it.equals(term, ignoreCase = true) }).take(8)
+        recentSearches = updated
+        preferences.edit().putStringSet("muzik_recent_searches", updated.toSet()).apply()
+    }
 
     DisposableEffect(searchState) {
         onDispose {
@@ -1167,8 +1217,8 @@ private fun SearchPage(
 
     fun submitSearch(rawQuery: String = query) {
         val term = rawQuery.trim()
-        if (term.isEmpty()) return
-
+        if (term.isEmpty() || loading) return
+        rememberSearch(term)
         activeSearchJob?.cancel()
         activeSearchMoreJob?.cancel()
         activeSearchMoreJob = null
@@ -1199,14 +1249,13 @@ private fun SearchPage(
                     results = loaded.items
                     nextPage = loaded.nextPage
                     resultsServiceId = searchServiceId
-                    if (loaded.items.isEmpty()) {
-                        error = context.getString(R.string.muzik_search_no_results)
-                    }
+                    if (loaded.items.isEmpty()) error = context.getString(R.string.muzik_search_no_results)
                     onQueryConsumed()
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (t: Throwable) {
+                Log.e("MuzikSearch", "Search request failed for service id $searchServiceId (\${t.javaClass.simpleName})", t)
                 if (generation == searchGeneration && searchServiceId == serviceId) {
                     error = userFacingError(context, t, R.string.muzik_search_error)
                 }
@@ -1245,17 +1294,15 @@ private fun SearchPage(
                 val more = withContext(Dispatchers.IO) {
                     SearchInfo.getMoreItems(pageService, currentHandler, currentPage)
                 }
-                // Do not append a previous service/query page after the search context changes.
-                if (generation == searchGeneration && pageServiceId == serviceId
-                    && currentHandler === handler) {
+                if (generation == searchGeneration && pageServiceId == serviceId && currentHandler === handler) {
                     results = results + more.items
                     nextPage = more.nextPage
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (t: Throwable) {
-                if (generation == searchGeneration && pageServiceId == serviceId
-                    && currentHandler === handler) {
+                Log.e("MuzikSearch", "Loading search continuation failed (\${t.javaClass.simpleName})", t)
+                if (generation == searchGeneration && pageServiceId == serviceId && currentHandler === handler) {
                     error = userFacingError(context, t, R.string.muzik_search_more_error)
                 }
             } finally {
@@ -1275,13 +1322,29 @@ private fun SearchPage(
             else -> true
         }
     }
+    val noResultsMessage = error == context.getString(R.string.muzik_search_no_results)
 
     Column(
-        modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(stringResource(R.string.search), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                stringResource(R.string.search),
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                "Find videos, music and creators",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FilterChip(
                 selected = serviceId == ServiceList.YouTube.serviceId,
                 onClick = { onServiceChanged(ServiceList.YouTube.serviceId) },
@@ -1293,7 +1356,40 @@ private fun SearchPage(
                 label = { Text("Bilibili") }
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.muzik_search_hint)) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (query.isNotBlank()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                    Button(
+                        onClick = { submitSearch() },
+                        enabled = query.isNotBlank() && !loading,
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
+                    }
+                }
+            },
+            shape = RoundedCornerShape(26.dp),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { submitSearch() })
+        )
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             listOf(
                 "All" to R.string.muzik_filter_all,
                 "Videos" to R.string.muzik_filter_videos,
@@ -1307,87 +1403,164 @@ private fun SearchPage(
                 )
             }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.muzik_search_hint)) },
-            shape = RoundedCornerShape(20.dp),
-            singleLine = true,
-            trailingIcon = {
-                Button(onClick = { submitSearch() }, enabled = query.isNotBlank() && !loading) {
-                    Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search))
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { submitSearch() })
-        )
+
         if (loading) {
-            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
-        if (error != null) {
-            Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            Button(
-                onClick = {
-                    if (handler != null && nextPage != null && results.isNotEmpty()) {
-                        loadMore()
-                    } else {
-                        submitSearch()
-                    }
-                },
-                enabled = query.isNotBlank() && !loading && !loadingMore
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Text(stringResource(R.string.retry))
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Searching…", modifier = Modifier.padding(start = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (!loading && visibleResults.isEmpty() && error == null) {
+
+        if (error != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (noResultsMessage) MaterialTheme.colorScheme.surfaceVariant
+                    else MaterialTheme.colorScheme.errorContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (noResultsMessage) "No matches found" else "Search couldn't be completed",
+                        fontWeight = FontWeight.Bold,
+                        color = if (noResultsMessage) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        error.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (noResultsMessage) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    if (!noResultsMessage) {
+                        Button(
+                            onClick = { submitSearch() },
+                            enabled = query.isNotBlank() && !loading && !loadingMore
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = null)
+                            Text("Retry", modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!loading && visibleResults.isEmpty() && error == null && query.isBlank()) {
+            if (recentSearches.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Recent searches", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        TextButtonCompat(
+                            label = "Clear all",
+                            onClick = {
+                                recentSearches = emptyList()
+                                preferences.edit().remove("muzik_recent_searches").apply()
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        recentSearches.forEach { recent ->
+                            AssistChip(
+                                onClick = { query = recent; submitSearch(recent) },
+                                label = { Text(recent, maxLines = 1) },
+                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
+                            )
+                        }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Explore something new", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("Movie trailers", "Music", "Live", "Sports").forEach { suggestion ->
+                        AssistChip(
+                            onClick = { query = suggestion; submitSearch(suggestion) },
+                            label = { Text(suggestion) }
+                        )
+                    }
+                }
+            }
             Text(
-                if (results.isNotEmpty()) {
-                    stringResource(R.string.muzik_search_filter_empty)
-                } else {
-                    stringResource(R.string.muzik_search_empty)
-                },
+                stringResource(R.string.muzik_search_empty),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        } else if (!loading && visibleResults.isEmpty() && error == null && query.isNotBlank()) {
+            Text(
+                if (results.isNotEmpty()) stringResource(R.string.muzik_search_filter_empty)
+                else stringResource(R.string.muzik_search_empty),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(visibleResults, key = { it.url }) { item ->
-                SearchResultItemCard(item = item, imageLoader = imageLoader, onClick = {
-                    if (
-                        item.infoType == InfoItem.InfoType.STREAM
-                        || item.infoType == InfoItem.InfoType.CHANNEL
-                        || item.infoType == InfoItem.InfoType.PLAYLIST
-                    ) {
-                        onOpenDetail(item.url)
-                    } else {
-                        try {
-                            context.startActivity(NavigationHelper.getIntentByLink(context, item.url))
-                        } catch (t: Exception) {
-                            error = userFacingError(context, t, R.string.muzik_search_open_error)
+
+        if (visibleResults.isNotEmpty()) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 156.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text("Results for “$query”", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                gridItems(visibleResults, key = { it.url }) { item ->
+                    SearchResultItemCard(item = item, imageLoader = imageLoader, onClick = {
+                        if (
+                            item.infoType == InfoItem.InfoType.STREAM
+                            || item.infoType == InfoItem.InfoType.CHANNEL
+                            || item.infoType == InfoItem.InfoType.PLAYLIST
+                        ) {
+                            onOpenDetail(item.url)
+                        } else {
+                            try {
+                                context.startActivity(NavigationHelper.getIntentByLink(context, item.url))
+                            } catch (t: Exception) {
+                                error = userFacingError(context, t, R.string.muzik_search_open_error)
+                            }
                         }
-                    }
-                })
-            }
-            if (nextPage != null) {
-                item {
-                    Button(
-                        onClick = { loadMore() },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !loadingMore
-                    ) {
-                        if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
-                        else Text(stringResource(R.string.muzik_search_load_more))
+                    })
+                }
+                if (nextPage != null) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Button(
+                            onClick = { loadMore() },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !loadingMore
+                        ) {
+                            if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
+                            else Text(stringResource(R.string.muzik_search_load_more))
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TextButtonCompat(label: String, onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(onClick = onClick) {
+        Text(label, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -1497,10 +1670,13 @@ private fun StreamResultCard(
 private fun userFacingError(context: Context, error: Throwable, fallbackResource: Int): String {
     var cause: Throwable? = error
     var depth = 0
+    var rootMessage: String? = null
     while (cause != null && depth++ < 12) {
+        val message = cause.localizedMessage?.takeIf { it.isNotBlank() }
+        if (rootMessage == null && message != null) rootMessage = message
         when (cause) {
             is UnknownHostException ->
-                return "The server could not be found. Check your internet or DNS connection."
+                return "The server could not be found. Check your internet or DNS connection, then retry."
             is SocketTimeoutException ->
                 return "The connection timed out. Check your network and try again."
             is ConnectException ->
@@ -1512,8 +1688,17 @@ private fun userFacingError(context: Context, error: Throwable, fallbackResource
         if (next === cause) break
         cause = next
     }
-    return error.localizedMessage?.takeIf { it.isNotBlank() }
-        ?: context.getString(fallbackResource)
+
+    val detail = rootMessage.orEmpty()
+    when {
+        Regex("\\b429\\b").containsMatchIn(detail) ->
+            return "The platform is temporarily rate-limiting requests. Wait a moment, then retry."
+        Regex("\\b403\\b").containsMatchIn(detail) ->
+            return "The platform refused this search request. Try again later or switch platforms."
+        Regex("\\b400\\b").containsMatchIn(detail) ->
+            return "The platform rejected this search request. Try a shorter search phrase."
+    }
+    return detail.ifBlank { context.getString(fallbackResource) }
 }
 
 private fun formatTime(seconds: Long): String {
