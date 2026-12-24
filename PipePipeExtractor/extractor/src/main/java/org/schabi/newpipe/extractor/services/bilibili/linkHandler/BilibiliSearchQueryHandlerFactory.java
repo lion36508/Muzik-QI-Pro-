@@ -29,7 +29,10 @@ public class BilibiliSearchQueryHandlerFactory extends SearchQueryHandlerFactory
 
         final String filterQuery = searchFilters.evaluateSelectedContentFilters();
 
-        return SEARCH_URL + filterQuery + "&keyword=" + formatParamWithPercentSpace(query) + "&page=1";
+        final String effectiveFilter = filterQuery == null || filterQuery.isEmpty()
+                ? "&search_type=video" : filterQuery;
+        return SEARCH_URL + effectiveFilter + "&keyword=" + formatParamWithPercentSpace(query)
+                + "&page=1";
     }
 
     @Override
