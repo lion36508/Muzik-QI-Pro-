@@ -128,6 +128,7 @@ def transform(path: Path) -> bool:
     locale = path.parent.name
     is_default_locale = locale == "values"
     source_values = {} if is_default_locale else original_locale_values(path)
+    restored_values = 0
     changed = False
 
     def replace_string(match: re.Match[str]) -> str:
@@ -153,10 +154,15 @@ def transform(path: Path) -> bool:
         elif is_default_locale and name in TEXT_OVERRIDES:
             new_value = TEXT_OVERRIDES[name]
         elif not is_default_locale and name in RESTORE_TRANSLATIONS:
-            new_value = source_values.get(name, value)
-            if name == "youtube_login_warning_message":
+            original_value = source_values.get(name)
+            if original_value is None:
+                new_value = value
+            else:
+                restored_values += 1
+                new_value = original_value
+            if name == "youtube_login_warning_message" and original_value is not None:
                 new_value = remove_final_update_support_paragraph(new_value)
-            if name not in PRESERVE_UPSTREAM_TERMS:
+            if original_value is not None and name not in PRESERVE_UPSTREAM_TERMS:
                 new_value = BRAND_WORDS.sub("Muzik QI Pro", new_value)
         elif name == "licenses_intro":
             # Keep upstream component names intact for legal/source attribution.
@@ -177,23 +183,45 @@ def transform(path: Path) -> bool:
     updated = ITEM_TAG.sub(replace_string, updated)
     if changed:
         path.write_text(updated, encoding="utf-8")
-    return changed
+    return changed, restored_values
 
 
 def main() -> int:
     if not RESOURCE_ROOT.is_dir():
         raise SystemExit(f"Android resources directory not found: {RESOURCE_ROOT}")
 
+    # Verify both Git history access and XML resource extraction before any
+    # translated file is rewritten. A silent empty baseline must never pass.
+    baseline_probe = original_locale_values(
+        RESOURCE_ROOT / "values-hi" / "strings.xml"
+    ).get("copy_for_github")
+    if not baseline_probe or "रिपोर्ट" not in baseline_probe:
+        raise SystemExit(
+            "Could not read the original Hindi translation from Git history; "
+            "refusing to replace translations with English."
+        )
+
     changed_files = []
+    total_restored_values = 0
     for folder in sorted(RESOURCE_ROOT.iterdir()):
         if folder.is_symlink():
             continue
         if folder.is_dir() and STRING_FILE.fullmatch(folder.name):
             target = folder / "strings.xml"
-            if target.is_file() and transform(target):
-                changed_files.append(target)
+            if target.is_file():
+                changed, restored = transform(target)
+                total_restored_values += restored
+                if changed:
+                    changed_files.append(target)
+
+    if total_restored_values == 0:
+        raise SystemExit(
+            "No translated values were restored from the source baseline; "
+            "refusing to produce a build with fallback English copy."
+        )
 
     print(f"Localized resource files branded: {len(changed_files)}")
+    print(f"Translated resource values restored: {total_restored_values}")
     for path in changed_files:
         print(path.as_posix())
     return 0
