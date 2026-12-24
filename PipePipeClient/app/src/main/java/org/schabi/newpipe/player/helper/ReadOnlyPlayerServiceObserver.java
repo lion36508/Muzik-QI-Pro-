@@ -57,6 +57,7 @@ public final class ReadOnlyPlayerServiceObserver {
 
         @Override
         public void onServiceDisconnected(final ComponentName name) {
+            binder = null;
             notifyPlayerChanged(null);
         }
 
