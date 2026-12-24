@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Brand user-visible localized app strings without changing resource identifiers."""
+"""Brand user-visible Android strings while preserving translated copy."""
 
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 RESOURCE_ROOT = Path("PipePipeClient/app/src/main/res")
 STRING_FILE = re.compile(r"values[^/]*")
-STRING_TAG = re.compile(r"(<string(?=[\s>])[^>]*>)(.*?)(</string>)", re.DOTALL)
-ITEM_TAG = re.compile(r"(<item(?=[\s>])[^>]*>)(.*?)(</item>)", re.DOTALL)
-NAME_ATTR = re.compile(r'\bname="([^"]+)"')
+STRING_TAG = re.compile(r"(<string(?=[\\s>])[^>]*>)(.*?)(</string>)", re.DOTALL)
+ITEM_TAG = re.compile(r"(<item(?=[\\s>])[^>]*>)(.*?)(</item>)", re.DOTALL)
+NAME_ATTR = re.compile(r'\\bname="([^"]+)"')
+
+# This commit is the intact upstream translation baseline, before the first
+# automated brand pass. It is in the checked-out main history (fetch-depth: 0).
+TRANSLATION_BASELINE_COMMIT = "0523a2069e03612537f2f8a154bf153e81d9d8c8"
 
 TEXT_OVERRIDES = {
     "app_name": "Muzik QI Pro",
@@ -45,21 +50,112 @@ TEXT_OVERRIDES = {
     "contribution_encouragement": "Muzik QI Pro is maintained as an independent open-source project.",
 }
 
+# Restore these resource values from the original locale file for translated
+# folders. Their English defaults remain neutral via TEXT_OVERRIDES above.
+RESTORE_TRANSLATIONS = set(TEXT_OVERRIDES) - {
+    "app_name",
+    "settings_category_proxy_title",
+}
+
+# Some strings refer to a cross-compatible NewPipe backup format or a named
+# community plugin repository, not to the app's user-facing identity.
+PRESERVE_UPSTREAM_TERMS = {
+    "export_data_to_newpipe_title",
+    "export_data_to_newpipe_summary",
+    "plugins_add_awesome_repository",
+    "view_on_github",
+}
+
+PROXY_TITLE_TRANSLATIONS = {
+    "values-ar": "إعدادات الوكيل",
+    "values-bn-rIN": "প্রক্সি সেটিংস",
+    "values-de": "Proxy-Einstellungen",
+    "values-es": "Configuración del proxy",
+    "values-fr": "Paramètres du proxy",
+    "values-hi": "प्रॉक्सी सेटिंग्स",
+    "values-it": "Impostazioni proxy",
+    "values-ja": "プロキシ設定",
+    "values-ko": "프록시 설정",
+    "values-nl": "Proxy-instellingen",
+    "values-pt-rBR": "Configurações de proxy",
+    "values-ru": "Настройки прокси",
+    "values-tr": "Proxy ayarları",
+    "values-uk": "Налаштування проксі",
+    "values-zh-rCN": "代理设置",
+    "values-zh-rTW": "代理設定",
+}
+
 BRAND_WORDS = re.compile(r"(?:PipePipe|NewPipe)", re.IGNORECASE)
+SOURCE_TAG = re.compile(r"(<(?:string|item)(?=[\\s>])[^>]*>)(.*?)(</(?:string|item)>)", re.DOTALL)
+
+
+def resource_values(xml: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for match in SOURCE_TAG.finditer(xml):
+        name_match = NAME_ATTR.search(match.group(1))
+        if name_match:
+            values[name_match.group(1)] = match.group(2)
+    return values
+
+
+def original_locale_values(path: Path) -> dict[str, str]:
+    relative_path = path.as_posix()
+    revision = f"{TRANSLATION_BASELINE_COMMIT}:{relative_path}"
+    result = subprocess.run(
+        ["git", "show", revision],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if result.returncode != 0:
+        return {}
+    return resource_values(result.stdout)
+
+
+def remove_final_update_support_paragraph(value: str) -> str:
+    # The last paragraph in upstream translations directed users to GitHub.
+    # Keep the localized explanation and numbered reasons, dropping only that tail.
+    parts = re.split(r"\\\\n\\\\n", value)
+    if len(parts) >= 3:
+        return r"\\n\\n".join(parts[:-1])
+    return value
 
 
 def transform(path: Path) -> bool:
     original = path.read_text(encoding="utf-8")
+    locale = path.parent.name
+    is_default_locale = locale == "values"
+    source_values = {} if is_default_locale else original_locale_values(path)
     changed = False
 
-    def replace_string(match: re.Match[str]) -> str:
+    def replace_resource(match: re.Match[str]) -> str:
         nonlocal changed
         open_tag, value, close_tag = match.groups()
         name_match = NAME_ATTR.search(open_tag)
         name = name_match.group(1) if name_match else ""
 
-        if name in TEXT_OVERRIDES:
+        if name == "app_name":
+            new_value = "Muzik QI Pro"
+        elif name == "settings_category_proxy_title":
+            if is_default_locale:
+                new_value = TEXT_OVERRIDES[name]
+            else:
+                new_value = PROXY_TITLE_TRANSLATIONS.get(locale, value)
+                if locale not in PROXY_TITLE_TRANSLATIONS:
+                    # Neutralize common translated "(Supporters)" suffixes while
+                    # retaining the locale's own wording for the Proxy label.
+                    new_value = re.sub(
+                        r"\\s*[（(][^（）()]{0,36}[）)]\\s*$", "", new_value
+                    )
+        elif is_default_locale and name in TEXT_OVERRIDES:
             new_value = TEXT_OVERRIDES[name]
+        elif not is_default_locale and name in RESTORE_TRANSLATIONS:
+            new_value = source_values.get(name, value)
+            if name == "youtube_login_warning_message":
+                new_value = remove_final_update_support_paragraph(new_value)
+            if name not in PRESERVE_UPSTREAM_TERMS:
+                new_value = BRAND_WORDS.sub("Muzik QI Pro", new_value)
         elif name == "licenses_intro":
             # Keep upstream component names intact for legal/source attribution.
             new_value = (
@@ -75,8 +171,8 @@ def transform(path: Path) -> bool:
             changed = True
         return open_tag + new_value + close_tag
 
-    updated = STRING_TAG.sub(replace_string, original)
-    updated = ITEM_TAG.sub(replace_string, updated)
+    updated = STRING_TAG.sub(replace_resource, original)
+    updated = ITEM_TAG.sub(replace_resource, updated)
     if changed:
         path.write_text(updated, encoding="utf-8")
     return changed

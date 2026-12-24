@@ -7,7 +7,6 @@
             android:inputType="text"
             android:key="@string/proxy_token_key"
             android:title="@string/proxy_token_title"
-            android:summary="@string/proxy_token_summary"
             app:singleLineTitle="false"
             app:iconSpaceReserved="false" />
 
