@@ -372,6 +372,8 @@ private fun MuzikApplication() {
             MuzikTab.HOME -> HomePage(
                 modifier = Modifier.padding(padding),
                 imageLoader = imageLoader,
+                serviceId = serviceId,
+                onServiceChanged = { serviceId = it },
                 onSearch = { selectedId, query ->
                     serviceId = selectedId
                     pendingQuery = query
@@ -766,22 +768,23 @@ private fun ExternalDetailPage(
 private fun HomePage(
     modifier: Modifier,
     imageLoader: ImageLoader,
+    serviceId: Int,
+    onServiceChanged: (Int) -> Unit,
     onSearch: (Int, String) -> Unit
 ) {
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
-    var selectedServiceId by rememberSaveable { mutableStateOf(ServiceList.YouTube.serviceId) }
     var feed by remember { mutableStateOf<DiscoverFeed?>(null) }
     var loading by remember { mutableStateOf(false) }
     var feedError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(selectedServiceId) {
+    LaunchedEffect(serviceId) {
         loading = true
         feed = null
         feedError = null
         try {
             val loaded = withContext(Dispatchers.IO) {
-                val selected = if (selectedServiceId == ServiceList.BiliBili.serviceId) {
+                val selected = if (serviceId == ServiceList.BiliBili.serviceId) {
                     ServiceList.BiliBili
                 } else {
                     ServiceList.YouTube
@@ -832,7 +835,7 @@ private fun HomePage(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    if (quickQuery.isNotBlank()) onSearch(selectedServiceId, quickQuery.trim())
+                    if (quickQuery.isNotBlank()) onSearch(serviceId, quickQuery.trim())
                 })
             )
         }
@@ -840,13 +843,13 @@ private fun HomePage(
             Text(stringResource(R.string.muzik_home_choose_service), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
-                    selected = selectedServiceId == ServiceList.YouTube.serviceId,
-                    onClick = { selectedServiceId = ServiceList.YouTube.serviceId },
+                    selected = serviceId == ServiceList.YouTube.serviceId,
+                    onClick = { onServiceChanged(ServiceList.YouTube.serviceId) },
                     label = { Text("YouTube") }
                 )
                 FilterChip(
-                    selected = selectedServiceId == ServiceList.BiliBili.serviceId,
-                    onClick = { selectedServiceId = ServiceList.BiliBili.serviceId },
+                    selected = serviceId == ServiceList.BiliBili.serviceId,
+                    onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) },
                     label = { Text("Bilibili") }
                 )
             }
@@ -862,7 +865,7 @@ private fun HomePage(
                     val term = stringResource(termResource)
                     FilterChip(
                         selected = false,
-                        onClick = { onSearch(selectedServiceId, term) },
+                        onClick = { onSearch(serviceId, term) },
                         label = { Text(term) }
                     )
                 }
