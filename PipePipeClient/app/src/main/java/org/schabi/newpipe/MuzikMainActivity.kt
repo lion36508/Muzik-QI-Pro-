@@ -360,15 +360,24 @@ private fun SearchPage(
     var results by remember { mutableStateOf<List<StreamInfoItem>>(emptyList()) }
     var handler by remember { mutableStateOf<SearchQueryHandler?>(null) }
     var nextPage by remember { mutableStateOf<Page?>(null) }
+    var resultsServiceId by remember { mutableStateOf(serviceId) }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val service = if (serviceId == ServiceList.BiliBili.serviceId) ServiceList.BiliBili else ServiceList.YouTube
+    LaunchedEffect(serviceId) {
+        results = emptyList()
+        handler = null
+        nextPage = null
+        error = null
+        loading = false
+        resultsServiceId = serviceId
+    }
 
     fun submitSearch() {
         val term = query.trim()
         if (term.isEmpty() || loading) return
+        val searchServiceId = serviceId
         loading = true
         loadingMore = false
         error = null
@@ -377,7 +386,7 @@ private fun SearchPage(
         scope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) {
-                    val selected = if (serviceId == ServiceList.BiliBili.serviceId) ServiceList.BiliBili else ServiceList.YouTube
+                    val selected = if (searchServiceId == ServiceList.BiliBili.serviceId) ServiceList.BiliBili else ServiceList.YouTube
                     val searchHandler = selected.searchQHFactory.fromQuery(term)
                     val info = SearchInfo.getInfo(selected, searchHandler)
                     LoadedSearch(
@@ -386,16 +395,28 @@ private fun SearchPage(
                         info.nextPage
                     )
                 }
-                handler = loaded.handler
-                results = loaded.items
-                nextPage = loaded.nextPage
-                if (loaded.items.isEmpty()) error = "No video results were returned for this search."
-                onQueryConsumed()
+                if (searchServiceId == serviceId) {
+                    handler = loaded.handler
+                    results = loaded.items
+                    nextPage = loaded.nextPage
+                    resultsServiceId = searchServiceId
+                    if (loaded.items.isEmpty()) error = "No video results were returned for this search."
+                    onQueryConsumed()
+                }
             } catch (t: Throwable) {
-                error = t.localizedMessage ?: "Search could not be completed."
+                if (searchServiceId == serviceId) {
+                    error = t.localizedMessage ?: "Search could not be completed."
+                }
             } finally {
-                loading = false
+                if (searchServiceId == serviceId) loading = false
             }
+        }
+    }
+
+    LaunchedEffect(initialQuery) {
+        if (initialQuery.isNotBlank()) {
+            query = initialQuery
+            submitSearch()
         }
     }
 
@@ -406,8 +427,13 @@ private fun SearchPage(
         loadingMore = true
         scope.launch {
             try {
+                val pageService = if (resultsServiceId == ServiceList.BiliBili.serviceId) {
+                    ServiceList.BiliBili
+                } else {
+                    ServiceList.YouTube
+                }
                 val more = withContext(Dispatchers.IO) {
-                    SearchInfo.getMoreItems(service, currentHandler, currentPage)
+                    SearchInfo.getMoreItems(pageService, currentHandler, currentPage)
                 }
                 results = results + more.items.filterIsInstance<StreamInfoItem>()
                 nextPage = more.nextPage
