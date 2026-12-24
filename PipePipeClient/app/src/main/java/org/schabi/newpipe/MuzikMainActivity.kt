@@ -932,7 +932,7 @@ private fun SearchPage(
                     nextPage = loaded.nextPage
                     resultsServiceId = searchServiceId
                     if (loaded.items.isEmpty()) {
-                        error = "No video results were returned for this search."
+                        error = "No results were returned for this search."
                     }
                     onQueryConsumed()
                 }
@@ -1051,7 +1051,11 @@ private fun SearchPage(
         }
         if (!loading && visibleResults.isEmpty() && error == null) {
             Text(
-                "Search YouTube or Bilibili to see results here.",
+                if (results.isNotEmpty()) {
+                    "No results in the selected category."
+                } else {
+                    "Search YouTube or Bilibili to see results here."
+                },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
