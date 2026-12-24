@@ -60,6 +60,14 @@ def transform(path: Path) -> bool:
 
         if name in TEXT_OVERRIDES:
             new_value = TEXT_OVERRIDES[name]
+        elif name == "licenses_intro":
+            # Keep upstream component names intact for legal/source attribution.
+            new_value = (
+                value.replace("Muzik QI ProClient", "PipePipeClient")
+                .replace("Muzik QI ProExtractor", "PipePipeExtractor")
+                .replace("NewPipeClient", "PipePipeClient")
+                .replace("NewPipeExtractor", "PipePipeExtractor")
+            )
         else:
             new_value = BRAND_WORDS.sub("Muzik QI Pro", value)
 
