@@ -149,6 +149,13 @@ public class DownloadRunnable extends Thread {
 
                 retry = true;
             } finally {
+                // Each block owns one HttpURLConnection. Always disconnect it before this
+                // worker acquires another block or retries the current range.
+                final HttpURLConnection connection = mConn;
+                mConn = null;
+                if (connection != null) {
+                    connection.disconnect();
+                }
                 if (!retry) releaseBlock(block, end - start);
             }
         }

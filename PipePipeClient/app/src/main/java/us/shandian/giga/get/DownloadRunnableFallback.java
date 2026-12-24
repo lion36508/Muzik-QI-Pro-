@@ -35,18 +35,36 @@ public class DownloadRunnableFallback extends Thread {
         mMission = mission;
     }
 
+    /**
+     * Release the active response, connection and output stream. Safe to call after a partially
+     * initialized request and safe to call more than once from success, failure and recovery paths.
+     */
     private void dispose() {
-        try {
+        final InputStream input = mIs;
+        mIs = null;
+        if (input != null) {
             try {
-                if (mIs != null) mIs.close();
-            } finally {
-                mConn.disconnect();
+                input.close();
+            } catch (final IOException closeError) {
+                if (DEBUG) Log.w(TAG, "Unable to close download response stream", closeError);
             }
-        } catch (IOException e) {
-            // nothing to do
         }
 
-        if (mF != null) mF.close();
+        final HttpURLConnection connection = mConn;
+        mConn = null;
+        if (connection != null) {
+            connection.disconnect();
+        }
+
+        final SharpStream output = mF;
+        mF = null;
+        if (output != null) {
+            try {
+                output.close();
+            } catch (final RuntimeException closeError) {
+                if (DEBUG) Log.w(TAG, "Unable to close download output stream", closeError);
+            }
+        }
     }
 
     @Override

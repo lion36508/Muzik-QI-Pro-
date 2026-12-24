@@ -286,8 +286,10 @@ public class DownloadMission extends Mission {
 
         if (headRequest && !headEmulation) conn.setRequestMethod("HEAD");
 
-        // BUG workaround: switching between networks can freeze the download forever
+        // Bound both connection establishment and stalled reads. A read timeout is reset
+        // whenever data arrives, so long downloads can continue while the network is active.
         conn.setConnectTimeout(30000);
+        conn.setReadTimeout(30000);
 
         if (headEmulation) {
             final long probe = Math.max(rangeStart, 0);
