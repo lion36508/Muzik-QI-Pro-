@@ -1237,7 +1237,7 @@ private fun SettingsPage(modifier: Modifier) {
     ) {
         item {
             Text(
-                "Settings",
+                stringResource(R.string.settings),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
