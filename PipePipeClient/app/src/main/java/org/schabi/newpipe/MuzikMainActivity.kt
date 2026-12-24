@@ -144,6 +144,14 @@ private data class DiscoverFeed(
     val nextPage: Page?
 )
 
+private class HomeScreenState {
+    val feed = mutableStateOf<DiscoverFeed?>(null)
+    val loading = mutableStateOf(false)
+    val loadingMore = mutableStateOf(false)
+    val activeHomeMoreJob = mutableStateOf<Job?>(null)
+    val feedError = mutableStateOf<String?>(null)
+}
+
 private data class ExternalDetailData(
     val url: String,
     val kind: String,
@@ -268,6 +276,7 @@ private fun MuzikApplication() {
     }
     var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
     val searchState = remember { SearchScreenState() }
+    val homeState = remember { HomeScreenState() }
 
     var isResumed by remember(lifecycleOwner) {
         mutableStateOf(
@@ -379,6 +388,7 @@ private fun MuzikApplication() {
             MuzikTab.HOME -> HomePage(
                 modifier = Modifier.padding(padding),
                 imageLoader = imageLoader,
+                homeState = homeState,
                 serviceId = serviceId,
                 onServiceChanged = { serviceId = it },
                 onSearch = { selectedId, query ->
@@ -800,6 +810,7 @@ private fun ExternalDetailPage(
 private fun HomePage(
     modifier: Modifier,
     imageLoader: ImageLoader,
+    homeState: HomeScreenState,
     serviceId: Int,
     onServiceChanged: (Int) -> Unit,
     onSearch: (Int, String) -> Unit,
@@ -808,11 +819,19 @@ private fun HomePage(
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
     val homeScope = rememberCoroutineScope()
-    var feed by remember { mutableStateOf<DiscoverFeed?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var activeHomeMoreJob by remember { mutableStateOf<Job?>(null) }
-    var feedError by remember { mutableStateOf<String?>(null) }
+    var feed by homeState.feed
+    var loading by homeState.loading
+    var loadingMore by homeState.loadingMore
+    var activeHomeMoreJob by homeState.activeHomeMoreJob
+    var feedError by homeState.feedError
+
+    DisposableEffect(homeState) {
+        onDispose {
+            activeHomeMoreJob?.cancel()
+            activeHomeMoreJob = null
+            loadingMore = false
+        }
+    }
 
     fun loadMoreFeed() {
         val currentFeed = feed ?: return
@@ -853,6 +872,9 @@ private fun HomePage(
     }
 
     LaunchedEffect(serviceId) {
+        if (feed?.serviceId == serviceId) {
+            return@LaunchedEffect
+        }
         activeHomeMoreJob?.cancel()
         activeHomeMoreJob = null
         loadingMore = false
