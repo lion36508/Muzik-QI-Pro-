@@ -868,6 +868,7 @@ private fun HomePage(
                 }
                 val extractor = selected.kioskList.defaultKioskExtractor
                     ?: throw IllegalStateException(context.getString(R.string.muzik_home_no_feed))
+                extractor.fetchPage()
                 val info = KioskInfo.getInfo(extractor)
                 DiscoverFeed(
                     title = extractor.name,
