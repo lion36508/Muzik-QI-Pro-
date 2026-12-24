@@ -771,24 +771,25 @@ private fun ExternalDetailPage(
             }
             item {
                 if (detailItem.playableStream != null) {
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        NavigationHelper.playOnMainPlayer(
-                            context,
-                            SinglePlayQueue(detailItem.playableStream),
-                            false
-                        )
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            NavigationHelper.playOnMainPlayer(
+                                context,
+                                SinglePlayQueue(detailItem.playableStream),
+                                false
+                            )
+                        }
+                    ) {
+                        Text(stringResource(R.string.muzik_play_now))
                     }
-                ) {
-                    Text(stringResource(R.string.muzik_play_now))
+                } else if (detailItem.contentItems.isNotEmpty()) {
+                    Text(
+                        "Choose a video below to start playback.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
-            } else if (detailItem.contentItems.isNotEmpty()) {
-                Text(
-                    "Choose a video below to start playback.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
             }
             if (detailItem.description.isNotBlank()) {
                 item {
