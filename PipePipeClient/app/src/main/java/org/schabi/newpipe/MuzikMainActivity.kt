@@ -1,10 +1,14 @@
 package org.schabi.newpipe
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +30,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -40,6 +47,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -50,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,8 +86,18 @@ import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.player.Player
+import org.schabi.newpipe.player.PlayerError
+import org.schabi.newpipe.player.PlayerPlaybackParameters
+import org.schabi.newpipe.player.PlayerPlaybackState
+import org.schabi.newpipe.player.RepeatMode
+import org.schabi.newpipe.player.event.PlayerServiceExtendedEventListener
+import org.schabi.newpipe.player.helper.PlayerHolder
+import org.schabi.newpipe.player.mediasession.PlayerServiceInterface
+import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.settings.SettingsActivity
 import org.schabi.newpipe.util.NavigationHelper
@@ -95,6 +114,16 @@ private data class LoadedSearch(
 private data class DiscoverFeed(
     val title: String,
     val items: List<StreamInfoItem>
+)
+
+private data class PlayerSnapshot(
+    val title: String,
+    val uploader: String,
+    val thumbnailUrl: String?,
+    val isPlaying: Boolean,
+    val currentProgress: Int,
+    val duration: Int,
+    val bufferPercent: Int
 )
 
 class MuzikMainActivity : AppCompatActivity() {
@@ -135,38 +164,164 @@ private fun MuzikTheme(content: @Composable () -> Unit) {
 
 @Composable
 private fun MuzikApplication() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val playerHolder = remember { PlayerHolder.getInstance() }
+    var playerSnapshot by remember { mutableStateOf<PlayerSnapshot?>(null) }
     var tab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
     var serviceId by rememberSaveable { mutableStateOf(ServiceList.YouTube.serviceId) }
     var pendingQuery by rememberSaveable { mutableStateOf("") }
 
+    val playerListener = remember(context) {
+        object : PlayerServiceExtendedEventListener {
+            private fun publish(snapshot: PlayerSnapshot?) {
+                val activity = context as? Activity
+                if (activity != null) {
+                    activity.runOnUiThread { playerSnapshot = snapshot }
+                } else {
+                    playerSnapshot = snapshot
+                }
+            }
+
+            private fun snapshotFrom(player: Player): PlayerSnapshot? {
+                val metadata = player.currentMetadata ?: return null
+                return PlayerSnapshot(
+                    title = metadata.title,
+                    uploader = metadata.uploaderName,
+                    thumbnailUrl = metadata.thumbnailUrl,
+                    isPlaying = player.isPlaying,
+                    currentProgress = player.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    duration = player.duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    bufferPercent = 0
+                )
+            }
+
+            private fun refresh(player: Player?) {
+                publish(player?.let { snapshotFrom(it) })
+            }
+
+            override fun onServiceConnected(
+                player: Player,
+                playerService: PlayerServiceInterface,
+                playAfterConnect: Boolean
+            ) {
+                refresh(player)
+            }
+
+            override fun onServiceDisconnected() {
+                publish(null)
+            }
+
+            override fun onFullscreenStateChanged(fullscreen: Boolean) = Unit
+            override fun onPlayerError(error: PlayerError, isCatchableException: Boolean) = Unit
+            override fun hideSystemUiIfNeeded() = Unit
+
+            override fun onQueueUpdate(queue: PlayQueue) {
+                refresh(playerHolder.player)
+            }
+
+            override fun onPlaybackUpdate(
+                state: PlayerPlaybackState,
+                repeatMode: RepeatMode,
+                shuffled: Boolean,
+                parameters: PlayerPlaybackParameters
+            ) {
+                val current = playerSnapshot ?: return
+                publish(current.copy(isPlaying = state.isPlaying))
+            }
+
+            override fun onProgressUpdate(
+                currentProgress: Int,
+                duration: Int,
+                bufferPercent: Int
+            ) {
+                val current = playerSnapshot ?: return
+                publish(
+                    current.copy(
+                        currentProgress = currentProgress.coerceAtLeast(0),
+                        duration = duration.coerceAtLeast(0),
+                        bufferPercent = bufferPercent.coerceIn(0, 100)
+                    )
+                )
+            }
+
+            override fun onMetadataUpdate(info: StreamInfo, queue: PlayQueue) {
+                val previous = playerSnapshot
+                publish(
+                    PlayerSnapshot(
+                        title = info.name,
+                        uploader = info.uploaderName,
+                        thumbnailUrl = info.thumbnailUrl,
+                        isPlaying = playerHolder.player?.isPlaying ?: previous?.isPlaying ?: false,
+                        currentProgress = previous?.currentProgress ?: 0,
+                        duration = info.duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                        bufferPercent = previous?.bufferPercent ?: 0
+                    )
+                )
+            }
+
+            override fun onServiceStopped() {
+                publish(null)
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, playerListener) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> playerHolder.startService(false, playerListener)
+                Lifecycle.Event.ON_PAUSE -> playerHolder.setListener(null)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            playerHolder.startService(false, playerListener)
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            playerHolder.setListener(null)
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == MuzikTab.HOME,
-                    onClick = { tab = MuzikTab.HOME },
-                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                    label = { Text("Home") }
-                )
-                NavigationBarItem(
-                    selected = tab == MuzikTab.SEARCH,
-                    onClick = { tab = MuzikTab.SEARCH },
-                    icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    label = { Text("Search") }
-                )
-                NavigationBarItem(
-                    selected = tab == MuzikTab.LIBRARY,
-                    onClick = { tab = MuzikTab.LIBRARY },
-                    icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
-                    label = { Text("Library") }
-                )
-                NavigationBarItem(
-                    selected = tab == MuzikTab.SETTINGS,
-                    onClick = { tab = MuzikTab.SETTINGS },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text("Settings") }
-                )
+            Column {
+                playerSnapshot?.let { snapshot ->
+                    PlayerMiniBar(
+                        snapshot = snapshot,
+                        onExpand = { openLegacy(context, "player") },
+                        onToggle = { playerHolder.player?.playPause() },
+                        onNext = { playerHolder.player?.playNext() }
+                    )
+                }
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = tab == MuzikTab.HOME,
+                        onClick = { tab = MuzikTab.HOME },
+                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                        label = { Text("Home") }
+                    )
+                    NavigationBarItem(
+                        selected = tab == MuzikTab.SEARCH,
+                        onClick = { tab = MuzikTab.SEARCH },
+                        icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        label = { Text("Search") }
+                    )
+                    NavigationBarItem(
+                        selected = tab == MuzikTab.LIBRARY,
+                        onClick = { tab = MuzikTab.LIBRARY },
+                        icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                        label = { Text("Library") }
+                    )
+                    NavigationBarItem(
+                        selected = tab == MuzikTab.SETTINGS,
+                        onClick = { tab = MuzikTab.SETTINGS },
+                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                        label = { Text("Settings") }
+                    )
+                }
             }
         }
     ) { padding ->
@@ -188,6 +343,70 @@ private fun MuzikApplication() {
             )
             MuzikTab.LIBRARY -> LibraryPage(Modifier.padding(padding))
             MuzikTab.SETTINGS -> SettingsPage(Modifier.padding(padding))
+        }
+    }
+}
+
+@Composable
+private fun PlayerMiniBar(
+    snapshot: PlayerSnapshot,
+    onExpand: () -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .clickable(onClick = onExpand),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AsyncImage(
+                model = snapshot.thumbnailUrl,
+                contentDescription = null,
+                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    snapshot.title,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    buildString {
+                        if (snapshot.uploader.isNotBlank()) append(snapshot.uploader)
+                        if (snapshot.duration > 0) {
+                            if (isNotEmpty()) append(" · ")
+                            append(formatDuration(snapshot.currentProgress.coerceAtLeast(0) / 1000L))
+                            append(" / ")
+                            append(formatDuration(snapshot.duration.coerceAtLeast(0) / 1000L))
+                        } else if (isEmpty()) {
+                            append(if (snapshot.isPlaying) "Playing" else "Paused")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = onToggle) {
+                Icon(
+                    if (snapshot.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (snapshot.isPlaying) "Pause" else "Play"
+                )
+            }
+            IconButton(onClick = onNext) {
+                Icon(Icons.Default.SkipNext, contentDescription = "Next")
+            }
         }
     }
 }
