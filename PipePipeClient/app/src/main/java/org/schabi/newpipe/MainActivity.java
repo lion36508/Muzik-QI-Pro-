@@ -123,48 +123,42 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
-        if (DEBUG) {
-            Log.d(TAG, "onCreate() called with: "
-                    + "savedInstanceState = [" + savedInstanceState + "]");
-        }
-
-        StrictMode.ThreadPolicy policy = new StrictMode.ThreadPolicy.Builder()
-                .permitAll().build();
-        StrictMode.setThreadPolicy(policy);
-
-        ThemeHelper.setDayNightMode(this);
-        ThemeHelper.setTheme(this, ServiceHelper.getSelectedServiceId(this));
-
-        assureCorrectAppLanguage(this);
         super.onCreate(savedInstanceState);
-        org.schabi.newpipe.cast.CastReceiver.Companion.setEnabled(this,
-                org.schabi.newpipe.cast.CastReceiver.Companion.isEnabledByUser(this));
 
-        mainBinding = ActivityMainBinding.inflate(getLayoutInflater());
-        drawerLayoutBinding = mainBinding.drawerLayout;
-        drawerHeaderBinding = DrawerHeaderBinding.bind(drawerLayoutBinding.navigation
-                .getHeaderView(0));
-        toolbarLayoutBinding = mainBinding.toolbarLayout;
-        setContentView(mainBinding.getRoot());
-
-        if (getSupportFragmentManager().getBackStackEntryCount() == 0) {
-            initFragments();
+        // Compatibility bridge only. All user-visible navigation now belongs to MuzikMainActivity.
+        // This prevents old share/notification shortcuts from reviving the upstream drawer,
+        // fragment lists, toolbar or settings UI.
+        final Intent source = getIntent();
+        final Intent destination = new Intent(this, MuzikMainActivity.class);
+        if (source != null) {
+            if (source.hasExtra(Constants.KEY_URL)) {
+                destination.putExtra(MuzikMainActivity.EXTRA_OPEN_URL,
+                        source.getStringExtra(Constants.KEY_URL));
+            }
+            if (source.hasExtra(Constants.KEY_OPEN_SEARCH)) {
+                destination.putExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY,
+                        source.getStringExtra(Constants.KEY_SEARCH_STRING));
+                destination.putExtra(MuzikMainActivity.EXTRA_SERVICE_ID,
+                        source.getIntExtra(Constants.KEY_SERVICE_ID, 0));
+            }
+            if (source.hasExtra(EXTRA_MUZIK_DESTINATION)) {
+                final String section = source.getStringExtra(EXTRA_MUZIK_DESTINATION);
+                if ("subscriptions".equals(section) || "history".equals(section)
+                        || "bookmarks".equals(section) || "downloads".equals(section)
+                        || "feed".equals(section)) {
+                    destination.putExtra(MuzikMainActivity.EXTRA_LIBRARY_SECTION, section);
+                } else if ("player".equals(section)) {
+                    destination.putExtra(MuzikMainActivity.EXTRA_OPEN_PLAYER, true);
+                } else if ("settings".equals(section)) {
+                    destination.putExtra(MuzikMainActivity.EXTRA_OPEN_SETTINGS, true);
+                } else if ("about".equals(section) || "privacy".equals(section)) {
+                    destination.putExtra(MuzikMainActivity.EXTRA_SETTINGS_SECTION, section);
+                }
+            }
         }
-
-        setSupportActionBar(toolbarLayoutBinding.toolbar);
-        try {
-            setupDrawer();
-        } catch (final Exception e) {
-            ErrorUtil.showUiErrorSnackbar(this, "Setting up drawer", e);
-        }
-        if (DeviceUtils.isTv(this)) {
-            FocusOverlayView.setupFocusObserver(this);
-        }
-        openMiniPlayerUponPlayerStarted();
-
-        // Schedule worker for checking for new streams and creating corresponding notifications
-        // if this is enabled by the user.
-        NotificationWorker.initialize(this);
+        destination.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(destination);
+        finish();
     }
 
     @Override
