@@ -7,6 +7,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
 import com.grack.nanojson.JsonParserException;
 import okhttp3.*;
+import okhttp3.dnsoverhttps.DnsOverHttps;
 import org.schabi.newpipe.error.ChallengeCookies;
 import org.schabi.newpipe.extractor.downloader.CancellableCall;
 import org.schabi.newpipe.extractor.downloader.Downloader;
@@ -30,6 +31,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyManagementException;
@@ -125,14 +127,41 @@ public final class DownloaderImpl extends Downloader {
     private volatile YoutubePlayerResponseCache youtubePlayerResponseCache;
 
     private DownloaderImpl(final OkHttpClient.Builder builder) {
-        this.client = builder
+        final OkHttpClient baseClient = builder
                 .addNetworkInterceptor(BOT_CHECK_INTERCEPTOR)
                 .addNetworkInterceptor(NETWORK_INFO_INTERCEPTOR)
                 .readTimeout(30, TimeUnit.SECONDS)
-//                .cache(new Cache(new File(context.getExternalCacheDir(), "okhttp"),
-//                        16 * 1024 * 1024))
+                .build();
+
+        // DNS-over-HTTPS is restricted to Bilibili-owned service and media domains.
+        // YouTube and every other extractor continue to use the original resolver.
+        final Dns originalDns = baseClient.dns();
+        final OkHttpClient dohClient = baseClient.newBuilder()
+                .dns(Dns.SYSTEM)
+                .build();
+        final Dns bilibiliDoh = new DnsOverHttps.Builder()
+                .client(dohClient)
+                .url(HttpUrl.get("https://cloudflare-dns.com/dns-query"))
+                .bootstrapDnsHosts(
+                        byteAddress(1, 1, 1, 1),
+                        byteAddress(1, 0, 0, 1))
+                .build();
+
+        this.client = baseClient.newBuilder()
+                .dns(new BilibiliScopedDns(originalDns, bilibiliDoh))
                 .build();
         this.mCookies = new HashMap<>();
+    }
+
+    private static InetAddress byteAddress(final int a, final int b,
+                                           final int c, final int d) {
+        try {
+            return InetAddress.getByAddress(new byte[] {
+                    (byte) a, (byte) b, (byte) c, (byte) d
+            });
+        } catch (final UnknownHostException e) {
+            throw new IllegalStateException("Invalid literal DNS bootstrap address", e);
+        }
     }
 
     /**
