@@ -80,6 +80,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.util.NavigationHelper
+import org.schabi.newpipe.util.ThemeHelper
 
 private enum class MuzikTab { HOME, SEARCH, LIBRARY, SETTINGS }
 
