@@ -20,10 +20,4 @@
             android:dependency="@string/proxy_token_key"
     />
 
-    <Preference
-            android:key="@string/check_token_validity_key"
-            android:title="@string/check_token_validity"
-            app:singleLineTitle="false"
-            android:dependency="@string/proxy_token_key"
-            app:iconSpaceReserved="false" />
 </PreferenceScreen>
