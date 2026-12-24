@@ -1,1 +1,65 @@
-# Muzik-QI-Pro-
+# Muzik QI Pro
+
+**Muzik QI Pro** is an Android media app for discovering and playing videos and music from YouTube and Bilibili.
+
+The project combines a new Compose-based app shell with the existing PipePipe playback and extraction engine. The engine is kept as normal source code inside this repository so the app can build without Git submodules.
+
+## What is included
+
+- **Home** — service selection and live discovery feeds from YouTube and Bilibili.
+- **Search** — service-specific search, pagination, and filters for videos, channels, and playlists.
+- **Library** — subscriptions, feed, bookmarks, watch history, downloads, and Now Playing routes.
+- **Settings** — dedicated entry points for playback, gestures, downloads, appearance, accounts, notifications, backup, filters, SponsorBlock, proxy, plugins, and advanced preferences.
+- **Playback** — the established ExoPlayer-based playback service, queue, media session, and background playback path.
+- **Downloads** — the existing download manager and post-processing pipeline.
+- **Bilibili networking** — a hostname-scoped DNS-over-HTTPS resolver for Bilibili service and media domains. YouTube and unrelated hosts retain the original resolver.
+
+The new mini-player is a Compose control surface over the existing player service; it does not create a second media engine.
+
+## Download
+
+[Download the universal APK](https://github.com/lion36508/Muzik-QI-Pro-/releases/download/latest-build/Muzik_QI_Pro_v1.0.0.apk)
+
+The release also contains ABI-specific APKs and a SHA-256 checksum file. The current automated build is an installable **debug-signed** APK. A production release signature requires the repository's release-keystore secrets to be configured in GitHub Actions.
+
+## Build from source
+
+### Requirements
+
+- JDK 25
+- Android SDK with API 37
+- Android SDK platform tools
+- A working Android SDK license acceptance
+
+### Build and test
+
+The Android project is in `PipePipeClient/`. The extractor source is vendored in `PipePipeExtractor/`.
+
+```bash
+cd PipePipeClient
+./gradlew assembleDebug testDebugUnitTest
+```
+
+For a release build, configure the following GitHub Actions secrets before running the release workflow:
+
+- `KEYSTORE_BASE64`
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
+
+The workflow builds the signed release variant when all four secrets are present; otherwise it builds the installable debug variant.
+
+## Source attribution and licenses
+
+Muzik QI Pro includes source trees from:
+
+- [PipePipeClient](https://github.com/InfinityLoop1309/PipePipeClient/tree/994c63ddd3596e713557ba0db6caec796c705f24)
+- [PipePipeExtractor](https://github.com/InfinityLoop1309/PipePipeExtractor/tree/3f0e7424adbfa2656668c7055dcbfe7aa81f1b27)
+
+The exact vendored revisions are recorded in [VENDORED_SOURCES.md](VENDORED_SOURCES.md). Their license files are retained at [PipePipeClient/LICENSE](PipePipeClient/LICENSE) and [PipePipeExtractor/LICENSE](PipePipeExtractor/LICENSE).
+
+Muzik QI Pro is an independent project. Upstream names and copyright notices in source headers are retained where required for attribution; the app's user-facing branding is Muzik QI Pro.
+
+## CI
+
+[View Android build and test runs](https://github.com/lion36508/Muzik-QI-Pro-/actions).
