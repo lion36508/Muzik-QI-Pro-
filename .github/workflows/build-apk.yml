@@ -44,7 +44,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-37"
+          # Android 17 / API 37 is published as android-37.0 (not android-37).
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+          # AGP resolves compileSdk 37 using the legacy android-37 directory name.
+          # Keep the upstream build.gradle untouched and provide that alias in CI.
+          if [[ ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
+            ln -s "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
