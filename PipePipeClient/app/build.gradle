@@ -10,17 +10,16 @@ def keyPath = System.getenv("KEY_PATH")
 def keyStorePassword = System.getenv("KEY_STORE_PASSWORD")
 def signingKeyAlias = System.getenv("KEY_ALIAS")
 def signingKeyPassword = System.getenv("KEY_PASSWORD")
-def baseVersionCode = 1115
-def appVersionName = "5.7.1"
+def baseVersionCode = 1
+def appVersionName = "1.0.0"
 def abiCodes = ['armeabi-v7a': 1, 'x86': 2, 'x86_64': 3, 'arm64-v8a': 4]
-def stableBuildConfigVersionCode =
-        (100 * baseVersionCode) + abiCodes['armeabi-v7a']
+def stableBuildConfigVersionCode = baseVersionCode
 
 android {
     compileSdk 37
 
     defaultConfig {
-        applicationId "InfinityLoop1309.NewPipeEnhanced"
+        applicationId "com.muzikqi.pro"
         minSdk 24
         //noinspection OldTargetApi,ExpiredTargetSdkVersion
         targetSdk 36
@@ -48,43 +47,12 @@ android {
     signingConfigs {
         if (keyPath && keyStorePassword && signingKeyAlias && signingKeyPassword) {
             release {
-                storeFile file(keyPath)
-                storePassword keyStorePassword
-                keyAlias signingKeyAlias
-                keyPassword signingKeyPassword
-            }
-        }
-    }
-
-    buildTypes {
-        debug {
-            debuggable true
-
-            // suffix the app id and the app name with git branch name
-            def workingBranch = getGitWorkingBranch()
-            def normalizedWorkingBranch = workingBranch.replaceFirst("^[^A-Za-z]+", "").replaceAll("[^0-9A-Za-z]+", "")
-            if (true) {
-                // default values when branch name could not be determined or is master or dev
-                applicationIdSuffix ".debug"
-                resValue "string", "app_name", "PipePipe Debug"
-            } else {
-                applicationIdSuffix ".debug." + normalizedWorkingBranch
-                resValue "string", "app_name", "PipePipe " + workingBranch
-            }
-        }
-
-        release {
             if (signingConfigs.findByName("release")) {
                 signingConfig signingConfigs.release
             }
-            if (System.properties.containsKey('packageSuffix')) {
-                applicationIdSuffix System.getProperty('packageSuffix')
-                resValue "string", "app_name", "PipePipe " + System.getProperty('packageSuffix')
-            } else {
-                resValue "string", "app_name", "PipePipe"
-            }
+            resValue "string", "app_name", "Muzik QI Pro"
             minifyEnabled true
-            shrinkResources false // disabled to fix F-Droid's reproducible build
+            shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -154,9 +122,9 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
         if (abi != null) {
             versionCode += abiCodes[abi]
         }
-        output.versionCode.set(versionCode)
+        output.versionCode.set(baseVersionCode)
         output.outputFileName.set(
-                "PipePipe_${appVersionName}-${abi ?: 'universal'}-${variant.name}.apk")
+                "Muzik_QI_Pro_v${appVersionName}-${abi ?: 'universal'}-${variant.name}.apk")
     }
 }
 
@@ -188,6 +156,8 @@ dependencies {
 /** Kotlin **/
     implementation "org.jetbrains.kotlin:kotlin-stdlib"
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    implementation 'androidx.activity:activity-compose:1.13.1'
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:${androidxLifecycleVersion}"
     implementation 'androidx.compose.animation:animation:1.11.3'
     implementation 'androidx.compose.foundation:foundation:1.11.3'
     implementation 'androidx.compose.material3:material3:1.4.0'

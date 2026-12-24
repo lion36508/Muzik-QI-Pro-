@@ -31,7 +31,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PipePipe"
+rootProject.name = "Muzik QI Pro"
 
 include ':app'
 include ':ffmpeg'
