@@ -59,14 +59,12 @@ public final class ReadOnlyPlayerServiceObserver {
 
         @Override
         public void onBindingDied(final ComponentName name) {
-            notifyPlayerChanged(null);
-            bound = false;
+            releaseDeadConnection();
         }
 
         @Override
         public void onNullBinding(final ComponentName name) {
-            notifyPlayerChanged(null);
-            bound = false;
+            releaseDeadConnection();
         }
     };
 
@@ -114,6 +112,18 @@ public final class ReadOnlyPlayerServiceObserver {
                 context.unbindService(connection);
             } catch (final IllegalArgumentException e) {
                 Log.d(TAG, "Observer connection was already unbound", e);
+            }
+        }
+        bound = false;
+        notifyPlayerChanged(null);
+    }
+
+    private void releaseDeadConnection() {
+        if (bound) {
+            try {
+                context.unbindService(connection);
+            } catch (final IllegalArgumentException e) {
+                Log.d(TAG, "Dead observer connection was already unbound", e);
             }
         }
         bound = false;
