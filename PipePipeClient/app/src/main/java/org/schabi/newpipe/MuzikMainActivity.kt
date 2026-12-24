@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +75,7 @@ import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
@@ -85,6 +87,11 @@ private data class LoadedSearch(
     val handler: SearchQueryHandler,
     val items: List<StreamInfoItem>,
     val nextPage: Page?
+)
+
+private data class DiscoverFeed(
+    val title: String,
+    val items: List<StreamInfoItem>
 )
 
 class MuzikMainActivity : AppCompatActivity() {
@@ -187,72 +194,129 @@ private fun HomePage(
     modifier: Modifier,
     onSearch: (Int, String) -> Unit
 ) {
+    val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
-    Column(
-        modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+    var selectedServiceId by rememberSaveable { mutableStateOf(ServiceList.YouTube.serviceId) }
+    var feed by remember { mutableStateOf<DiscoverFeed?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var feedError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedServiceId) {
+        loading = true
+        feed = null
+        feedError = null
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                val selected = if (selectedServiceId == ServiceList.BiliBili.serviceId) {
+                    ServiceList.BiliBili
+                } else {
+                    ServiceList.YouTube
+                }
+                val extractor = selected.kioskList.defaultKioskExtractor
+                    ?: throw IllegalStateException("This service has no discovery feed.")
+                extractor.fetchPage()
+                DiscoverFeed(extractor.name, KioskInfo.getInfo(extractor).relatedItems)
+            }
+            feed = loaded
+            if (loaded.items.isEmpty()) feedError = "This service did not return featured videos."
+        } catch (t: Throwable) {
+            feedError = t.localizedMessage ?: "Could not load the discovery feed."
+        } finally {
+            loading = false
+        }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().imePadding(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painter = painterResource(R.drawable.ic_pipepipe),
-                contentDescription = "Muzik QI Pro",
-                modifier = Modifier.size(54.dp),
-                tint = Color.Unspecified
-            )
-            Column(modifier = Modifier.padding(start = 12.dp)) {
-                Text("Muzik QI Pro", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Video, music and creators in one place", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_pipepipe),
+                    contentDescription = "Muzik QI Pro",
+                    modifier = Modifier.size(54.dp),
+                    tint = Color.Unspecified
+                )
+                Column(modifier = Modifier.padding(start = 12.dp)) {
+                    Text("Muzik QI Pro", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Video, music and creators in one place", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        Text("Discover", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(
-            value = quickQuery,
-            onValueChange = { quickQuery = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search videos, music or channels") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {
-                if (quickQuery.isNotBlank()) onSearch(serviceIdForDefault(), quickQuery.trim())
-            })
-        )
-        Text("Choose a service", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            ServiceCard(
-                title = "YouTube",
-                subtitle = "Videos, music and live",
-                modifier = Modifier.weight(1f),
-                color = Color(0xFF10B981),
-                onClick = { onSearch(ServiceList.YouTube.serviceId, quickQuery.trim()) }
-            )
-            ServiceCard(
-                title = "Bilibili",
-                subtitle = "Anime, creators and more",
-                modifier = Modifier.weight(1f),
-                color = Color(0xFF38BDF8),
-                onClick = { onSearch(ServiceList.BiliBili.serviceId, quickQuery.trim()) }
+        item {
+            Text("Discover", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = quickQuery,
+                onValueChange = { quickQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search videos, music or channels") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    if (quickQuery.isNotBlank()) onSearch(selectedServiceId, quickQuery.trim())
+                })
             )
         }
-        Text("Quick searches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Music", "Live", "Gaming").forEach { term ->
+        item {
+            Text("Choose a service", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
-                    selected = false,
-                    onClick = { onSearch(ServiceList.YouTube.serviceId, term) },
-                    label = { Text(term) }
+                    selected = selectedServiceId == ServiceList.YouTube.serviceId,
+                    onClick = { selectedServiceId = ServiceList.YouTube.serviceId },
+                    label = { Text("YouTube") }
+                )
+                FilterChip(
+                    selected = selectedServiceId == ServiceList.BiliBili.serviceId,
+                    onClick = { selectedServiceId = ServiceList.BiliBili.serviceId },
+                    label = { Text("Bilibili") }
                 )
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Your player stays yours", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Search results open in the original playback engine, preserving queues, background audio, downloads and service-specific extraction.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        item {
+            Text("Quick searches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Music", "Live", "Gaming").forEach { term ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onSearch(selectedServiceId, term) },
+                        label = { Text(term) }
+                    )
+                }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(feed?.title ?: "Featured for you", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+            if (feedError != null) {
+                Text(feedError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            } else if (loading) {
+                Text("Loading live recommendations…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        items(feed?.items?.take(18).orEmpty(), key = { it.url }) { item ->
+            StreamResultCard(item = item, onClick = {
+                NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+            })
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Your player stays yours", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Streams open in the original playback engine, preserving queues, background audio, downloads and service-specific extraction.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
