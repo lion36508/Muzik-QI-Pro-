@@ -1,10 +1,13 @@
 package org.schabi.newpipe.about
 
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
@@ -62,13 +65,44 @@ class AboutActivity : AppCompatActivity() {
         }
     }
 
+    class LicensesFragment : Fragment() {
+        override fun onCreateView(
+            inflater: LayoutInflater,
+            container: ViewGroup?,
+            savedInstanceState: Bundle?
+        ): View {
+            val licenseText = try {
+                requireContext().assets.open("licenses/GPL-3.0.txt")
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { it.readText() }
+            } catch (e: Exception) {
+                getString(R.string.licenses_unavailable)
+            }
+
+            val body = TextView(requireContext()).apply {
+                text = getString(R.string.licenses_intro) + "\n\n" + licenseText
+                textSize = 13f
+                typeface = Typeface.MONOSPACE
+                setTextIsSelectable(true)
+                val inset = (18 * resources.displayMetrics.density).toInt()
+                setPadding(inset, inset, inset, inset)
+            }
+            return ScrollView(requireContext()).apply {
+                isFillViewport = true
+                addView(body)
+            }
+        }
+    }
+
     private class AboutStateAdapter(fa: FragmentActivity) : FragmentStateAdapter(fa) {
         private val posAbout = 0
-        private val totalCount = 1
+        private val posLicenses = 1
+        private val totalCount = 2
 
         override fun createFragment(position: Int): Fragment {
             return when (position) {
                 posAbout -> AboutFragment()
+                posLicenses -> LicensesFragment()
                 else -> throw IllegalArgumentException("Unknown position for ViewPager2")
             }
         }
@@ -80,6 +114,7 @@ class AboutActivity : AppCompatActivity() {
         fun getPageTitle(position: Int): Int {
             return when (position) {
                 posAbout -> R.string.tab_about
+                posLicenses -> R.string.tab_licenses
                 else -> throw IllegalArgumentException("Unknown position for ViewPager2")
             }
         }
