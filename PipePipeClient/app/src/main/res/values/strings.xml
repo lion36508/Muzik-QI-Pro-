@@ -1333,7 +1333,9 @@ Only add repositories you trust.</string>
 <string name="settings_category_errors_title">Errors</string>
 <string name="report_all_panel_errors">Allow reporting all errors from the error panel</string>
 
-    <string name="tab_privacy_new">Privacy</string>
+    <string name="updates_debug_build_title">In-app updates require a signed release build</string>
+<string name="updates_debug_build_summary">This install is a debug-signed APK. Debug signing keys can change between builds, so Android may reject a later APK as an update. Download and install a new build manually, or use a signed release build for in-app updates.</string>
+<string name="tab_privacy_new">Privacy</string>
     <string name="privacy_intro_new">Muzik QI Pro is an independent Android app. It does not provide a separate Muzik QI Pro account or login service.</string>
     <string name="privacy_services_new">When you search, browse, play or download, the app makes requests to the service you selected, such as YouTube or Bilibili. If you sign in to one of those services, its own account, session and privacy rules apply to that activity.</string>
     <string name="privacy_dns_new">For Bilibili-owned service and media hostnames only, DNS lookups use Cloudflare DNS-over-HTTPS. Other hostnames, including YouTube and Google video hosts, continue to use the device&#39;s configured DNS resolver.</string>

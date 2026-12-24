@@ -185,7 +185,8 @@ public class MainActivity extends AppCompatActivity {
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
 
         // Check only this app's version feed, honoring the user's existing update setting.
-        if (prefs.getBoolean(getString(R.string.update_app_key), true)) {
+        if (BuildConfig.BUILD_TYPE.equals("release")
+                && prefs.getBoolean(getString(R.string.update_app_key), true)) {
             NewVersionWorker.enqueueNewVersionCheckingWork(this, false);
         }
 

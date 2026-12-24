@@ -90,10 +90,12 @@ class NewVersionWorker(
 
     @Throws(IOException::class, AntiBotException::class)
     private fun checkNewVersion() {
-        // Check if the current apk is a github one or not.
-//        if (!isReleaseApk()) {
-//            return
-//        }
+        // Debug APK signatures may differ between CI builds, so Android cannot reliably
+        // install a later debug-signed APK as an in-place update.
+        if (BuildConfig.BUILD_TYPE != "release") {
+            Log.i(TAG, "Skipping in-app updates for a debug-signed build")
+            return
+        }
 
         if (!inputData.getBoolean(IS_MANUAL, false)) {
             val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)

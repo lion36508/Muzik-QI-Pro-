@@ -47,7 +47,7 @@ For a release build, configure the following GitHub Actions secrets before runni
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
 
-The workflow builds the signed release variant when all four secrets are present; otherwise it builds the installable debug variant.
+The workflow builds the signed release variant when all four secrets are present; otherwise it builds the installable debug variant. In-app update checks run only in the signed release variant; debug builds show a note because signing keys are not guaranteed to be stable between CI runs.
 
 ## Source attribution and licenses
 

@@ -31,9 +31,26 @@ public class UpdateSettingsFragment extends BasePreferenceFragment {
     public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
         addPreferencesFromResourceRegistry();
 
-        findPreference(getString(R.string.update_app_key))
-                .setOnPreferenceChangeListener(updatePreferenceChange);
-        findPreference(getString(R.string.manual_update_key))
-                .setOnPreferenceClickListener(manualUpdateClick);
+        final Preference debugNotice = findPreference("update_debug_notice");
+        if (BuildConfig.BUILD_TYPE.equals("release")) {
+            if (debugNotice != null) {
+                getPreferenceScreen().removePreference(debugNotice);
+            }
+            findPreference(getString(R.string.update_app_key))
+                    .setOnPreferenceChangeListener(updatePreferenceChange);
+            findPreference(getString(R.string.manual_update_key))
+                    .setOnPreferenceClickListener(manualUpdateClick);
+        } else {
+            removePreferenceIfPresent(getString(R.string.update_app_key));
+            removePreferenceIfPresent(getString(R.string.show_prerelease_key));
+            removePreferenceIfPresent(getString(R.string.manual_update_key));
+        }
+    }
+
+    private void removePreferenceIfPresent(final String key) {
+        final Preference preference = findPreference(key);
+        if (preference != null) {
+            getPreferenceScreen().removePreference(preference);
+        }
     }
 }

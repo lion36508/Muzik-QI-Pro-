@@ -148,7 +148,8 @@ class MuzikMainActivity : AppCompatActivity() {
             preferences.edit().putInt("isFirstRun", 1).apply()
             PermissionChecker.checkNotificationPermission(this)
         }
-        if (preferences.getBoolean(getString(R.string.update_app_key), true)
+        if (BuildConfig.BUILD_TYPE == "release"
+            && preferences.getBoolean(getString(R.string.update_app_key), true)
             && NotificationManagerCompat.from(this).areNotificationsEnabled()
         ) {
             NewVersionWorker.enqueueNewVersionCheckingWork(this, false)
