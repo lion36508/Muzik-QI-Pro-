@@ -218,6 +218,9 @@ private fun MuzikApplication() {
     val incomingUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_OPEN_URL).orEmpty() }
     val incomingQuery = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY).orEmpty() }
     val incomingAutoPlay = remember { launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false) ?: false }
+    var pendingAutoPlay by rememberSaveable {
+        mutableStateOf(incomingAutoPlay)
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var observedPlayer by remember { mutableStateOf<Player?>(null) }
     val playerObserver = remember(context) {
@@ -389,6 +392,7 @@ private fun MuzikApplication() {
                 initialQuery = pendingQuery,
                 onQueryConsumed = { pendingQuery = "" },
                 onOpenDetail = { url ->
+                    pendingAutoPlay = false
                     detailUrl = url
                     detailReturnTab = MuzikTab.SEARCH
                     tab = MuzikTab.DETAIL
@@ -398,7 +402,8 @@ private fun MuzikApplication() {
                 modifier = Modifier.padding(padding),
                 url = detailUrl,
                 imageLoader = imageLoader,
-                autoPlay = incomingAutoPlay,
+                autoPlay = pendingAutoPlay,
+                onAutoPlayConsumed = { pendingAutoPlay = false },
                 onBack = {
                     detailUrl = ""
                     tab = detailReturnTab
@@ -485,6 +490,7 @@ private fun ExternalDetailPage(
     url: String,
     imageLoader: ImageLoader,
     autoPlay: Boolean,
+    onAutoPlayConsumed: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -606,6 +612,9 @@ private fun ExternalDetailPage(
                     false
                 )
             }
+            // A shared-link autoplay flag is one-shot, even when the URL is a channel
+            // or playlist that does not itself resolve to a playable stream.
+            onAutoPlayConsumed()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (t: Throwable) {
