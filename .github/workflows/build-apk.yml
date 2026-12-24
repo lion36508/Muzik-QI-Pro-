@@ -40,7 +40,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # sdkmanager exits successfully after reading licenses; the yes producer
+          # may receive SIGPIPE once sdkmanager closes stdin, so check the consumer.
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
           sdkmanager "platforms;android-37"
 
       - name: Set up Gradle cache
@@ -174,4 +178,3 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           prerelease: true
-          make_latest: true
