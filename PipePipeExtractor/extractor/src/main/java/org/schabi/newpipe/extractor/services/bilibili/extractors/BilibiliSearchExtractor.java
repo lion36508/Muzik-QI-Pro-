@@ -27,7 +27,9 @@ public class BilibiliSearchExtractor extends SearchExtractor{
 
     @Override
     public InfoItemsPage<InfoItem> getInitialPageInternal() throws IOException, ExtractionException {
-        if(searchCollection.getObject("data").getArray("result").isEmpty()){
+        if (searchCollection == null || searchCollection.getObject("data") == null
+                || searchCollection.getObject("data").getArray("result") == null
+                || searchCollection.getObject("data").getArray("result").isEmpty()) {
             return new InfoItemsPage<>(new MultiInfoItemsCollector(getServiceId()), null);
         }
         int currentPage = 1;
@@ -65,10 +67,12 @@ public class BilibiliSearchExtractor extends SearchExtractor{
                     getDownloader().get(page.getUrl(), getHeaders(getOriginalUrl())));
             searchCollection = JsonParser.object().from(html);
         } catch (JsonParserException e) {
-            e.printStackTrace();
+            throw new ExtractionException("Could not parse Bilibili search results page.", e);
         }
 
-        if(searchCollection.getObject("data").getArray("result").isEmpty()){
+        if (searchCollection == null || searchCollection.getObject("data") == null
+                || searchCollection.getObject("data").getArray("result") == null
+                || searchCollection.getObject("data").getArray("result").isEmpty()) {
             return new InfoItemsPage<>(new MultiInfoItemsCollector(getServiceId()), null);
         }
 
@@ -84,8 +88,12 @@ public class BilibiliSearchExtractor extends SearchExtractor{
             final String response = utils.getRiskCheckedBody(getDownloader().get(
                     getLinkHandler().getUrl(), getHeaders(getOriginalUrl())));
             searchCollection = JsonParser.object().from(response);
+            if (searchCollection.getObject("data") == null
+                    || searchCollection.getObject("data").getArray("result") == null) {
+                throw new ExtractionException("Bilibili returned an unexpected search response.");
+            }
         } catch (final JsonParserException e) {
-            throw new ExtractionException("could not parse search results.");
+            throw new ExtractionException("Could not parse Bilibili search results.", e);
         }
     }
 }
