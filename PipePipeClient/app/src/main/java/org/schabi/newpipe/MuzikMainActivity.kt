@@ -348,11 +348,16 @@ private fun MuzikApplication() {
             }
         )
     }
+    val shellPreferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     var serviceId by rememberSaveable {
         mutableStateOf(
             launcherActivity?.intent?.getIntExtra(
                 MuzikMainActivity.EXTRA_SERVICE_ID,
-                ServiceList.YouTube.serviceId
+                if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
+                    shellPreferences.getInt("muzik_last_service_id", ServiceList.YouTube.serviceId)
+                } else {
+                    ServiceList.YouTube.serviceId
+                }
             ) ?: ServiceList.YouTube.serviceId
         )
     }
@@ -393,7 +398,10 @@ private fun MuzikApplication() {
     val latestObservedPlayer = rememberUpdatedState(observedPlayer)
     DisposableEffect(playerObserver, processLifecycle) {
         val processObserver = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
+            if (event == Lifecycle.Event.ON_STOP
+                && PreferenceManager.getDefaultSharedPreferences(context)
+                    .getBoolean("muzik_pause_video_on_exit", true)
+            ) {
                 pauseVideoPlayback(latestObservedPlayer.value)
             }
         }
@@ -491,7 +499,6 @@ private fun MuzikApplication() {
                 NavigationBarItem(
                     selected = tab == MuzikTab.SETTINGS,
                     onClick = {
-                        pauseVideoPlayback(observedPlayer)
                         settingsSection = null
                         tab = MuzikTab.SETTINGS
                     },
@@ -507,7 +514,12 @@ private fun MuzikApplication() {
                 imageLoader = imageLoader,
                 homeState = homeState,
                 serviceId = serviceId,
-                onServiceChanged = { serviceId = it },
+                onServiceChanged = {
+                    serviceId = it
+                    if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
+                        shellPreferences.edit().putInt("muzik_last_service_id", it).apply()
+                    }
+                },
                 onSearch = { selectedId, query ->
                     serviceId = selectedId
                     pendingQuery = query
@@ -1254,7 +1266,13 @@ private fun SearchPage(
     val scope = rememberCoroutineScope()
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     var recentSearches by rememberSaveable {
-        mutableStateOf(preferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList())
+        mutableStateOf(
+            if (preferences.getBoolean("muzik_save_search_history", true)) {
+                preferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList()
+            } else {
+                emptyList()
+            }
+        )
     }
     var query by searchState.query
     var results by searchState.results
@@ -1270,6 +1288,7 @@ private fun SearchPage(
     var activeSearchMoreJob by searchState.activeSearchMoreJob
 
     fun rememberSearch(term: String) {
+        if (!preferences.getBoolean("muzik_save_search_history", true)) return
         val updated = (listOf(term) + recentSearches.filterNot { it.equals(term, ignoreCase = true) }).take(8)
         recentSearches = updated
         preferences.edit().putStringSet("muzik_recent_searches", updated.toSet()).apply()
