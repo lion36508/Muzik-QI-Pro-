@@ -1,6 +1,5 @@
 package org.schabi.newpipe
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -91,18 +90,9 @@ import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
-import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
-import org.schabi.newpipe.player.Player
-import org.schabi.newpipe.player.PlayerError
-import org.schabi.newpipe.player.PlayerPlaybackParameters
-import org.schabi.newpipe.player.PlayerPlaybackState
-import org.schabi.newpipe.player.RepeatMode
-import org.schabi.newpipe.player.event.PlayerServiceExtendedEventListener
 import org.schabi.newpipe.player.helper.PlayerHolder
-import org.schabi.newpipe.player.mediasession.PlayerServiceInterface
-import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.settings.SettingsActivity
 import org.schabi.newpipe.util.NavigationHelper
@@ -128,8 +118,7 @@ private data class PlayerSnapshot(
     val thumbnailUrl: String?,
     val isPlaying: Boolean,
     val currentProgress: Int,
-    val duration: Int,
-    val bufferPercent: Int
+    val duration: Int
 )
 
 class MuzikMainActivity : AppCompatActivity() {
@@ -204,115 +193,54 @@ private fun MuzikApplication() {
     var serviceId by rememberSaveable { mutableStateOf(ServiceList.YouTube.serviceId) }
     var pendingQuery by rememberSaveable { mutableStateOf("") }
 
-    val playerListener = remember(context) {
-        object : PlayerServiceExtendedEventListener {
-            private fun publish(snapshot: PlayerSnapshot?) {
-                val activity = context as? Activity
-                if (activity != null) {
-                    activity.runOnUiThread { playerSnapshot = snapshot }
-                } else {
-                    playerSnapshot = snapshot
-                }
-            }
-
-            private fun snapshotFrom(player: Player): PlayerSnapshot? {
-                val metadata = player.currentMetadata ?: return null
-                return PlayerSnapshot(
-                    title = metadata.title,
-                    uploader = metadata.uploader,
-                    thumbnailUrl = metadata.thumbnailUrl,
-                    isPlaying = player.isPlaying,
-                    currentProgress = player.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                    duration = player.duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                    bufferPercent = 0
-                )
-            }
-
-            private fun refresh(player: Player?) {
-                publish(player?.let { snapshotFrom(it) })
-            }
-
-            override fun onServiceConnected(
-                player: Player,
-                playerService: PlayerServiceInterface,
-                playAfterConnect: Boolean
-            ) {
-                refresh(player)
-            }
-
-            override fun onServiceDisconnected() {
-                publish(null)
-            }
-
-            override fun onFullscreenStateChanged(fullscreen: Boolean) = Unit
-            override fun onPlayerError(error: PlayerError, isCatchableException: Boolean) = Unit
-            override fun hideSystemUiIfNeeded() = Unit
-
-            override fun onQueueUpdate(queue: PlayQueue) {
-                refresh(playerHolder.player)
-            }
-
-            override fun onPlaybackUpdate(
-                state: PlayerPlaybackState,
-                repeatMode: RepeatMode,
-                shuffled: Boolean,
-                parameters: PlayerPlaybackParameters
-            ) {
-                val current = playerSnapshot ?: return
-                publish(current.copy(isPlaying = state.isPlaying))
-            }
-
-            override fun onProgressUpdate(
-                currentProgress: Int,
-                duration: Int,
-                bufferPercent: Int
-            ) {
-                val current = playerSnapshot ?: return
-                publish(
-                    current.copy(
-                        currentProgress = currentProgress.coerceAtLeast(0),
-                        duration = duration.coerceAtLeast(0),
-                        bufferPercent = bufferPercent.coerceIn(0, 100)
-                    )
-                )
-            }
-
-            override fun onMetadataUpdate(info: StreamInfo, queue: PlayQueue) {
-                val previous = playerSnapshot
-                publish(
-                    PlayerSnapshot(
-                        title = info.name,
-                        uploader = info.uploaderName,
-                        thumbnailUrl = info.thumbnailUrl,
-                        isPlaying = playerHolder.player?.isPlaying ?: previous?.isPlaying ?: false,
-                        currentProgress = previous?.currentProgress ?: 0,
-                        duration = info.duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                        bufferPercent = previous?.bufferPercent ?: 0
-                    )
-                )
-            }
-
-            override fun onServiceStopped() {
-                publish(null)
-            }
-        }
+    var isResumed by remember(lifecycleOwner) {
+        mutableStateOf(
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        )
     }
 
-    DisposableEffect(lifecycleOwner, playerListener) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> playerHolder.startService(false, playerListener)
-                Lifecycle.Event.ON_PAUSE -> playerHolder.setListener(null)
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE -> isResumed = false
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            playerHolder.startService(false, playerListener)
-        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            playerHolder.setListener(null)
+        }
+    }
+
+    // Read the current player without registering over PlayerHolder's single legacy UI listener.
+    // This keeps the existing video fragment, notification and media-session callbacks intact.
+    LaunchedEffect(isResumed, playerHolder) {
+        if (isResumed) {
+            while (isResumed) {
+                val player = playerHolder.player
+                val metadata = player?.currentMetadata
+                playerSnapshot = if (player != null && metadata != null
+                    && metadata.title.isNotBlank() && metadata.title != "Placeholder") {
+                    PlayerSnapshot(
+                        title = metadata.title,
+                        uploader = metadata.uploader,
+                        thumbnailUrl = metadata.thumbnailUrl,
+                        isPlaying = player.isPlaying,
+                        currentProgress = player.currentPosition
+                            .coerceAtLeast(0L)
+                            .coerceAtMost(Int.MAX_VALUE.toLong())
+                            .toInt(),
+                        duration = player.duration
+                            .coerceAtLeast(0L)
+                            .coerceAtMost(Int.MAX_VALUE.toLong())
+                            .toInt()
+                    )
+                } else {
+                    null
+                }
+                delay(500)
+            }
         }
     }
 
