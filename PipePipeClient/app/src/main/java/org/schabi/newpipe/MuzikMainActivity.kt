@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
-import androidx.core.app.NotificationManagerCompat
 import androidx.preference.PreferenceManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -167,12 +166,6 @@ class MuzikMainActivity : AppCompatActivity() {
         if (preferences.getInt("isFirstRun", 0) == 0) {
             preferences.edit().putInt("isFirstRun", 1).apply()
             PermissionChecker.checkNotificationPermission(this)
-        }
-        if (BuildConfig.BUILD_TYPE == "release"
-            && preferences.getBoolean(getString(R.string.update_app_key), true)
-            && NotificationManagerCompat.from(this).areNotificationsEnabled()
-        ) {
-            NewVersionWorker.enqueueNewVersionCheckingWork(this, false)
         }
     }
 }
