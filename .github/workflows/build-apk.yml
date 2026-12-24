@@ -206,19 +206,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Move latest-build tag to this successful build
-        if: success()
-        shell: bash
-        run: |
-          set -euo pipefail
-          git tag --force latest-build "$BUILD_SHA"
-          git push --force origin refs/tags/latest-build
-
       - name: Publish latest-build GitHub Release
         if: success()
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest-build
+          target_commitish: ${{ env.BUILD_SHA }}
           name: Muzik QI Pro — Latest Build
           body: |
             Automated Muzik QI Pro build from commit ${{ env.BUILD_SHA }}.
