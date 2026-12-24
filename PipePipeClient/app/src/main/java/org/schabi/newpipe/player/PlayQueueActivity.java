@@ -67,10 +67,16 @@ public final class PlayQueueActivity extends AppCompatActivity
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
-        assureCorrectAppLanguage(this);
         super.onCreate(savedInstanceState);
-        ThemeHelper.setTheme(this, ServiceHelper.getSelectedServiceId(this));
+        // The playback engine remains active, but its queue UI is rendered by Muzik.
+        startActivity(new Intent(this, org.schabi.newpipe.MuzikMainActivity.class)
+                .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_OPEN_PLAYER, true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+        return;
 
+        // Legacy queue controls are retained only for engine source compatibility.
+        ThemeHelper.setTheme(this, ServiceHelper.getSelectedServiceId(this));
         queueControlBinding = ActivityPlayerQueueControlBinding.inflate(getLayoutInflater());
         setContentView(queueControlBinding.getRoot());
 
