@@ -2,30 +2,14 @@ package org.schabi.newpipe.download;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.Menu;
-import android.view.MenuInflater;
-import android.view.MenuItem;
-import android.view.ViewTreeObserver;
 
-import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.fragment.app.FragmentTransaction;
 
-import org.schabi.newpipe.R;
-import org.schabi.newpipe.databinding.ActivityDownloaderBinding;
-import org.schabi.newpipe.util.DeviceUtils;
-import org.schabi.newpipe.util.ThemeHelper;
-import org.schabi.newpipe.views.FocusOverlayView;
-
-import us.shandian.giga.service.DownloadManagerService;
-import us.shandian.giga.ui.fragment.MissionsFragment;
-
-import static org.schabi.newpipe.util.Localization.assureCorrectAppLanguage;
-
+/**
+ * Compatibility bridge for old download notifications and shortcuts.
+ * The download manager UI is owned by MuzikMainActivity.
+ */
 public class DownloadActivity extends AppCompatActivity {
-
-    private static final String MISSIONS_FRAGMENT_TAG = "fragment_tag";
-
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -33,25 +17,5 @@ public class DownloadActivity extends AppCompatActivity {
                 .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_LIBRARY_SECTION, "downloads")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
-    }
-    @Override
-    public boolean onCreateOptionsMenu(final Menu menu) {
-        super.onCreateOptionsMenu(menu);
-        final MenuInflater inflater = getMenuInflater();
-
-        inflater.inflate(R.menu.download_menu, menu);
-
-        return true;
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(final MenuItem item) {
-        switch (item.getItemId()) {
-            case android.R.id.home:
-                onBackPressed();
-                return true;
-            default:
-                return super.onOptionsItemSelected(item);
-        }
     }
 }
