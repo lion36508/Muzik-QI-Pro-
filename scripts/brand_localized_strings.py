@@ -33,6 +33,7 @@ TEXT_OVERRIDES = {
         "Try another compatible video player or download the video for offline playback."
     ),
     "view_on_github": "Project details",
+    "settings_category_proxy_title": "Proxy settings",
     "donation_title": "Project information",
     "donation_encouragement": "Muzik QI Pro is maintained as an independent open-source project.",
     "donation_dialog_title": "Project information",
