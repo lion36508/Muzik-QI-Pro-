@@ -27,8 +27,18 @@ class AboutActivity : AppCompatActivity() {
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        Localization.assureCorrectAppLanguage(this)
         super.onCreate(savedInstanceState)
+        // Compatibility bridge only. Muzik owns About, privacy and licence presentation.
+        val section = if (intent.getBooleanExtra(EXTRA_OPEN_PRIVACY, false)) "privacy" else "about"
+        startActivity(
+            android.content.Intent(this, org.schabi.newpipe.MuzikMainActivity::class.java)
+                .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_SETTINGS_SECTION, section)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+        finish()
+        return
+
+        Localization.assureCorrectAppLanguage(this)
         ThemeHelper.setTheme(this)
         title = getString(R.string.title_activity_about_new)
 
