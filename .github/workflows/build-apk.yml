@@ -235,6 +235,7 @@ jobs:
             cd dist
             sha256sum "$primary_name" > SHA256SUMS.txt
           )
+          printf 'Muzik QI Pro build commit: %s\\n' "$BUILD_SHA" > dist/BUILD_INFO.txt
           echo "APP_VERSION=$app_version" >> "$GITHUB_ENV"
           echo "PRIMARY_APK_NAME=$primary_name" >> "$GITHUB_ENV"
           echo "Primary APK source: $primary"
@@ -249,23 +250,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Advance latest-build tag
-        if: success() && github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/latest-build" >/dev/null 2>&1; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest-build" \
-              -f sha="$BUILD_SHA" -F force=true
-          else
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref="refs/tags/latest-build" -f sha="$BUILD_SHA"
-          fi
-
       - name: Publish latest-build GitHub Release
-        if: success()
+        if: success() && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest-build
@@ -273,11 +259,12 @@ jobs:
           body: |
             Automated Muzik QI Pro build from commit ${{ env.BUILD_SHA }}.
 
-            The primary APK is the universal all-ABI installable build. ABI-specific APKs are also included under the release assets and workflow artifact.
+            The primary APK is the universal all-ABI installable build. ABI-specific APKs, checksum and BUILD_INFO.txt are also included.
           files: |
             dist/${{ env.PRIMARY_APK_NAME }}
             dist/abi/*.apk
             dist/SHA256SUMS.txt
+            dist/BUILD_INFO.txt
           overwrite_files: true
           fail_on_unmatched_files: true
           prerelease: ${{ steps.signing.outputs.enabled != 'true' }}
