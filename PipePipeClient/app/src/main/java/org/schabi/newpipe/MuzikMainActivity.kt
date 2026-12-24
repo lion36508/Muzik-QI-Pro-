@@ -50,6 +50,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -419,12 +420,7 @@ private fun MuzikApplication() {
                 }
             )
             MuzikTab.LIBRARY -> LibraryPage(Modifier.padding(padding))
-            MuzikTab.SETTINGS -> SettingsPage(Modifier.padding(padding))
-        }
-    }
-}
-
-@Composable
+            MuzikTab.SETTINGS -> S@Composable
 private fun PlayerMiniBar(
     snapshot: PlayerSnapshot,
     imageLoader: ImageLoader,
@@ -443,8 +439,9 @@ private fun PlayerMiniBar(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -488,6 +485,23 @@ private fun PlayerMiniBar(
             }
             IconButton(onClick = onNext) {
                 Icon(Icons.Default.SkipNext, contentDescription = stringResource(R.string.muzik_mini_next))
+            }
+            if (snapshot.duration > 0) {
+                val fraction = (
+                    snapshot.currentProgress.toFloat() / snapshot.duration.toFloat()
+                ).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(3.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            }
+            }
+        }
+    }
+}
+.string.muzik_mini_next))
             }
         }
     }
