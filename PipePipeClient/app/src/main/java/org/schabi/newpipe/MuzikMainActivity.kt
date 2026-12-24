@@ -311,32 +311,39 @@ private fun MuzikApplication() {
     }
 
     LaunchedEffect(isResumed, observedPlayer) {
-        if (!isResumed || observedPlayer == null) {
+        if (!isResumed) {
             playerSnapshot = null
             return@LaunchedEffect
         }
 
         while (isResumed) {
             val player = observedPlayer
-            val metadata = player?.currentMetadata
-            playerSnapshot = if (player != null && metadata != null
-                && metadata.title.isNotBlank() && metadata.title != "Placeholder") {
-                PlayerSnapshot(
-                    title = metadata.title,
-                    uploader = metadata.uploader,
-                    thumbnailUrl = metadata.thumbnailUrl,
-                    isPlaying = player.isPlaying,
-                    currentProgress = player.currentPosition
-                        .coerceAtLeast(0L)
-                        .coerceAtMost(Int.MAX_VALUE.toLong())
-                        .toInt(),
-                    duration = player.duration
-                        .coerceAtLeast(0L)
-                        .coerceAtMost(Int.MAX_VALUE.toLong())
-                        .toInt()
-                )
+            if (player == null) {
+                // The app shell may have resumed before playback started. Retry binding
+                // without creating a service until an existing PlayerService appears.
+                playerObserver.bind()
+                playerSnapshot = null
             } else {
-                null
+                val metadata = player.currentMetadata
+                playerSnapshot = if (metadata != null
+                    && metadata.title.isNotBlank() && metadata.title != "Placeholder") {
+                    PlayerSnapshot(
+                        title = metadata.title,
+                        uploader = metadata.uploader,
+                        thumbnailUrl = metadata.thumbnailUrl,
+                        isPlaying = player.isPlaying,
+                        currentProgress = player.currentPosition
+                            .coerceAtLeast(0L)
+                            .coerceAtMost(Int.MAX_VALUE.toLong())
+                            .toInt(),
+                        duration = player.duration
+                            .coerceAtLeast(0L)
+                            .coerceAtMost(Int.MAX_VALUE.toLong())
+                            .toInt()
+                    )
+                } else {
+                    playerSnapshot = null
+                }
             }
             delay(500)
         }
