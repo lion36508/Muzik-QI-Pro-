@@ -159,9 +159,9 @@
     <string name="title_activity_about">درباره نیوپایپ</string>
     <string name="tab_about">درباره</string>
     <string name="app_description">پخش‌کننده آزاد سبُک برای اندروید.</string>
-    <string name="contribution_title">مشارکت</string>
-    <string name="view_on_github">دیدن روی گیت‌هاب</string>
-    <string name="donation_title">اعانه</string>
+    <string name="contribution_title">Project information</string>
+    <string name="view_on_github">Project details</string>
+    <string name="donation_title">Project information</string>
     <string name="website_title">وب‌سایت</string>
     <string name="privacy_policy_title">سیاست حریم خصوصی نیوپایپ</string>
     <string name="app_license_title">پروانه نیوپایپ</string>
@@ -260,7 +260,7 @@
     <string name="msg_popup_permission">این اجازه برای گشودن در حالت
 \nتصویر در تصویر لازم است</string>
     <string name="popup_playing_toast">نمایش در حالت تصویر در تصویر</string>
-    <string name="contribution_encouragement">اگر ایده‌ای برای ترجمه، تغییر طراحی، پاک‌سازی کد و یا تغییرات واقعا سنگین کدنویسی دارید، از کمک‌تان همواره استقبال می‌کنیم. هر چه بیشتر کار کنیم، نتایج بهتری می‌گیریم!</string>
+    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="notification_channel_description">آگاهی‌ها برای پخش‌کنندهٔ نیوپایپ</string>
     <string name="empty_subscription_feed_subtitle">چیزی جز کریکت اینجا نیست</string>
     <string name="no_subscribers">فاقد مشترک</string>
@@ -268,7 +268,7 @@
     <string name="player_recoverable_failure">در حال احیا از خطای پخش‌کننده</string>
     <string name="start_here_on_background">شروع پخش در پس‌زمینه</string>
     <string name="start_here_on_popup">شروع پخش در تصویر در تصویر</string>
-    <string name="donation_encouragement">نیوپایپ توسط داوطلبانی توسعه داده می‌شود که با صرف زمان آزاد‌شان، بهترین تجربه کاربری را برای شما به ارمغان می‌آورند. حمایت از توسعه‌دهندگان، به آنها کمک می‌کند تا حین لذت بردن از نوشیدن یک فنجان قهوه، نیوپایپ را به مراتب بهتر کنند.</string>
+    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="website_encouragement">برای اطلاعات و اخبار بیشتر، به وب‌سایت نیوپایپ سر بزنید.</string>
     <string name="switch_to_popup">تغییر وضعیت به تصویر در تصویر</string>
     <string name="drawer_open">باز کردن کشو</string>
@@ -464,11 +464,11 @@
     <string name="albums">آلبوم‌ها</string>
     <string name="songs">آوازها</string>
     <string name="search_showing_result_for">نمایش نتایج برای: %s</string>
-    <string name="error_report_open_issue_button_text">گزارش روی گیت‌هاب</string>
-    <string name="error_report_open_github_notice">لطفا بررسی کنید که آیا گفتگویی درباره مشکل‌تان از قبل وجود دارد یا خیر. ایجاد گزارش تکراری، وقتی را از ما می‌گیرد که ما می‌توانستیم صرف رفع مشکلات واقعی کنیم.</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
     <string name="select_a_playlist">انتخاب یک فهرست پخش</string>
     <string name="no_playlist_bookmarked_yet">نشانک‌های فهرست پخش هنوز موجود نیستند</string>
-    <string name="copy_for_github">از گزارش قالب‌بندی‌شده را رونوشت بگیرید</string>
+    <string name="copy_for_github">Copy error report</string>
     <string name="playlist_no_uploader">خودکار ایجاد شده (بارگذاری پیدا نشد)</string>
     <string name="feed_groups_header_title">گروه‌های کانال</string>
     <string name="feed_group_dialog_select_subscriptions">انتخاب اشتراک‌ها</string>

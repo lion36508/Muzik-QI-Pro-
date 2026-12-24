@@ -166,10 +166,10 @@
     <string name="just_once">Doar o dată</string>
     <string name="file">Fișier</string>
     <string name="notifications">Notificări</string>
-    <string name="notification_channel_name">Notificare PipePipe</string>
-    <string name="notification_channel_description">Notificări pentru playerul PipePipe</string>
+    <string name="notification_channel_name">Notificare Muzik QI Pro</string>
+    <string name="notification_channel_description">Notificări pentru playerul Muzik QI Pro</string>
     <string name="app_update_notification_channel_name">Notificare actualizare aplicație</string>
-    <string name="app_update_notification_channel_description_new">Notificări pentru versiunile noi PipePipe</string>
+    <string name="app_update_notification_channel_description_new">Notificări pentru versiunile noi Muzik QI Pro</string>
     <string name="hash_channel_name">Notificare hash video</string>
     <string name="hash_channel_description">Notificări pentru progresul calculării hash-ului video</string>
     <string name="streams_notification_channel_name">Fluxuri noi</string>
@@ -186,7 +186,7 @@
     <string name="recaptcha_cookies_cleared">Cookie-urile reCAPTCHA au fost șterse</string>
     <string name="import_data_summary">Suprascrie istoricul, abonamentele, listele de redare și (opțional) setările curente</string>
     <string name="export_data_summary">Exportă istoricul, abonamentele, listele de redare și setările</string>
-    <string name="clear_cookie_summary_new">Șterge cookie-urile pe care PipePipe le stochează când rezolvați un reCAPTCHA</string>
+    <string name="clear_cookie_summary_new">Șterge cookie-urile pe care Muzik QI Pro le stochează când rezolvați un reCAPTCHA</string>
     <string name="clear_views_history_title">Șterge istoricul vizionărilor</string>
     <string name="clear_views_history_summary">Șterge istoricul fluxurilor redate și pozițiile de redare</string>
     <string name="delete_view_history_alert">Ștergeți întregul istoric al vizionărilor?</string>
@@ -226,13 +226,13 @@
     <string name="restore_defaults">Restaurează valorile implicite</string>
     <string name="restore_defaults_confirmation">Doriți să restaurați valorile implicite?</string>
     <string name="permission_display_over_apps">Acordați permisiunea de a afișa peste alte aplicații</string>
-    <string name="error_report_notification_title_new">PipePipe a întâmpinat o eroare; atingeți pentru a o raporta</string>
+    <string name="error_report_notification_title_new">Muzik QI Pro a întâmpinat o eroare; atingeți pentru a o raporta</string>
     <string name="error_report_notification_toast">A apărut o eroare; consultați notificarea</string>
     <string name="sorry_string">Ne pare rău, acest lucru nu ar fi trebuit să se întâmple.</string>
     <string name="error_report_button_text">Raportați această eroare prin e-mail</string>
-    <string name="copy_for_github">Copiază raportul formatat</string>
-    <string name="error_report_open_issue_button_text_new">Raportează pe GitHub</string>
-    <string name="error_report_open_github_notice">Verificați mai întâi dacă există deja un tichet care discută despre eroarea dvs. Crearea de tichete duplicate ne consumă timpul pe care l-am putea folosi pentru remedierea erorii reale.</string>
+    <string name="copy_for_github">Copy error report</string>
+    <string name="error_report_open_issue_button_text_new">Copy report</string>
+    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
     <string name="error_snackbar_message">Ne pare rău, ceva a mers greșit.</string>
     <string name="error_snackbar_action">Raportează</string>
     <string name="what_device_headline">Informații:</string>
@@ -307,7 +307,7 @@
     <string name="msg_name">Nume fișier</string>
     <string name="msg_threads">Fire de execuție</string>
     <string name="msg_error">Eroare</string>
-    <string name="msg_running_new">PipePipe descarcă</string>
+    <string name="msg_running_new">Muzik QI Pro descarcă</string>
     <string name="msg_running_detail">Atingeți pentru detalii</string>
     <string name="msg_calculating_hash">Se calculează hash-ul</string>
     <string name="msg_wait">Vă rugăm să așteptați…</string>
@@ -324,12 +324,12 @@
     <string name="charset_letters_and_digits">Litere și cifre</string>
     <string name="charset_most_special_characters">Majoritatea caracterelor speciale</string>
     <string name="toast_no_player">Nu este instalată nicio aplicație pentru a reda acest fișier</string>
-    <string name="title_activity_about_new">Despre PipePipe</string>
+    <string name="title_activity_about_new">Despre Muzik QI Pro</string>
     <string name="tab_about">Despre</string>
     <string name="app_description_new">O aplicație Android FLOSS care vă permite să navigați liber pe YouTube, NicoNico și BiliBili</string>
-    <string name="contribution_title">Contribuiți</string>
-    <string name="contribution_encouragement">Fie că aveți idei despre traduceri, modificări de design, curățarea codului sau modificări importante de cod, ajutorul este întotdeauna binevenit. Cu cât mai mult, Cu cât mai bine!</string>
-    <string name="donation_title">Donați</string>
+    <string name="contribution_title">Project information</string>
+    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="donation_title">Project information</string>
     <string name="title_activity_history">Istoric</string>
     <string name="action_history">Istoric</string>
     <string name="delete_item_search_history">Doriți să ștergeți acest element din istoricul căutărilor?</string>
@@ -508,8 +508,8 @@
     <string name="high_quality_larger">Calitate înaltă (mai mare)</string>
     <string name="low_quality_smaller">Calitate scăzută (mai mică)</string>
     <string name="dont_show">Nu afișa</string>
-    <string name="app_update_unavailable_toast">Rulați cea mai recentă versiune PipePipe</string>
-    <string name="app_update_notification_content_title_new">Este disponibilă o actualizare PipePipe!</string>
+    <string name="app_update_unavailable_toast">Rulați cea mai recentă versiune Muzik QI Pro</string>
+    <string name="app_update_notification_content_title_new">Este disponibilă o actualizare Muzik QI Pro!</string>
     <string name="app_update_notification_content_text">Atingeți pentru a descărca</string>
     <string name="missions_header_finished">Finalizat</string>
     <string name="missions_header_pending">În așteptare</string>
@@ -543,7 +543,7 @@
     <string name="error_http_unsupported_range">Serverul nu acceptă descărcări cu mai multe fire; reîncercați cu @string/msg_threads = 1</string>
     <string name="error_http_not_found">Nu a fost găsit</string>
     <string name="error_postprocessing_failed">Post-procesarea a eșuat</string>
-    <string name="error_postprocessing_stopped_new">PipePipe s-a închis în timp ce lucra la fișier</string>
+    <string name="error_postprocessing_stopped_new">Muzik QI Pro s-a închis în timp ce lucra la fișier</string>
     <string name="error_insufficient_storage">Nu mai este spațiu pe dispozitiv</string>
     <string name="error_progress_lost">Progresul a fost pierdut deoarece fișierul a fost șters</string>
     <string name="error_timeout">Conexiunea a expirat</string>
@@ -735,7 +735,7 @@
     <string name="sponsor_block_manual_skip_button">Omite</string>
     <string name="sponsor_block_show_manual_skip_title">Afișează butoanele manuale</string>
     <string name="sponsor_block_show_manual_skip_summary">Afișează butoane pe ecran pentru a omite/anula manual omiterea segmentelor. Se recomandă activarea acestei opțiuni când configurați categoriile SponsorBlock pentru omitere manuală.</string>
-    <string name="content_not_supported_new">Acest conținut nu este încă acceptat de PipePipe.
+    <string name="content_not_supported_new">Acest conținut nu este încă acceptat de Muzik QI Pro.
         \n
         \nSperăm că va fi acceptat într-o versiune viitoare.</string>
     <string name="detail_sub_channel_thumbnail_view_description">Miniatura avatarului canalului</string>
@@ -752,11 +752,11 @@
     <string name="no_appropriate_file_manager_message_android_10">Nu a fost găsit un manager de fișiere potrivit pentru această acțiune.
         \nVă rugăm să instalați un manager de fișiere compatibil cu Storage Access Framework</string>
     <string name="georestricted_content">Acest conținut nu este disponibil în țara dvs.</string>
-    <string name="youtube_music_premium_content_new">Acest videoclip este disponibil doar membrilor YouTube Music Premium, deci nu poate fi redat în flux sau descărcat de PipePipe.</string>
+    <string name="youtube_music_premium_content_new">Acest videoclip este disponibil doar membrilor YouTube Music Premium, deci nu poate fi redat în flux sau descărcat de Muzik QI Pro.</string>
     <string name="live_not_started">Transmisiunea live nu a început încă.</string>
     <string name="account_terminated">Cont închis</string>
     <string name="service_provides_reason">%s oferă acest motiv:</string>
-    <string name="paid_content_new">Acest conținut este disponibil doar utilizatorilor care au plătit, deci nu poate fi redat în flux sau descărcat de PipePipe.</string>
+    <string name="paid_content_new">Acest conținut este disponibil doar utilizatorilor care au plătit, deci nu poate fi redat în flux sau descărcat de Muzik QI Pro.</string>
     <string name="featured">Evidențiate</string>
     <string name="radio">Radio</string>
     <string name="auto_device_theme_title">Automat (tema dispozitivului)</string>
@@ -890,8 +890,7 @@
     <string name="stat_evaluation">Evaluare</string>
     <string name="button_view_pictures">Vezi imaginile (%d)</string>
     <string name="previous">Anterior</string>
-    <string name="error_priority_notice">Prioritate: probleme pe GitHub/CodeBerg &gt; e-mailuri cu titlu clar, conținut politicos și raport de eroare &gt; e-mailuri doar cu raport de eroare.
-        \nE-mailurile doar cu raport de eroare nu vor primi răspuns.</string>
+    <string name="error_priority_notice">Include a clear description and the steps that led to the error when sharing this report.</string>
     <string name="sleep_timer_length_title">Temporizator de somn</string>
     <string name="error_match_notification_title">A fost găsită o potrivire pentru eroarea întâmpinată</string>
     <string name="error_match_notification_text">Atingeți pentru a verifica</string>
@@ -902,7 +901,7 @@
     <string name="dont_auto_queue_long_description">Adaugă automat în coadă doar videoclipurile mai scurte de 6 min</string>
     <string name="enable_notification_text">Activați notificările pentru această aplicație pentru a vă asigura că funcționează normal. Vă vom alerta doar când este necesar.</string>
     <string name="enable_notification_title">Activează notificările</string>
-    <string name="sponsor_promote">Deveniți susținător</string>
+    <string name="sponsor_promote">Project information</string>
     <string name="random_play_order_title">Ordine aleatorie</string>
     <string name="random_play_order_summary">Amestecă automat listele de redare locale când se redă în fundal</string>
     <string name="update_log">### Funcții noi
@@ -941,16 +940,15 @@
         \n- A fost adăugat suport pentru fila „Releases” de pe YouTube
         \n- Sortarea după nume poate fi schimbată în funcție de preferință (EN/C/J/K)</string>
     <string name="speeding_playback_title">Țineți apăsat pentru a accelera redarea</string>
-    <string name="view_on_github">Vizualizați pe GitHub</string>
-    <string name="donation_dialog_title">Susțineți proiectul</string>
-    <string name="donation_dialog_message">Vă mulțumim că folosiți PipePipe! Dacă vă este util, luați în considerare să deveniți susținător pe Ko-fi. Sprijinul dvs. este important pentru mine și mă ajută să adaug funcții noi interesante. Orice contribuție contează! 😇</string>
+    <string name="view_on_github">Project details</string>
+    <string name="donation_dialog_title">Project information</string>
+    <string name="donation_dialog_message">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="fullscreen_gesture_control_summary">Folosiți gesturi pentru a intra/ieși din ecranul complet. Dezactivează controlul vitezei de redare prin gesturi</string>
     <string name="fullscreen_gesture_control_title">Controlul ecranului complet prin gesturi</string>
-    <string name="require_audio_focus_summary">Asigurați-vă că doar PipePipe redă audio</string>
+    <string name="require_audio_focus_summary">Asigurați-vă că doar Muzik QI Pro redă audio</string>
     <string name="require_audio_focus_title">Solicită focus audio</string>
     <string name="decoder_init_failure">Inițializarea decodorului a eșuat</string>
-    <string name="unable_to_decode_summary">Dispozitivul dvs. nu are decodoarele hardware necesare, deci nu puteți reda acest videoclip în PipePipe.
-        \nVă rugăm să îl descărcați și să îl redați în VLC.</string>
+    <string name="unable_to_decode_summary">Your device lacks the required hardware decoders to play this video. Try another compatible video player or download the video for offline playback.</string>
     <string name="settings_category_gestures_summary">Gesturi</string>
     <string name="settings_category_bullet_comments_summary">Setări danmaku</string>
     <string name="settings_category_backup_title">Copie de siguranță</string>
@@ -973,13 +971,13 @@
     <string name="success">Succes</string>
     <string name="settings_category_proxy_title">Proxy (susținători)</string>
     <string name="proxy_token_title">Token</string>
-    <string name="proxy_token_summary">Lipiți tokenul aici. Îl puteți obține printr-o donație pe Ko-fi.</string>
+    <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
     <string name="enable_proxy_title">Activează proxy</string>
     <string name="enable_proxy_summary">Ocolește blocarea IP-ului și restricțiile de vârstă YouTube fără autentificare</string>
     <string name="check_token_validity">Verifică validitatea tokenului</string>
     <string name="valid_until">Valabil până la</string>
     <string name="token_expired">Token expirat</string>
-    <string name="subscription_kofi_title">Deveniți susținător pe Ko-fi</string>
+    <string name="subscription_kofi_title">Project information</string>
     <string name="show_stream_details">Afișează detaliile fluxului</string>
     <string name="show_prerelease_description">Versiunile preliminare se actualizează mai repede, dar pot conține erori</string>
     <string name="show_prerelease_title">Afișează versiunile preliminare</string>
@@ -1038,14 +1036,7 @@
     <string name="remove_from_playlist_confirmation">Eliminați acest element din lista de redare?</string>
     <string name="local_playlist_swipe_action_title">Acțiunea la glisarea spre dreapta în listele de redare locale</string>
     <string name="youtube_login_warning_title">Autentificați-vă doar când este necesar</string>
-    <string name="youtube_login_warning_message">Din cauza criptării YouTube, redarea autentificată oferă doar formate AVC, descărcările doar audio nu sunt disponibile, transmisiunile live în curs nu pot fi derulate înapoi, iar extragerea este mai puțin stabilă.
-        \n
-        \nAr trebui să vă autentificați doar dacă:
-        \n1. Nu puteți viziona videoclipuri anonim din cauza blocării IP-ului
-        \n2. Trebuie să vizionați videoclipuri cu restricție de vârstă
-        \n3. Sunteți membru al unui canal și trebuie să vizionați videoclipurile doar pentru membri
-        \n
-        \nDacă extragerea sau redarea videoclipurilor eșuează în timp ce sunteți autentificat, încercați să vă deconectați și raportați problema pe GitHub.</string>
+    <string name="youtube_login_warning_message">YouTube sign-in has playback limitations. Sign in only when an access restriction requires it. If extraction or playback fails while signed in, try signing out and share the copied error report with support.</string>
     <string name="filter">Filtru</string>
     <string name="search_type">Tip de căutare</string>
     <string name="perform_search">Efectuează căutarea</string>
@@ -1093,8 +1084,8 @@
     <string name="show_auto_translated_subtitles_summary">Afișează subtitrările traduse automat de YouTube. Necesită autentificare YouTube.</string>
     <string name="show_auto_translated_subtitles_login_required_summary">Dezactivat deoarece este necesară autentificarea YouTube pentru subtitrările traduse automat.</string>
     <string name="auto_translated_subtitles_language_title">Tradu automat subtitrările în</string>
-    <string name="export_data_to_newpipe_title">Exportă în NewPipe</string>
-    <string name="export_data_to_newpipe_summary">Exportă copia de siguranță într-un format compatibil cu NewPipe</string>
+    <string name="export_data_to_newpipe_title">Export compatible backup</string>
+    <string name="export_data_to_newpipe_summary">Export a backup in a compatible format.</string>
     <string name="settings_category_other_platforms_title">Alte platforme</string>
     <string name="youtube_player_client_title">Endpoint de extragere YouTube</string>
     <string name="sabr_backoff_notification_channel_name">Așteptare redare YouTube</string>
@@ -1112,7 +1103,7 @@
     <string name="import_soundcloud_subscriptions_title">Importă din SoundCloud</string>
     <string name="import_soundcloud_subscriptions_summary">Importă abonamente dintr-un profil SoundCloud</string>
     <string name="clear_subscriptions_title">Șterge abonamentele</string>
-    <string name="clear_subscriptions_summary">Elimină toate canalele abonate din PipePipe</string>
+    <string name="clear_subscriptions_summary">Elimină toate canalele abonate din Muzik QI Pro</string>
     <string name="clear_subscriptions_confirmation">Ștergeți toate abonamentele? Această acțiune nu poate fi anulată.</string>
     <string name="subscriptions_cleared">Abonamentele au fost șterse</string>
     <string name="fetch_subscription_details_title">Preluați detaliile canalelor?</string>

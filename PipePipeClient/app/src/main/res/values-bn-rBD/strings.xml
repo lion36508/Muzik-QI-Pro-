@@ -80,7 +80,7 @@
     <string name="msg_name">ফাইলের নাম</string>
     <string name="msg_threads">থ্রেড</string>
     <string name="msg_error">ত্রুটি</string>
-    <string name="msg_running">NewPipe ডাউনলোড হচ্ছে</string>
+    <string name="msg_running">Muzik QI Pro ডাউনলোড হচ্ছে</string>
     <string name="msg_running_detail">বিস্তারিত জানার জন্য আলতো চাপ</string>
     <string name="msg_wait">অনুগ্রহপূর্বক অপেক্ষা করো…</string>
     <string name="msg_copied">ক্লিপবোর্ডে অনুলিপি করা হয়েছে</string>
@@ -183,14 +183,14 @@
     <string name="title_last_played">শেষ চালানো</string>
     <string name="app_license_title">নিউপাইপ এর লাইসেন্স</string>
     <string name="privacy_policy_title">নিউপাইপ এর গোপনীয়তা নীতি</string>
-    <string name="view_on_github">গিটহাব এ দেখুন</string>
+    <string name="view_on_github">Project details</string>
     <string name="charset_letters_and_digits">শব্দ ও নম্বর</string>
     <string name="one_item_deleted">একটি আইটেম ডিলিট হয়েছে।</string>
     <string name="no_comments">কোন মন্তব্য নেই</string>
     <string name="no_videos">কোন ভিডিও নেই</string>
     <string name="no_subscribers">কোন সাবস্ক্রাইবার নেই</string>
     <string name="search_no_results">কোন রেজাল্ট নেই</string>
-    <string name="error_report_open_issue_button_text">গিটহাব এ এরর রিপোর্ট করুন</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
     <string name="restore_defaults_confirmation">আপনি কি ডিফল্ট এ ফিরতে চান\?</string>
     <string name="restore_defaults">ডিফল্ট এ ফিরে যান</string>
     <string name="no_streams_available_download">ডাউন লোড এর জন্য কোন স্ট্রিম নেই</string>
@@ -258,8 +258,8 @@
     <string name="export_complete_toast">বের করা হয়েছে</string>
     <string name="action_history">ইতিহাস</string>
     <string name="title_activity_history">ইতিহাস</string>
-    <string name="donation_title">দান করো</string>
-    <string name="contribution_title">স্বেচ্ছাস্বেবা</string>
+    <string name="donation_title">Project information</string>
+    <string name="contribution_title">Project information</string>
     <string name="settings_category_downloads_title">ডাউনলোড</string>
     <string name="dismiss">সরাও</string>
     <string name="create">তৈরি করো</string>

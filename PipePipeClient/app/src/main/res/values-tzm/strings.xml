@@ -18,7 +18,7 @@
     <string name="search_showing_result_for">Asmal n tyufa i: %s</string>
     <string name="upload_date_text">ittufser g %1$s</string>
     <string name="no_comments">Walu ixfawalen</string>
-    <string name="notification_channel_name">Tineɣmisin n NewPipe</string>
+    <string name="notification_channel_name">Tineɣmisin n Muzik QI Pro</string>
     <string name="download_path_title">Asedaw n ividyuten yugem</string>
     <string name="delete_downloaded_files">Kkes ifuyla yugmen</string>
     <string name="downloads_storage_use_saf_title">Semres SAF</string>
@@ -68,7 +68,7 @@
     <string name="channel_page_summary">Tasna n Tbadut</string>
     <string name="kiosk_page_summary">Tasna n ukiyusk</string>
     <string name="delete_item_search_history">Is nit txsed ad tkksed aferdis-a seg umezruy n urezzu\?</string>
-    <string name="view_on_github">Ẓeṛ g GitHub</string>
+    <string name="view_on_github">Project details</string>
     <plurals name="videos">
         <item quantity="one">%s uvidyu</item>
         <item quantity="other">%s ividyuten</item>
@@ -79,13 +79,13 @@
     </plurals>
     <string name="detail_thumbnail_view_description">Γer avidyu, azemz:</string>
     <string name="error_snackbar_action">Mel</string>
-    <string name="error_report_open_issue_button_text">Mel g GitHub</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
     <string name="watch_history_deleted">Ittwakkes umzruy n wannay.</string>
     <string name="search_history_deleted">Ittwakkes umezruy n urezzu.</string>
     <string name="delete_search_history_alert">Kkes amzruy n urezzu maṛṛa\?</string>
     <string name="clear_search_history_title">Sfeḍ amzruy n urezzu</string>
     <string name="delete_view_history_alert">Kkes amzruy n wannay maṛṛa\?</string>
-    <string name="app_update_notification_channel_description">Tineɣmisin i tleqqimt tamaynut n NewPipe</string>
+    <string name="app_update_notification_channel_description">Tineɣmisin i tleqqimt tamaynut n Muzik QI Pro</string>
     <string name="play_all">Γer maṛṛa</string>
     <string name="file_deleted">Ittwakkes ufaylu</string>
     <string name="content">Akettur</string>
@@ -140,7 +140,7 @@
     <string name="fragment_feed_title">Matta n umaynu</string>
     <string name="always_ask_open_action">ttseqsa abda</string>
     <string name="blank_page_summary">Tasna ixwan</string>
-    <string name="title_activity_about">Ɣef NewPipe</string>
+    <string name="title_activity_about">Ɣef Muzik QI Pro</string>
     <string name="msg_wait">Ṛaja…</string>
     <plurals name="listening">
         <item quantity="one">%s umsflid</item>

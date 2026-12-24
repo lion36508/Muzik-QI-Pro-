@@ -59,7 +59,7 @@
     <string name="clear">Pyyhi</string>
     <string name="best_resolution">Paras resoluutio</string>
     <string name="undo">Peru</string>
-    <string name="notification_channel_name">NewPipe ilmoitus</string>
+    <string name="notification_channel_name">Muzik QI Pro ilmoitus</string>
     <string name="notification_channel_description">Ilmoitukset NewPipen soittimille</string>
     <string name="general_error">Virhe</string>
     <string name="network_error">Verkkovirhe</string>
@@ -110,7 +110,7 @@
     <string name="msg_name">Tiedostonimi</string>
     <string name="msg_threads">Säikeet</string>
     <string name="msg_error">Virhe</string>
-    <string name="msg_running">NewPipe Lataus käynnissä</string>
+    <string name="msg_running">Muzik QI Pro Lataus käynnissä</string>
     <string name="msg_running_detail">Napauta nähdäksesi lisää</string>
     <string name="msg_wait">Odota…</string>
     <string name="msg_copied">Kopioitu leikepöydälle</string>
@@ -122,13 +122,13 @@
     <string name="settings_file_charset_title">Sallitut merkit tiedostonimissä</string>
     <string name="charset_letters_and_digits">Kirjaimet ja numerot</string>
     <string name="charset_most_special_characters">Suurin osa erikoismerkeistä</string>
-    <string name="title_activity_about">Tietoja NewPipe</string>
+    <string name="title_activity_about">Tietoja Muzik QI Pro</string>
     <string name="tab_about">Tietoja</string>
     <string name="app_description">Vapaata ja kevyttä suoratoistoa Androidilla.</string>
-    <string name="view_on_github">Näytä GitHub:ssa</string>
-    <string name="app_license_title">NewPipe:n Lisenssi</string>
-    <string name="contribution_encouragement">Olkoon sinulla ideoita; käännöksistä, designmuutoksista, koodin siivoamisesta tai raskaista koodimuutoksista—apu on aina tervetullutta. Mitä enemmän saadaan tehtyä, sen paremmaksi sovellus tulee!</string>
-    <string name="contribution_title">Osallistu</string>
+    <string name="view_on_github">Project details</string>
+    <string name="app_license_title">Muzik QI Pro:n Lisenssi</string>
+    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Project information</string>
     <string name="title_activity_history">Historia</string>
     <string name="action_history">Historia</string>
     <string name="delete_item_search_history">Haluatko poistaa tämän hakuhistoriasta?</string>
@@ -156,10 +156,10 @@
     <string name="unknown_content">[Tuntematon]</string>
     <string name="start_here_on_background">Aloita toisto taustalla</string>
     <string name="start_here_on_popup">Aloita toisto ponnahdusikkunassa</string>
-    <string name="donation_title">Lahjoita</string>
-    <string name="donation_encouragement">NewPipe on vapaaehtoisten vapaa-ajallaan kehittämä tuoden sinulle parhaan mahdollisen käyttäjäkokemuksen. Nyt on aika auttaa kehittäjiä tekemään NewPipesta vielä parempi heidän nauttiessaan kupin kahvia.</string>
+    <string name="donation_title">Project information</string>
+    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="website_title">Websivu</string>
-    <string name="website_encouragement">Käy verkkosivuillamme saadaksesi lisää tietoa ja uusimmat uutiset NewPipe:stä.</string>
+    <string name="website_encouragement">Käy verkkosivuillamme saadaksesi lisää tietoa ja uusimmat uutiset Muzik QI Pro:stä.</string>
     <string name="no_player_found_toast">Suoratoistosoitinta ei löytynyt (voit asentaa VLC:n toistaaksesi).</string>
     <string name="controls_download_desc">Lataa suoratoistotiedosto</string>
     <string name="show_info">Näytä lisätietoja</string>
@@ -213,7 +213,7 @@
     <string name="one_item_deleted">1 poistettu.</string>
     <string name="toast_no_player">Ohjelmaa tämän toistamiseen ei ole asennettu</string>
     <string name="privacy_policy_title">NewPipen tietosuojakäytäntö</string>
-    <string name="privacy_policy_encouragement">NewPipe ottaa yksityisyytesi tosissaan. Siksi se ei kerää sinulta mitään tietoja ilman lupaasi.
+    <string name="privacy_policy_encouragement">Muzik QI Pro ottaa yksityisyytesi tosissaan. Siksi se ei kerää sinulta mitään tietoja ilman lupaasi.
 \nNewPipen tietosuojakäytännössä selitetään tarkasti mitä tietoja lähetetään tai tallennetaan virheraportin yhteydessä.</string>
     <string name="auto_queue_title">Lisää ehdotettu suoratoistosisältö automaattisesti soittolistaan</string>
     <string name="no_streams_available_download">Suoratoistosisältöä ei saatavilla ladattavaksi</string>
@@ -335,7 +335,7 @@
     <string name="download_to_sdcard_error_message">Lataaminen ulkoiselle SD-kortille ei ole mahdollista. Nollataanko latauskansion sijainti\?</string>
     <string name="download_to_sdcard_error_title">Ulkoinen tallennustila ei käytettävissä</string>
     <string name="help">Ohje</string>
-    <string name="app_update_notification_channel_description">Ilmoitukset uusista NewPipe-versioista</string>
+    <string name="app_update_notification_channel_description">Ilmoitukset uusista Muzik QI Pro-versioista</string>
     <string name="app_update_notification_channel_name">Sovelluspäivitysilmoitus</string>
     <string name="file_deleted">Tiedosto poistettu</string>
     <string name="artists">Esittäjät</string>
@@ -393,7 +393,7 @@
 \nValinta riippuu siitä, mitä halutaan: nopeutta vai tarkkoja tietoja.</string>
     <string name="default_kiosk_page_summary">Oletuskioski</string>
     <string name="channel_created_by">%s:n luoma</string>
-    <string name="content_not_supported">NewPipe ei vielä tue tätä sisältöä.
+    <string name="content_not_supported">Muzik QI Pro ei vielä tue tätä sisältöä.
 \n
 \nToivottavasti sitä tuetaan myöhemmässä versiossa.</string>
     <string name="feed_use_dedicated_fetch_method_disable_button">Poista nopea tila käytöstä</string>
@@ -450,7 +450,7 @@
     <string name="error_timeout">Yhteys aikakatkaistiin</string>
     <string name="error_progress_lost">Eteneminen menetettiin, koska tiedosto poistettiin</string>
     <string name="error_insufficient_storage">Laitteella ei ole tilaa</string>
-    <string name="error_postprocessing_stopped">NewPipe suljettiin, kun se käsitteli tiedostoa</string>
+    <string name="error_postprocessing_stopped">Muzik QI Pro suljettiin, kun se käsitteli tiedostoa</string>
     <string name="error_postprocessing_failed">Jälkikäsittely epäonnistui</string>
     <string name="error_http_not_found">Ei löytynyt</string>
     <string name="error_http_unsupported_range">Palvelin ei hyväksy monisäikeisiä latauksia, yritä uudelleen asetuksella @string/msg_threads = 1</string>
@@ -480,7 +480,7 @@
     <string name="pause_downloads_on_mobile">Keskeytä, kun yhteys on käytön mukaan laskutettava</string>
     <string name="paused">tauotettu</string>
     <string name="app_update_notification_content_text">Napauta ladataksesi</string>
-    <string name="app_update_notification_content_title">NewPipe-päivitys on saatavilla!</string>
+    <string name="app_update_notification_content_title">Muzik QI Pro-päivitys on saatavilla!</string>
     <string name="list_view_mode">Listanäkymän ulkoasu</string>
     <string name="auto">Automaattinen</string>
     <string name="grid">Ruudukko</string>
@@ -495,9 +495,9 @@
     <string name="feed_group_show_only_ungrouped_subscriptions">Näytä vain ryhmittelemättömät tilaukset</string>
     <string name="no_playlist_bookmarked_yet">Ei soittolistakirjanmerkkejä vielä</string>
     <string name="select_a_playlist">Valitse soittolista</string>
-    <string name="error_report_open_github_notice">Ole hyvä ja tarkasta onko kaatumiseen liittyvä ongelma jo raportoitu. Tikettien kaksoiskappaleiden selvittely vie aikaa varsinaisten ohjelmavirheiden korjaamiselta.</string>
-    <string name="error_report_open_issue_button_text">Raportoi GitHubissa</string>
-    <string name="copy_for_github">Kopioi muotoiltu raportti</string>
+    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="copy_for_github">Copy error report</string>
     <string name="search_showing_result_for">Näytetään tulokset haulle: %s</string>
     <string name="never">Ei koskaan</string>
     <string name="wifi_only">Vain Wi-Fi-verkossa</string>
@@ -521,7 +521,7 @@
     <string name="show_memory_leaks">Näytä muistivuodot</string>
     <string name="enqueued">Lisätty jonoon</string>
     <string name="enqueue_stream">Lisää jonoon</string>
-    <string name="clear_cookie_summary">Poista evästeet, jotka NewPipe tallentaa, kun ratkaiset reCAPTCHA:n</string>
+    <string name="clear_cookie_summary">Poista evästeet, jotka Muzik QI Pro tallentaa, kun ratkaiset reCAPTCHA:n</string>
     <string name="recaptcha_cookies_cleared">reCAPTCHA-evästeet on poistettu</string>
     <string name="clear_cookie_title">Poista reCAPTCHA-evästeet</string>
     <string name="notification_colorize_summary">Anna Androidin muokata ilmoituksen väriä esikatselukuvan päävärin mukaan (tämä ei ole mahdollista kaikilla laitteilla)</string>
@@ -544,10 +544,10 @@
     <string name="auto_device_theme_title">Automaattinen (laitteen teema)</string>
     <string name="radio">Radio</string>
     <string name="featured">Esitellyt</string>
-    <string name="paid_content">Tämä sisältö on saatavilla vain maksaneille käyttäjillä, joten NewPipe ei voi suoratoistaa tai ladata sitä.</string>
-    <string name="youtube_music_premium_content">Tämä video on saatavilla vain YouTube Music Premium -jäsenille, joten NewPipe ei voi suoratoistaa tai ladata sitä.</string>
-    <string name="private_content">Tämä sisältö on yksityinen, joten NewPipe ei voi suoratoistaa tai ladata sitä.</string>
-    <string name="soundcloud_go_plus_content">Tämä on SoundCloud Go+ -raita maassasi, joten NewPipe ei voi suoratoistaa tai ladata sitä.</string>
+    <string name="paid_content">Tämä sisältö on saatavilla vain maksaneille käyttäjillä, joten Muzik QI Pro ei voi suoratoistaa tai ladata sitä.</string>
+    <string name="youtube_music_premium_content">Tämä video on saatavilla vain YouTube Music Premium -jäsenille, joten Muzik QI Pro ei voi suoratoistaa tai ladata sitä.</string>
+    <string name="private_content">Tämä sisältö on yksityinen, joten Muzik QI Pro ei voi suoratoistaa tai ladata sitä.</string>
+    <string name="soundcloud_go_plus_content">Tämä on SoundCloud Go+ -raita maassasi, joten Muzik QI Pro ei voi suoratoistaa tai ladata sitä.</string>
     <string name="georestricted_content">Tämä sisältö ei ole saatavilla maassasi.</string>
     <string name="crash_the_app">Kaada sovellus</string>
     <string name="hash_channel_description">Ilmoitukset videon hajautuksen etenemisestä</string>
@@ -619,7 +619,7 @@
     <string name="error_report_channel_description">Ilmoitukset, joilla raportoidaan virheistä</string>
     <string name="detail_pinned_comment_view_description">Kiinnitetty kommentti</string>
     <string name="error_report_channel_name">Virheraportti-ilmoitus</string>
-    <string name="error_report_notification_title">NewPipe kohtasi virheen, näpäytä raportoidaksesi</string>
+    <string name="error_report_notification_title">Muzik QI Pro kohtasi virheen, näpäytä raportoidaksesi</string>
     <string name="error_report_notification_toast">Tapahtui virhe, katso ilmoitus</string>
     <string name="create_error_notification">Luo virheilmoitus</string>
     <string name="leak_canary_not_available">LeakCanary ei ole saatavilla</string>

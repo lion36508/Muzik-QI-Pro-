@@ -28,7 +28,7 @@
     <string name="export_to">Sifeḍ ɣer</string>
     <string name="controls_add_to_playlist_title">Rnu ɣer</string>
     <string name="playback_step">Amecwaṛ</string>
-    <string name="msg_running">Azdam n NewPipe</string>
+    <string name="msg_running">Azdam n Muzik QI Pro</string>
     <string name="restore_defaults">Err-d imezwar</string>
     <string name="channel_created_by">Yerna-t %s</string>
     <string name="delete_playlist_prompt">Kkes tabdart-a n tɣuri\?</string>
@@ -104,7 +104,7 @@
     <string name="overwrite">Écraser</string>
     <string name="search_no_results">Ulac igmad</string>
     <string name="cancel">Sefex</string>
-    <string name="contribution_title">Ttekki</string>
+    <string name="contribution_title">Project information</string>
     <string name="tab_subscriptions">Ijerriden</string>
     <string name="website_title">Asmel web</string>
     <string name="settings_category_player_title">Ameɣri</string>
@@ -113,7 +113,7 @@
     <string name="theme_title">Asentel</string>
     <string name="dark_theme_title">Ubrik</string>
     <string name="share">Bḍu</string>
-    <string name="donation_title">Tawsa</string>
+    <string name="donation_title">Project information</string>
     <string name="settings_category_debug_title">Débugger</string>
     <string name="msg_threads">Threads</string>
     <string name="playback_pitch">Pas</string>

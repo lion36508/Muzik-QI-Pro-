@@ -44,7 +44,7 @@
     <string name="msg_error">هەڵە</string>
     <string name="override_current_data">ئەمە لەسەر ڕێکخستنەکانی ئێستات جێگیر دەبێت.</string>
     <string name="notification_channel_name">پەیامەکانی نیوپایپ</string>
-    <string name="donation_encouragement">نیوپایپ لەلایەن چەند خۆبەخشێکەوە دروستکراوە کە کاته‌كانی خۆیان پێ بەخشیووە تاکو باشترین خزمەتگوزاریت پێشکەش بکەن. هیچ نەبێت بە کڕینی کوپێک قاوە یارمەتی گەشەپێدەرەکانمان بدە بۆ ئەوەی کاتی زیاتر تەرخان بکەین بۆ بەرەوپێشبردنی نیوپایپ.</string>
+    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="short_billion">ملیار</string>
     <string name="show_search_suggestions_title">گەڕانی پێشنیارکراوەکان</string>
     <string name="playback_tempo">خێرا</string>
@@ -256,10 +256,10 @@
     <string name="previous_export">هەناردەی پێشووتر</string>
     <string name="no_valid_zip_file">فایلی ZIP دروست نییە</string>
     <string name="disabled">ناكارایه‌</string>
-    <string name="contribution_title">بەشداریکردن</string>
+    <string name="contribution_title">Project information</string>
     <string name="dismiss">پشتگوێخستن</string>
     <string name="downloads_title">دابه‌زاندنه‌كان</string>
-    <string name="contribution_encouragement">هەرکاتێك بیرۆکەیەکت هەبوو وەک ; وەرگێڕان، گۆڕینی دیزاین ، سڕینەوەی کۆد ،یان هەر گۆڕانکارییەکی دیكه‌ ئەوا یارمەتییەکەت لەسەرچاوانمانە. ئێمە هەمیشە دەمانەوێ به‌رنامه‌كه‌ زیاتر بەرەوپێشه‌وه‌ ببەین!</string>
+    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="playlist_add_stream_success">خشته‌لێدان كرا</string>
     <string name="no_comments">لێدوان نییە</string>
     <string name="seek_duration_title">ماوەی خێرا بردنە پێشەوە\\ گێڕانەوە بۆ دواوە</string>
@@ -393,7 +393,7 @@
     <string name="error_snackbar_action">سكاڵا</string>
     <string name="always_ask_open_action">هه‌رده‌م بپرسە</string>
     <string name="enable_watch_history_summary">هێشتنەوەی تراکی ڤیدیۆ سەیرکراوەکان</string>
-    <string name="view_on_github">بینین لە GitHub</string>
+    <string name="view_on_github">Project details</string>
     <string name="what_device_headline">زانیاری:</string>
     <string name="no_player_found_toast">هیچ لێدەرێکی ڤیدیۆیی نەدۆزرایەوە (دەتوانیت لێدەری VLC دامەزرێنیت) .</string>
     <string name="player_unrecoverable_failure">كێشه‌ی نەگێڕانەوەی لێده‌ر ڕوویدا</string>
@@ -462,7 +462,7 @@
     <string name="content_not_supported">ئەم بابەتە هێشتا پشتگیری نەکراوە لەلایەن نیوپایپەوە.
 \n
 \nخوازیارین کە بتوانین لە وەشانەکانی داهاتوودا پشتگیری بکەین.</string>
-    <string name="donation_title">بەخشین</string>
+    <string name="donation_title">Project information</string>
     <string name="no_one_listening">كه‌س گوێبیستی نییه‌</string>
     <string name="search_history_deleted">مێژووی گەڕانەکانت سڕانەوە</string>
     <string name="video">ڤیدیۆ</string>
@@ -498,9 +498,9 @@
     <string name="title_activity_play_queue">لێدانی نۆبه‌ت</string>
     <string name="no_playlist_bookmarked_yet">هیچ خشته‌لێدانێك نیشانه‌ نه‌كراوه‌</string>
     <string name="select_a_playlist">خشته‌لێدانێک دیار بکە</string>
-    <string name="error_report_open_github_notice">تكایه‌ پشكنینێك بكه‌ كه‌ ئاخۆ كێشه‌یه‌ك هه‌یه‌ باسی كڕاشه‌كه‌ت بكات. له‌كاتی سازدانی پلیتی لێكچوو ، كات له‌ ئێمه‌ ده‌گریت كه‌ ئێمه‌ سه‌رقاڵی چاره‌سه‌ركردنی هه‌مان كێشه‌ ده‌كه‌یت.</string>
-    <string name="error_report_open_issue_button_text">سكاڵا لەسەر GitHub</string>
-    <string name="copy_for_github">له‌به‌رگرتنه‌وه‌ی سكاڵای جۆركراو</string>
+    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="copy_for_github">Copy error report</string>
     <string name="unsupported_url_dialog_message">ناتوانرێت به‌سته‌ره‌كه‌ بناسرێتەوە. بە بەرنامەیەکی دیكه‌ بکرێتەوە؟</string>
     <string name="auto_queue_toggle">خستنه‌ نۆبه‌تی-خۆكاری</string>
     <string name="notification_action_nothing">هیچیان</string>

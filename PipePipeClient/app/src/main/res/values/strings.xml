@@ -330,9 +330,9 @@
 <string name="title_activity_about_new">About Muzik QI Pro</string>
 <string name="tab_about">About</string>
 <string name="app_description_new">A FLOSS Android app to let you browse YouTube, NicoNico and BiliBili freely </string>
-<string name="contribution_title">Contribute</string>
-<string name="contribution_encouragement">Whether you have ideas of; translation, design changes, code cleaning, or real heavy code changes—help is always welcome. The more is done the better it gets!</string>
-<string name="donation_title">Donate</string>
+<string name="contribution_title">Project information</string>
+<string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+<string name="donation_title">Project information</string>
 <!-- History -->
 <string name="title_activity_history">History</string>
 <string name="action_history">History</string>
@@ -918,14 +918,14 @@
 <string name="dont_auto_queue_long_description">Only auto queue videos shorter than 6 min</string>
 <string name="enable_notification_text">Please enable notifications for this app to ensure it functions normally. We will only alert you when necessary.</string>
 <string name="enable_notification_title">Enable notification</string>
-<string name="sponsor_promote">Become a supporter</string>
+<string name="sponsor_promote">Project information</string>
 <string name="random_play_order_title">Random Order</string>
 <string name="random_play_order_summary">Automatically shuffle your local playlists when playing in the background</string>
 <string name="update_log">### New Features\n\n- Significantly improved subscription update speed and reduced memory usage\n- Added support for sorting comments\n- Added support for YouTube Stable Volume (enable in Advanced Settings)\n- Downloaded files now embed the video title, uploader, and thumbnail\n- Added support for embedding SponsorBlock segments as chapters in downloaded files\n\n### Bug Fixes\n\n- Fixed an issue where all YouTube videos failed to play under certain conditions\n- Fixed an issue where downloading YouTube videos could sometimes select the wrong audio track\n- Fixed abnormal player page UI under certain conditions\n- Fixed audio/video out-of-sync issues in the player under certain conditions\n- Fixed an issue where background playback volume failed to restore after receiving a notification\n- Fixed an issue where long-pressing to fast-forward during a livestream could cause abnormal playback speed\n- Fixed an issue where YouTube video quality dropped to the lowest setting and could not be switched under certain conditions\n- Fixed an issue where channel group icons could sometimes change unexpectedly\n- Fixed abnormal thumbnail display for NicoNico\n- Fixed several crashes occurring under specific conditions\n\n### Behavior Changes\n\n- Improved error display and wording\n- Improved thumbnail display for vertical videos\n- Collapsed parent comments of replies by default\n- Removed the now-unavailable BiliBili SponsorBlock</string>
 <string name="speeding_playback_title">Long-press to speeding the playback</string>
 <string name="view_on_github">Project details</string>
-<string name="donation_dialog_title">Support the Project</string>
-<string name="donation_dialog_message">Thank you for using Muzik QI Pro! If you find it useful, please consider becoming a supporter on Ko-Fi. Your support is important to me and helps me add more exciting new features. Every bit counts! 😇</string>
+<string name="donation_dialog_title">Project information</string>
+<string name="donation_dialog_message">Muzik QI Pro is maintained as an independent open-source project.</string>
 <string name="fullscreen_gesture_control_summary">Use gestures to enter / exit fullscreen. Disables playback speed gesture control</string>
 <string name="fullscreen_gesture_control_title">Fullscreen gesture control</string>
 <string name="require_audio_focus_summary">Make sure only Muzik QI Pro is playing audio</string>
@@ -958,7 +958,7 @@
 <string name="check_token_validity">Check token validity</string>
 <string name="valid_until">Valid until</string>
 <string name="token_expired">Token expired</string>
-<string name="subscription_kofi_title">Become a supporter on Ko-fi</string>
+<string name="subscription_kofi_title">Project information</string>
 <string name="show_stream_details">Show stream details</string>
 <string name="show_prerelease_description">Pre-releases update faster, but may contain some bugs</string>
 <string name="show_prerelease_title">Show pre-releases</string>
@@ -1017,7 +1017,7 @@
 <string name="remove_from_playlist_confirmation">Remove this item from playlist?</string>
 <string name="local_playlist_swipe_action_title">Right swipe action in local playlists</string>
 <string name="youtube_login_warning_title">Log in only when needed</string>
-<string name="youtube_login_warning_message">YouTube sign-in has playback limitations. Sign in only when an access restriction requires it. If extraction or playback fails while signed in, try signing out and copy the error report for support.</string>
+<string name="youtube_login_warning_message">YouTube sign-in has playback limitations. Sign in only when an access restriction requires it. If extraction or playback fails while signed in, try signing out and share the copied error report with support.</string>
 <string name="filter">Filter</string>
 <string name="search_type">Search type</string>
 <string name="perform_search">Perform search</string>
@@ -1239,7 +1239,7 @@ Only add repositories you trust.</string>
 <string name="plugin_author">by %s</string>
 <string name="service_instances_title">%s instances</string>
 <string name="service_instances_summary">Select the instances you use</string>
-<string name="plugins_add_awesome_repository">Browse community plugin repositories</string>
+<string name="plugins_add_awesome_repository">Browse community plugin repositories.</string>
 <string name="plugins_add_awesome_repository_summary">Browse community-maintained plugin repositories.</string>
 <string name="plugins_show_nsfw_title">Show NSFW plugins</string>
 <string name="plugins_show_nsfw_summary">List plugins marked as NSFW in the available plugins</string>

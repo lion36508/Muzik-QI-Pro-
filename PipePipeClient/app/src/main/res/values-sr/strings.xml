@@ -99,8 +99,8 @@
     <string name="title_activity_about">О програму</string>
     <string name="tab_about">О програму</string>
     <string name="app_description">Слободно и лагано стримовање на Андроиду.</string>
-    <string name="view_on_github">Погледај на Гитхабу</string>
-    <string name="contribution_title">Допринос</string>
+    <string name="view_on_github">Project details</string>
+    <string name="contribution_title">Project information</string>
     <string name="title_activity_history">Историјат</string>
     <string name="action_history">Историјат</string>
     <string name="resume_on_audio_focus_gain_summary">Настави пуштање након прекида (нпр. позива)</string>
@@ -136,7 +136,7 @@
     </plurals>
     <string name="charset_most_special_characters">и посебни знакови</string>
     <string name="app_license_title">Лиценца Њупајпа</string>
-    <string name="contribution_encouragement">Помоћ је увек добро дошла, било да имате идеју за превод, дизајн, козметичке или озбиљне измене кôда. Што се више уради, боље је!</string>
+    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="play_all">Пусти све</string>
     <string name="player_stream_failure">Не могу да пустим овај ток</string>
     <string name="player_unrecoverable_failure">Десила се непоправљива грешка плејера</string>
@@ -165,8 +165,8 @@
     <string name="always">Увек</string>
     <string name="just_once">Само једном</string>
     <string name="unknown_content">[непознато]</string>
-    <string name="donation_title">Донација</string>
-    <string name="donation_encouragement">ЊуПајп развијају волонтери у своје слободно време како би вам пружили најбоље искуство. Узвратите им како би наставили са побољшавањем ЊуПајпа док уживају уз шољицу кафе.</string>
+    <string name="donation_title">Project information</string>
+    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="website_title">Веб страна</string>
     <string name="website_encouragement">За више информација и новости посетите ЊуПајпов вебсајт.</string>
     <string name="hold_to_append">Задржи за стављање у ред</string>
@@ -382,9 +382,9 @@
     <string name="detail_drag_description">Превуците за преуређивање</string>
     <string name="description_tab_description">Опис</string>
     <string name="comments_tab_description">Коментари</string>
-    <string name="error_report_open_github_notice">Проверите да ли већ постоји проблем који говори о вашем паду апликације. Када правите дупликате карата, одузимате нам време које бисмо могли потрошити на исправљање стварне грешке.</string>
-    <string name="error_report_open_issue_button_text">Пријави на Гитхабу</string>
-    <string name="copy_for_github">Копирајте форматирани извештај</string>
+    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="copy_for_github">Copy error report</string>
     <string name="permission_display_over_apps">Дајте дозволу за приказ преко других апликација</string>
     <string name="restore_defaults">Врати подразумеване</string>
     <string name="restore_defaults_confirmation">Желите да вратите подразумеване вредности\?</string>

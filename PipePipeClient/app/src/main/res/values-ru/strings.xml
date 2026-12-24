@@ -41,7 +41,7 @@
     <string name="checksum">Контрольная сумма</string>
     <string name="msg_name">Имя файла</string>
     <string name="msg_error">Ошибка</string>
-    <string name="msg_running">NewPipe загружает</string>
+    <string name="msg_running">Muzik QI Pro загружает</string>
     <string name="msg_running_detail">Подробнее</string>
     <string name="msg_copied">Скопировано в буфер обмена</string>
     <string name="no_available_dir">Выберите папку для загрузки позже в настройках</string>
@@ -85,13 +85,13 @@
     <string name="show_search_suggestions_title">Предложения поиска</string>
     <string name="best_resolution">Лучшее разрешение</string>
     <string name="title_activity_recaptcha">Запрос reCAPTCHAe</string>
-    <string name="title_activity_about">О NewPipe</string>
-    <string name="app_license_title">Лицензия NewPipe</string>
+    <string name="title_activity_about">О Muzik QI Pro</string>
+    <string name="app_license_title">Лицензия Muzik QI Pro</string>
     <string name="tab_about">О приложении</string>
     <string name="app_description">Свободный и легковесный потоковый плеер для Android.</string>
-    <string name="view_on_github">Открыть на GitHub</string>
-    <string name="contribution_encouragement">Приветствуется всё — идеи, перевод, редизайн, чистка кода или огромные изменения в коде. Чем больше сделано, тем лучше!</string>
-    <string name="contribution_title">Помощь проекту</string>
+    <string name="view_on_github">Project details</string>
+    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Project information</string>
     <string name="subscribe_button_title">Подписаться</string>
     <string name="subscription_change_failed">Не удалось изменить подписку</string>
     <string name="subscription_update_failed">Не удалось обновить подписку</string>
@@ -106,8 +106,8 @@
     <string name="enable_watch_history_summary">Запоминать воспроизведённые потоки</string>
     <string name="resume_on_audio_focus_gain_title">Возобновить при фокусе</string>
     <string name="resume_on_audio_focus_gain_summary">Возобновлять воспроизведение после перерывов (например, телефонных звонков)</string>
-    <string name="notification_channel_name">Уведомление PipePipe</string>
-    <string name="notification_channel_description">Уведомления для плеера PipePipe</string>
+    <string name="notification_channel_name">Уведомление Muzik QI Pro</string>
+    <string name="notification_channel_description">Уведомления для плеера Muzik QI Pro</string>
     <string name="settings_category_downloads_title">Загрузки</string>
     <string name="settings_file_charset_title">Допустимые символы имён файлов</string>
 &gt;
@@ -179,10 +179,10 @@
     <string name="external_player_unsupported_link_type">Внешние плееры не поддерживают эти типы ссылок</string>
     <string name="video_streams_empty">Видеопотоки не найдены</string>
     <string name="audio_streams_empty">Аудиопотоки не найдены</string>
-    <string name="donation_title">Пожертвование</string>
-    <string name="donation_encouragement">Разработчики NewPipe ценой своего свободного времени делают вашу жизнь чуть удобнее. Отплатите им тем же — наслаждаясь чашечкой кофе, они смогут сделать NewPipe ещё круче.</string>
+    <string name="donation_title">Project information</string>
+    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="website_title">Веб-сайт</string>
-    <string name="website_encouragement">Для получения более подробной информации и последних новостей о NewPipe посетите наш веб-сайт.</string>
+    <string name="website_encouragement">Для получения более подробной информации и последних новостей о Muzik QI Pro посетите наш веб-сайт.</string>
     <string name="drawer_open">Открыть боковую панель</string>
     <string name="drawer_close">Закрыть боковую панель</string>
     <string name="video_player">Видеоплеер</string>
@@ -293,9 +293,9 @@
     <string name="preferred_open_action_settings_title">При открытии ссылки</string>
     <string name="import_settings">Хотите импортировать настройки?</string>
     <string name="privacy_policy_title">Конфиденциальность</string>
-    <string name="privacy_policy_encouragement">Проект NewPipe очень серьёзно относится к вашей конфиденциальности. Приложение не собирает никаких данных без вашего согласия.
+    <string name="privacy_policy_encouragement">Проект Muzik QI Pro очень серьёзно относится к вашей конфиденциальности. Приложение не собирает никаких данных без вашего согласия.
 \nПолитика конфиденциальности подробно объясняет, какие данные обрабатываются и хранятся при отправке отчёта о сбоях.</string>
-    <string name="start_accept_privacy_policy">В соответствии с Общим регламентом по защите данных ЕС (GDPR), обращаем ваше внимание на политику конфиденциальности NewPipe. Пожалуйста, внимательно ознакомьтесь с ней.
+    <string name="start_accept_privacy_policy">В соответствии с Общим регламентом по защите данных ЕС (GDPR), обращаем ваше внимание на политику конфиденциальности Muzik QI Pro. Пожалуйста, внимательно ознакомьтесь с ней.
 \nВам необходимо принять её условия, чтобы отправить нам отчёт об ошибке.</string>
     <string name="limit_data_usage_none_description">Без ограничений</string>
     <string name="limit_mobile_data_usage_title">Предел разрешения в мобильной сети</string>
@@ -331,10 +331,10 @@
     <string name="settings_category_updates_title">Обновления</string>
     <string name="file_deleted">Файл удалён</string>
     <string name="app_update_notification_channel_name">Уведомление об обновлении приложения</string>
-    <string name="app_update_notification_channel_description">Уведомления о новых версиях NewPipe</string>
+    <string name="app_update_notification_channel_description">Уведомления о новых версиях Muzik QI Pro</string>
     <string name="updates_setting_title">Обновления</string>
     <string name="updates_setting_description">Показать уведомление при наличии новой версии</string>
-    <string name="app_update_notification_content_title">Доступно обновление NewPipe!</string>
+    <string name="app_update_notification_content_title">Доступно обновление Muzik QI Pro!</string>
     <string name="app_update_notification_content_text">Нажмите для загрузки</string>
     <string name="missions_header_finished">Завершено</string>
     <string name="paused">приостановлено</string>
@@ -375,7 +375,7 @@
     <string name="overwrite_unrelated_warning">Файл с таким именем уже существует</string>
     <string name="overwrite_failed">не удалось перезаписать файл</string>
     <string name="download_already_pending">В очереди уже есть загрузка с таким именем</string>
-    <string name="error_postprocessing_stopped">NewPipe была закрыта во время работы над файлом</string>
+    <string name="error_postprocessing_stopped">Muzik QI Pro была закрыта во время работы над файлом</string>
     <string name="error_insufficient_storage">Закончилось свободное место на устройстве</string>
     <string name="error_progress_lost">Прогресс потерян, так как файл был удалён</string>
     <string name="confirm_prompt">Действительно удалить историю загрузок и загруженные файлы\?</string>
@@ -492,7 +492,7 @@
 \nВыбор за вами: скорость или точность.</string>
     <string name="feed_update_threshold_summary">Время после последнего обновления, по истечении которого подписка считается устаревшей — %s</string>
     <string name="restricted_video">Это видео имеет возрастное ограничение.\n\nВключите \"%1$s\" в настройках, если хотите его видеть.</string>
-    <string name="content_not_supported">NewPipe не поддерживает этот контент.
+    <string name="content_not_supported">Muzik QI Pro не поддерживает этот контент.
 \n
 \nВозможно, поддержка появится в следующих версиях.</string>
     <string name="infinite_videos">∞ видео</string>
@@ -512,12 +512,12 @@
     <string name="detail_sub_channel_thumbnail_view_description">Аватар канала</string>
     <string name="feed_group_show_only_ungrouped_subscriptions">Только несгруппированные</string>
     <string name="no_playlist_bookmarked_yet">Плейлистов ещё нет</string>
-    <string name="error_report_open_github_notice">Пожалуйста, проверьте, не сообщали ли об этой ошибке ранее. Создание дубликатов отнимает время, которое мы могли бы потратить на исправление самого бага.</string>
+    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
     <string name="search_showing_result_for">Результаты по запросу: %s</string>
     <string name="playlist_page_summary">Страница плейлиста</string>
     <string name="select_a_playlist">Выберите плейлист</string>
-    <string name="error_report_open_issue_button_text">Сообщить на GitHub</string>
-    <string name="copy_for_github">Копировать отчёт...</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
+    <string name="copy_for_github">Copy error report</string>
     <string name="never">Никогда</string>
     <string name="wifi_only">Только по Wi-Fi</string>
     <string name="autoplay_summary">Автовоспроизведение — %s</string>
@@ -561,10 +561,10 @@
     <string name="open_with">Открыть в</string>
     <string name="no_app_to_open_intent">На устройстве не найдено приложений для этого действия</string>
     <string name="crash_the_app">Вызвать сбой приложения</string>
-    <string name="paid_content">Этот контент доступен только оплатившим его пользователям, поэтому NewPipe не может воспроизвести или загрузить его.</string>
-    <string name="youtube_music_premium_content">Это видео доступно только для пользователей YouTube Music Premium, поэтому NewPipe не может воспроизвести или загрузить его.</string>
-    <string name="private_content">Это частный контент, поэтому NewPipe не может воспроизвести или загрузить его.</string>
-    <string name="soundcloud_go_plus_content">Этот трек требует SoundCloud Go+, по крайней мере в Вашей стране. Поэтому NewPipe не может воспроизвести или загрузить его.</string>
+    <string name="paid_content">Этот контент доступен только оплатившим его пользователям, поэтому Muzik QI Pro не может воспроизвести или загрузить его.</string>
+    <string name="youtube_music_premium_content">Это видео доступно только для пользователей YouTube Music Premium, поэтому Muzik QI Pro не может воспроизвести или загрузить его.</string>
+    <string name="private_content">Это частный контент, поэтому Muzik QI Pro не может воспроизвести или загрузить его.</string>
+    <string name="soundcloud_go_plus_content">Этот трек требует SoundCloud Go+, по крайней мере в Вашей стране. Поэтому Muzik QI Pro не может воспроизвести или загрузить его.</string>
     <string name="georestricted_content">Этот контент недоступен в вашей стране.</string>
     <string name="download_has_started">Загрузка началась</string>
     <string name="select_night_theme_toast">Вы можете выбрать тёмную тему ниже</string>
@@ -572,7 +572,7 @@
     <string name="auto_device_theme_title">Автоматически (системная тема)</string>
     <string name="radio">Радио</string>
     <string name="restricted_video_no_stream">Это видео имеет возрастные ограничения.
-\nСогласно новой политике YouTube в отношении видео с возрастными ограничениями NewPipe не может иметь доступ ни к одному потоку этого видео и, таким образом, не может воспроизвести его.</string>
+\nСогласно новой политике YouTube в отношении видео с возрастными ограничениями Muzik QI Pro не может иметь доступ ни к одному потоку этого видео и, таким образом, не может воспроизвести его.</string>
     <string name="night_theme_title">Ночная тема</string>
     <string name="featured">Рекомендуемое</string>
     <string name="show_channel_details">Подробно о канале</string>
@@ -658,7 +658,7 @@
     <string name="crash_the_player">Вызвать сбой плеера</string>
     <string name="error_report_channel_name">Отчёты об ошибках</string>
     <string name="error_report_channel_description">Уведомления с предложением отправить отчёт при возникновении ошибок</string>
-    <string name="error_report_notification_title">NewPipe столкнулся с ошибкой, нажмите для отчёта</string>
+    <string name="error_report_notification_title">Muzik QI Pro столкнулся с ошибкой, нажмите для отчёта</string>
     <string name="error_report_notification_toast">Произошла ошибка, подробнее в уведомлении</string>
     <string name="show_error_snackbar">Показать ошибку снекбара</string>
     <string name="create_error_notification">Создать уведомление об ошибке</string>
@@ -694,12 +694,12 @@
     </plurals>
     <string name="restricted_video_no_stream_new">Это видео имеет возрастные ограничения.
 Войдите в аккаунт через «Настройки», чтобы посмотреть его.</string>
-    <string name="app_update_notification_channel_description_new">Уведомления о новых версиях PipePipe</string>
-    <string name="clear_cookie_summary_new">Очистить cookies, сохранённые PipePipe при решении reCAPTCHA</string>
-    <string name="error_report_notification_title_new">В PipePipe произошла ошибка. Нажмите, чтобы сообщить о ней</string>
-    <string name="error_report_open_issue_button_text_new">Сообщить на GitHub</string>
-    <string name="msg_running_new">Загружает PipePipe</string>
-    <string name="title_activity_about_new">О NewPipe</string>
+    <string name="app_update_notification_channel_description_new">Уведомления о новых версиях Muzik QI Pro</string>
+    <string name="clear_cookie_summary_new">Очистить cookies, сохранённые Muzik QI Pro при решении reCAPTCHA</string>
+    <string name="error_report_notification_title_new">В Muzik QI Pro произошла ошибка. Нажмите, чтобы сообщить о ней</string>
+    <string name="error_report_open_issue_button_text_new">Copy report</string>
+    <string name="msg_running_new">Загружает Muzik QI Pro</string>
+    <string name="title_activity_about_new">О Muzik QI Pro</string>
     <string name="app_description_new">Свободное Android-приложение для удобного и независимого просмотра YouTube, NicoNico и BiliBili </string>
     <string name="duplicate_in_playlist">Серым цветом отмечены плейлисты, в которых этот элемент уже есть.</string>
     <string name="playlist_add_stream_success_duplicate">Добавлено дубликатов: %d</string>
@@ -720,17 +720,17 @@
     </string-array>
     <string name="large_grid">Крупная сетка</string>
     <string name="card">Карточки</string>
-    <string name="app_update_unavailable_toast">У вас установлена последняя версия PipePipe</string>
-    <string name="app_update_notification_content_title_new">Доступно обновление PipePipe!</string>
-    <string name="error_postprocessing_stopped_new">Приложение PipePipe было закрыто во время обработки файла</string>
+    <string name="app_update_unavailable_toast">У вас установлена последняя версия Muzik QI Pro</string>
+    <string name="app_update_notification_content_title_new">Доступно обновление Muzik QI Pro!</string>
+    <string name="error_postprocessing_stopped_new">Приложение Muzik QI Pro было закрыто во время обработки файла</string>
     <string name="feed_load_error_terminated_new">Аккаунт автора был удалён.
-PipePipe больше не сможет загружать эту подписку.
+Muzik QI Pro больше не сможет загружать эту подписку.
 Хотите отписаться от этого канала?</string>
     <string name="feed_use_dedicated_fetch_method_help_text_new">Вам кажется, что лента загружается слишком медленно? Если так, попробуйте включить быструю загрузку (это можно сделать в настройках или нажав кнопку ниже).
 
 
 
-PipePipe предлагает две стратегии загрузки ленты:
+Muzik QI Pro предлагает две стратегии загрузки ленты:
 
 • Полная загрузка каналов подписок: работает медленно, но предоставляет полные данные.
 
@@ -833,12 +833,12 @@ PipePipe предлагает две стратегии загрузки лен�
     <string name="sponsor_block_manual_skip_button">Пропустить</string>
     <string name="sponsor_block_show_manual_skip_title">Кнопки ручного управления</string>
     <string name="sponsor_block_show_manual_skip_summary">Показывать на экране кнопки для ручного пропуска или возврата сегментов. Рекомендуется включить, если категории настроены на ручной пропуск.</string>
-    <string name="content_not_supported_new">Этот контент пока не поддерживается в PipePipe.
+    <string name="content_not_supported_new">Этот контент пока не поддерживается в Muzik QI Pro.
 
 Надеемся, поддержка появится в будущих версиях.</string>
-    <string name="youtube_music_premium_content_new">Это видео доступно только для подписчиков YouTube Music Premium, поэтому PipePipe не может его воспроизвести или скачать.</string>
+    <string name="youtube_music_premium_content_new">Это видео доступно только для подписчиков YouTube Music Premium, поэтому Muzik QI Pro не может его воспроизвести или скачать.</string>
     <string name="live_not_started">Трансляция ещё не началась.</string>
-    <string name="paid_content_new">Это платный контент, поэтому PipePipe не может его воспроизвести или скачать.</string>
+    <string name="paid_content_new">Это платный контент, поэтому Muzik QI Pro не может его воспроизвести или скачать.</string>
     <string name="metadata_subscribers">Подписчики</string>
     <string name="remove_duplicates">Удалить дубликаты</string>
     <string name="remove_duplicates_popup_title">Удалить дубликаты?</string>
@@ -932,8 +932,7 @@ PipePipe предлагает две стратегии загрузки лен�
     <string name="stat_evaluation">Оценка</string>
     <string name="button_view_pictures">Посмотреть изображения (%d)</string>
     <string name="previous">Назад</string>
-    <string name="error_priority_notice">Приоритет: Проблемы на GitHub/CodeBerg > Письма с четким заголовком и вежливым описанием бага > Письма только с отчетом об ошибке.
-Письма без описания (только с логами) останутся без ответа.</string>
+    <string name="error_priority_notice">Include a clear description and the steps that led to the error when sharing this report.</string>
     <string name="sleep_timer_length_title">Таймер сна</string>
     <string name="error_match_notification_title">Найдено совпадение для вашей ошибки</string>
     <string name="error_match_notification_text">Нажмите, чтобы узнать подробности</string>
@@ -944,19 +943,18 @@ PipePipe предлагает две стратегии загрузки лен�
     <string name="dont_auto_queue_long_description">Автоочередь только для видео до 6 мин</string>
     <string name="enable_notification_text">Пожалуйста, включите уведомления для этого приложения, чтобы обеспечить его нормальную работу. Мы будем оповещать вас только в случае необходимости.</string>
     <string name="enable_notification_title">Включить уведомления</string>
-    <string name="sponsor_promote">Поддержать на Ko-fi</string>
+    <string name="sponsor_promote">Project information</string>
     <string name="random_play_order_title">Случайный порядок</string>
     <string name="random_play_order_summary">Автоматически перемешивать локальные плейлисты при воспроизведении в фоне</string>
     <string name="speeding_playback_title">Долгое нажатие для ускорения</string>
-    <string name="donation_dialog_title">Нравится PipePipe?</string>
-    <string name="donation_dialog_message">Поддержите нас на Ko-fi, чтобы просмотр видео оставался открытым и свободным от слежки.</string>
+    <string name="donation_dialog_title">Project information</string>
+    <string name="donation_dialog_message">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="fullscreen_gesture_control_summary">Использовать жесты для входа и выхода из полноэкранного режима</string>
     <string name="fullscreen_gesture_control_title">Управление полноэкранным режимом</string>
-    <string name="require_audio_focus_summary">Воспроизводить звук только в PipePipe</string>
+    <string name="require_audio_focus_summary">Воспроизводить звук только в Muzik QI Pro</string>
     <string name="require_audio_focus_title">Запрашивать аудиофокус</string>
     <string name="decoder_init_failure">Ошибка инициализации декодера</string>
-    <string name="unable_to_decode_summary">Ваше устройство не поддерживает необходимые аппаратные декодеры, поэтому PipePipe не может воспроизвести это видео.
-Пожалуйста, скачайте его и откройте через сторонний плеер (например, VLC).</string>
+    <string name="unable_to_decode_summary">Your device lacks the required hardware decoders to play this video. Try another compatible video player or download the video for offline playback.</string>
     <string name="settings_category_gestures_summary">Настройки жестов</string>
     <string name="settings_category_backup_title">Резервная копия</string>
     <string name="settings_category_advanced_title">Дополнительно</string>
@@ -972,13 +970,13 @@ PipePipe предлагает две стратегии загрузки лен�
     <string name="success">Успешно</string>
     <string name="settings_category_proxy_title">Прокси (для спонсоров)</string>
     <string name="proxy_token_title">Токен</string>
-    <string name="proxy_token_summary">Вставьте ваш токен здесь. Получить токен можно через пожертвование на Ko-fi.</string>
+    <string name="proxy_token_summary">Paste an access token here if one is available. Keep it private.</string>
     <string name="enable_proxy_title">Включить прокси</string>
     <string name="enable_proxy_summary">Обход блокировок по IP и возрастных ограничений YouTube без входа в аккаунт</string>
     <string name="check_token_validity">Проверить валидность токена</string>
     <string name="valid_until">Действует до</string>
     <string name="token_expired">Токен истёк</string>
-    <string name="subscription_kofi_title">Стать спонсором на Ko-fi</string>
+    <string name="subscription_kofi_title">Project information</string>
     <string name="show_stream_details">Подробнее о стриме</string>
     <string name="show_prerelease_description">Предварительные версии обновляются быстрее, но могут содержать ошибки</string>
     <string name="show_prerelease_title">Показывать предварительные версии</string>
@@ -1026,14 +1024,7 @@ PipePipe предлагает две стратегии загрузки лен�
     <string name="remove_from_playlist_confirmation">Удалить этот элемент из плейлиста?</string>
     <string name="local_playlist_swipe_action_title">Свайп вправо в локальных плейлистах</string>
     <string name="youtube_login_warning_title">Входите в аккаунт только при необходимости</string>
-    <string name="youtube_login_warning_message">Из-за шифрования YouTube авторизованное воспроизведение поддерживает только форматы AVC, загрузка только аудио недоступна, текущие прямые трансляции нельзя перемотать назад, а извлечение менее стабильно.
-
-Входите в аккаунт только если:
-1. Вы не можете смотреть видео анонимно из-за блокировки по IP
-2. Вам нужно смотреть видео с возрастными ограничениями
-3. Вы являетесь участником канала и вам нужно смотреть видео только для участников
-
-Если извлечение видео или воспроизведение не работает при входе в аккаунт, попробуйте выйти и сообщите о проблеме на GitHub.</string>
+    <string name="youtube_login_warning_message">YouTube sign-in has playback limitations. Sign in only when an access restriction requires it. If extraction or playback fails while signed in, try signing out and share the copied error report with support.</string>
     <string name="filter">Фильтр</string>
     <string name="search_type">Тип поиска</string>
     <string name="perform_search">Начать поиск</string>
@@ -1075,8 +1066,8 @@ PipePipe предлагает две стратегии загрузки лен�
     <string name="show_auto_translated_subtitles_summary">Показывать автоматически переведенные субтитры YouTube. Требуется вход в аккаунт YouTube.</string>
     <string name="show_auto_translated_subtitles_login_required_summary">Отключено, так как для автоматического перевода субтитров требуется вход в аккаунт YouTube.</string>
     <string name="auto_translated_subtitles_language_title">Язык автоматического перевода субтитров</string>
-    <string name="export_data_to_newpipe_title">Экспорт в NewPipe</string>
-    <string name="export_data_to_newpipe_summary">Экспорт резервной копии в формате, совместимом с NewPipe</string>
+    <string name="export_data_to_newpipe_title">Export compatible backup</string>
+    <string name="export_data_to_newpipe_summary">Export a backup in a compatible format.</string>
     <string name="settings_category_other_platforms_title">Другие платформы</string>
     <string name="youtube_player_client_title">Метод извлечения данных YouTube</string>
     <string name="sabr_backoff_notification_channel_name">Ожидание воспроизведения YouTube</string>

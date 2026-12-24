@@ -61,7 +61,7 @@
     <string name="msg_name">Filnavn</string>
     <string name="msg_threads">Tråder</string>
     <string name="msg_error">Feil</string>
-    <string name="msg_running">NewPipe laster ned</string>
+    <string name="msg_running">Muzik QI Pro laster ned</string>
     <string name="msg_running_detail">Trykk for detaljer</string>
     <string name="msg_wait">Vent…</string>
     <string name="msg_copied">Kopiert til utklippstavle</string>
@@ -97,13 +97,13 @@
     <string name="enable_watch_history_summary">Lagre visningshistorikk</string>
     <string name="clear">Tøm</string>
     <string name="best_resolution">Beste oppløsning</string>
-    <string name="notification_channel_name">NewPipe-merknad</string>
-    <string name="notification_channel_description">Merknad for NewPipe sin avspiller</string>
+    <string name="notification_channel_name">Muzik QI Pro-merknad</string>
+    <string name="notification_channel_description">Merknad for Muzik QI Pro sin avspiller</string>
     <string name="settings_category_downloads_title">Last ned</string>
     <string name="settings_file_charset_title">Tillate tegn i filnavn</string>
     <string name="charset_letters_and_digits">Bokstaver og tall</string>
     <string name="charset_most_special_characters">De fleste spesialtegn</string>
-    <string name="title_activity_about">Om NewPipe</string>
+    <string name="title_activity_about">Om Muzik QI Pro</string>
     <string name="tab_about">Om</string>
     <string name="app_description">Fri lett strømming på Android.</string>
     <string name="resume_on_audio_focus_gain_title">Fortsett avspilling</string>
@@ -128,10 +128,10 @@
         <item quantity="one">Én video</item>
         <item quantity="other">%s videoer</item>
     </plurals>
-    <string name="view_on_github">Vis på GitHub</string>
-    <string name="app_license_title">NewPipe sin lisens</string>
-    <string name="contribution_encouragement">Hvorvidt du har idéer vedrørende oversettelser, designendringer, koderenskning, eller tunge kodeendringer—hjelp er alltids kjærkommen. Desto mer som gjøres, desto bedre blir det!</string>
-    <string name="contribution_title">Bidra</string>
+    <string name="view_on_github">Project details</string>
+    <string name="app_license_title">Muzik QI Pro sin lisens</string>
+    <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
+    <string name="contribution_title">Project information</string>
     <string name="title_activity_history">Historikk</string>
     <string name="action_history">Historikk</string>
     <string name="delete_item_search_history">Ønsker du å slette dette elementet fra søkehistorikken?</string>
@@ -156,10 +156,10 @@
     <string name="trending">På vei opp</string>
     <string name="start_here_on_background">Start avspilling i bakgrunnen</string>
     <string name="start_here_on_popup">Start avspilling i et oppsprett</string>
-    <string name="donation_title">Doner</string>
-    <string name="donation_encouragement">NewPipe utvikles av frivillige som bruker sin fritid til å gi deg den beste brukeropplevelsen. Gi tilbake for å hjelpe utviklere å gjøre NewPipe enda bedre, mens de nyter en varm kopp kaffe.</string>
+    <string name="donation_title">Project information</string>
+    <string name="donation_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
     <string name="website_title">Nettside</string>
-    <string name="website_encouragement">Besøk NewPipe-nettsiden for mer info og nyheter.</string>
+    <string name="website_encouragement">Besøk Muzik QI Pro-nettsiden for mer info og nyheter.</string>
     <string name="default_content_country_title">Forvalgt innholdsland</string>
     <string name="switch_to_background">Bytt til bakgrunnsmodus</string>
     <string name="switch_to_popup">Bytt til oppsprettsmodus</string>
@@ -281,7 +281,7 @@
     <string name="enable_disposed_exceptions_summary">Tving rapportering av uleverbare Rx-unntak utenom fragment eller aktivitetslevetid etter forkastelse</string>
     <string name="unhook_checkbox">Avhekt (kan forårsake forvrenging)</string>
     <string name="privacy_policy_title">NewPipes personvernspraksis</string>
-    <string name="privacy_policy_encouragement">NewPipe-prosjektet tar ditt personvern veldig alvorlig. Derfor samler ikke programmet inn data uten ditt samtykke.
+    <string name="privacy_policy_encouragement">Muzik QI Pro-prosjektet tar ditt personvern veldig alvorlig. Derfor samler ikke programmet inn data uten ditt samtykke.
 \nNewPipes personvernspraksis forklarer i detalj hvilken data som sendes og lagres når du sender en krasjrapport.</string>
     <string name="start_accept_privacy_policy">For å overholde Europeisk Generell Data Proteksjons-Regularing (GDPR), vil vi rette oppmerksomheten din mot NewPipes personvernspraksis. Les den nøye.
 \nDu må godta den for å sende oss feilrapporten.</string>
@@ -309,7 +309,7 @@
     <string name="events">Hendelser</string>
     <string name="file_deleted">Fil slettet</string>
     <string name="app_update_notification_channel_name">Programoppgraderingsmerknad</string>
-    <string name="app_update_notification_channel_description">Merknader for nye NewPipe-versjoner</string>
+    <string name="app_update_notification_channel_description">Merknader for nye Muzik QI Pro-versjoner</string>
     <string name="download_to_sdcard_error_title">Ekstern lagring utilgjengelig</string>
     <string name="download_to_sdcard_error_message">Nedlasting til eksternt SD-kort er ikke mulig. Tilbakestill plassering av nedlastingsmappe\?</string>
     <string name="saved_tabs_invalid_json">Kunne ikke leste lagrede faner, så bruker forvalgte</string>
@@ -324,7 +324,7 @@
     <string name="list">Liste</string>
     <string name="grid">Rutenett</string>
     <string name="auto">Auto</string>
-    <string name="app_update_notification_content_title">Ny NewPipe-versjon er tilgjengelig!</string>
+    <string name="app_update_notification_content_title">Ny Muzik QI Pro-versjon er tilgjengelig!</string>
     <string name="app_update_notification_content_text">Trykk for å laste ned</string>
     <string name="missions_header_finished">Fullført</string>
     <string name="paused">pauset</string>
@@ -365,7 +365,7 @@
     <string name="overwrite_unrelated_warning">En fil ved dette navnet finnes allerede</string>
     <string name="overwrite_failed">Kan ikke overskrive filen</string>
     <string name="download_already_pending">Det finnes en ventende nedlasting ved dette navnet</string>
-    <string name="error_postprocessing_stopped">NewPipe ble lukket under arbeid med filen</string>
+    <string name="error_postprocessing_stopped">Muzik QI Pro ble lukket under arbeid med filen</string>
     <string name="error_insufficient_storage">Ingen ledig plass på enheten</string>
     <string name="error_progress_lost">Framdrift gikk tapt, fordi filen ble slettet</string>
     <string name="error_timeout">Tilkoblingsavbrudd</string>
@@ -471,7 +471,7 @@
     <string name="never">Aldri</string>
     <string name="wifi_only">Kun på Wi-Fi</string>
     <string name="select_a_playlist">Velg en spilleliste</string>
-    <string name="error_report_open_issue_button_text">Innrapporter på GitHub</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
     <string name="auto_queue_toggle">Legg i kø automatisk</string>
     <string name="search_showing_result_for">Viser resultater for: %s</string>
     <string name="show_original_time_ago_title">Vis opprinnelig tidsforskjell for elementer</string>
@@ -489,7 +489,7 @@
 \n
 \nValget koker ned til det du foretrekker: hastighet eller presis info.</string>
     <string name="show_original_time_ago_summary">Originaltekster fra tjenester vil vises for elementer i strømmen</string>
-    <string name="error_report_open_github_notice">Sjekk om det allerede eksisterer et problem som diskuterer ditt krasj. Når du oppretter duplikatbilletter, tar du tid fra oss som vi kan bruke på å fikse den faktiske feilen.</string>
+    <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
     <string name="notification_actions_at_most_three">Du kan maksimalt velge tre handlinger som skal vises i kompaktvarselet!</string>
     <string name="notification_actions_summary">Rediger hver varslingshandling nedenfor ved å trykke på den. Velg opptil tre av dem som skal vises i det kompakte varselet ved å bruke avmerkingsboksene til høyre.</string>
     <string name="notification_scale_to_square_image_summary">Skaler videominiatyrbildet som vises i varselet fra 16:9 til 1:1 sideforhold (kan føre til forvrengninger)</string>
@@ -498,7 +498,7 @@
 \nEr du sikker\? Dette kan ikke angres!</string>
     <string name="autoplay_summary">Start avspilling automatisk — %s</string>
     <string name="unsupported_url_dialog_message">Kunne ikke gjenkjenne angitt nettadresse. Åpne den med annet program\?</string>
-    <string name="content_not_supported">Innholdet støttes ikke enda av NewPipe.
+    <string name="content_not_supported">Innholdet støttes ikke enda av Muzik QI Pro.
 \n
 \nStøtte vil forhåpentligvis komme til i en senere versjon.</string>
     <string name="playlist_page_summary">Spillelisteside</string>
@@ -507,7 +507,7 @@
     <string name="feed_group_show_only_ungrouped_subscriptions">Vis kun ugrupperte abonnementer</string>
     <string name="title_activity_play_queue">Spill kø</string>
     <string name="no_playlist_bookmarked_yet">Ingen spillelistebokmerker enda</string>
-    <string name="copy_for_github">Kopier formatert rapport</string>
+    <string name="copy_for_github">Copy error report</string>
     <string name="notification_action_repeat">Gjenta</string>
     <string name="notification_action_4_title">Femte handlingstast</string>
     <string name="notification_action_3_title">Fjerde handlingstast</string>
@@ -521,7 +521,7 @@
     <string name="enqueue_stream">Sett i kø</string>
     <string name="clear_cookie_title">Tøm reCAPTCHA-kaker</string>
     <string name="recaptcha_cookies_cleared">reCAPTCHA-kaker har blitt slettet</string>
-    <string name="clear_cookie_summary">Tøm kaker som NewPipe lagrer når du løser en reCAPTCHA</string>
+    <string name="clear_cookie_summary">Tøm kaker som Muzik QI Pro lagrer når du løser en reCAPTCHA</string>
     <string name="notification_colorize_summary">La Android tilpasse varselets farge i henhold til hovedfargen i miniatyrbildet (merk at dette ikke er tilgjengelig på alle enheter)</string>
     <string name="notification_colorize_title">Fargelegg merknad</string>
     <string name="show_thumbnail_summary">Bruk miniatyrbilde som bakgrunn for både låseskjerm og merknader</string>
@@ -540,11 +540,11 @@
     <string name="open_with">Åpne med</string>
     <string name="crash_the_app">Krasj programmet</string>
     <string name="restricted_video_no_stream">Denne videoen er aldersbegrenset.
-\nSom følge av YouTube sin praksis med slike har ikke NewPipe tilgang til videostrømmene, og kan derfor ikke spille den.</string>
-    <string name="paid_content">Innholdet er kun tilgjengelig for brukere som har betalt, så det kan ikke strømmes eller lastes ned av NewPipe.</string>
-    <string name="private_content">Innholdet er privat, så det kan ikke strømmes eller lastes ned av NewPipe.</string>
-    <string name="youtube_music_premium_content">Videoen er kun tilgjengelig for YouTube Music Premium-medlemmer, så den kan ikke strømmes eller lastes ned av NewPipe.</string>
-    <string name="soundcloud_go_plus_content">Dette er et spor fra SoundCloud Go+, ihvertfall i ditt land, så det kan ikke strømmes eller lastes ned av NewPipe.</string>
+\nSom følge av YouTube sin praksis med slike har ikke Muzik QI Pro tilgang til videostrømmene, og kan derfor ikke spille den.</string>
+    <string name="paid_content">Innholdet er kun tilgjengelig for brukere som har betalt, så det kan ikke strømmes eller lastes ned av Muzik QI Pro.</string>
+    <string name="private_content">Innholdet er privat, så det kan ikke strømmes eller lastes ned av Muzik QI Pro.</string>
+    <string name="youtube_music_premium_content">Videoen er kun tilgjengelig for YouTube Music Premium-medlemmer, så den kan ikke strømmes eller lastes ned av Muzik QI Pro.</string>
+    <string name="soundcloud_go_plus_content">Dette er et spor fra SoundCloud Go+, ihvertfall i ditt land, så det kan ikke strømmes eller lastes ned av Muzik QI Pro.</string>
     <string name="georestricted_content">Innholdet er ikke tilgjengelig i din region.</string>
     <string name="download_has_started">Nedlastingen har startet</string>
     <string name="select_night_theme_toast">Du kan velge din favorittnattdrakt nedenfor</string>
@@ -622,7 +622,7 @@
     <string name="detail_pinned_comment_view_description">Festet kommentar</string>
     <string name="error_report_channel_name">Feilrapport-merknad</string>
     <string name="error_report_channel_description">Merknader for innrapportering av feil</string>
-    <string name="error_report_notification_title">NewPipe-feil. Trykk for å rapportere.</string>
+    <string name="error_report_notification_title">Muzik QI Pro-feil. Trykk for å rapportere.</string>
     <string name="create_error_notification">Opprett en feilmerknad</string>
     <string name="show_error_snackbar">Vis et feil-alternativsfelt</string>
     <string name="no_appropriate_file_manager_message">Installer en filbehandler først, eller skru av «%s» i nedlastingsinnstillingene.</string>

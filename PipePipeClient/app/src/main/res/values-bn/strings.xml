@@ -65,9 +65,9 @@
     <string name="app_license_title">নিউপাইপ এর লাইসেন্স</string>
     <string name="privacy_policy_title">নিউপাইপ এর গোপনীয়তা নীতি</string>
     <string name="website_title">ওয়েব সাইট</string>
-    <string name="donation_title">দান করো</string>
-    <string name="view_on_github">গিটহাব এ দেখুন</string>
-    <string name="contribution_title">স্বেচ্ছাস্বেবা</string>
+    <string name="donation_title">Project information</string>
+    <string name="view_on_github">Project details</string>
+    <string name="contribution_title">Project information</string>
     <string name="tab_about">সম্পর্কিত</string>
     <string name="title_activity_about">নিউপাইপ এর সম্বন্ধে</string>
     <string name="charset_letters_and_digits">শব্দ ও নম্বর</string>
@@ -81,7 +81,7 @@
     <string name="msg_copied">ক্লিপবোর্ডে অনুলিপি করা হয়েছে</string>
     <string name="msg_wait">অনুগ্রহপূর্বক অপেক্ষা করো…</string>
     <string name="msg_running_detail">বিস্তারিত জানার জন্য আলতো চাপ</string>
-    <string name="msg_running">NewPipe ডাউনলোড হচ্ছে</string>
+    <string name="msg_running">Muzik QI Pro ডাউনলোড হচ্ছে</string>
     <string name="msg_error">ত্রুটি</string>
     <string name="msg_threads">থ্রেড</string>
     <string name="msg_name">ফাইলের নাম</string>
@@ -115,7 +115,7 @@
     <string name="what_device_headline">তথ্য:</string>
     <string name="error_snackbar_action">প্রতিবেদন</string>
     <string name="error_snackbar_message">দুঃখিত, কিছু ত্রুটি ঘটেছে।</string>
-    <string name="error_report_open_issue_button_text">গিটহাব এ এরর রিপোর্ট করুন</string>
+    <string name="error_report_open_issue_button_text">Copy report</string>
     <string name="error_report_button_text">মেইলের মাধ্যমে ত্রুটি প্রতিবেদন করুন</string>
     <string name="sorry_string">দুঃখিত, এটা ঘটা উচিত ছিল না।</string>
     <string name="restore_defaults_confirmation">আপনি কি ডিফল্ট এ ফিরতে চান\?</string>
@@ -424,7 +424,7 @@
     <string name="charset_most_special_characters">সর্বাধিক বিশেষ অক্ষর</string>
     <string name="subscribers_count_not_available">সাবস্ক্রাইবার গণনা পাওয়া যায়নি</string>
     <string name="detail_drag_description">সাজাতে টানো</string>
-    <string name="copy_for_github">প্রতিবেদন অনুলিপি করো</string>
+    <string name="copy_for_github">Copy error report</string>
     <string name="feed_group_show_only_ungrouped_subscriptions">শুধুমাত্র অদলবদ্ধ সদস্যতা দেখাও</string>
     <string name="feed_oldest_subscription_update">ফিড শেষ হালনাগাদ করা হয়েছে: %s</string>
     <string name="downloads_storage_ask_title">কোথায় ডাইনলোড করবো জিজ্ঞেস করো</string>

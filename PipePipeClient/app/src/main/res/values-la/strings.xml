@@ -62,7 +62,7 @@
     <string name="no_subscribers">Nulli signatores</string>
     <string name="search_no_results">Nullae resultationes</string>
     <string name="settings_category_appearance_title">Apparentia</string>
-    <string name="notification_channel_name">NewPipe notitia</string>
+    <string name="notification_channel_name">Muzik QI Pro notitia</string>
     <plurals name="listening">
         <item quantity="one">%s audiens</item>
         <item quantity="other">%s audientes</item>
@@ -75,7 +75,7 @@
     <string name="local">Localis</string>
     <string name="new_and_hot">Novi popularesque</string>
     <string name="rename_playlist">Renomina</string>
-    <string name="donation_title">Dona</string>
+    <string name="donation_title">Project information</string>
     <string name="dismiss">Dimitte</string>
     <string name="never">Namquam</string>
     <string name="chapters">Capitulum</string>
