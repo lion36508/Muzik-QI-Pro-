@@ -364,6 +364,7 @@ private fun SearchPage(
     var handler by remember { mutableStateOf<SearchQueryHandler?>(null) }
     var nextPage by remember { mutableStateOf<Page?>(null) }
     var resultsServiceId by remember { mutableStateOf(serviceId) }
+    var resultFilter by rememberSaveable { mutableStateOf("All") }
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -448,6 +449,15 @@ private fun SearchPage(
         }
     }
 
+    val visibleResults = results.filter { item ->
+        when (resultFilter) {
+            "Videos" -> item.infoType == InfoItem.InfoType.STREAM
+            "Channels" -> item.infoType == InfoItem.InfoType.CHANNEL
+            "Playlists" -> item.infoType == InfoItem.InfoType.PLAYLIST
+            else -> true
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -464,6 +474,15 @@ private fun SearchPage(
                 onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) },
                 label = { Text("Bilibili") }
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("All", "Videos", "Channels", "Playlists").forEach { filter ->
+                FilterChip(
+                    selected = resultFilter == filter,
+                    onClick = { resultFilter = filter },
+                    label = { Text(filter) }
+                )
+            }
         }
         OutlinedTextField(
             value = query,
@@ -487,7 +506,7 @@ private fun SearchPage(
         if (error != null) {
             Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
-        if (!loading && results.isEmpty() && error == null) {
+        if (!loading && visibleResults.isEmpty() && error == null) {
             Text(
                 "Search YouTube or Bilibili to see results here.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -499,7 +518,7 @@ private fun SearchPage(
             contentPadding = PaddingValues(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(results, key = { it.url }) { item ->
+            items(visibleResults, key = { it.url }) { item ->
                 SearchResultItemCard(item = item, onClick = {
                     if (item is StreamInfoItem) {
                         NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
@@ -533,6 +552,14 @@ private fun SearchResultItemCard(item: InfoItem, onClick: () -> Unit) {
     if (item is StreamInfoItem) {
         StreamResultCard(item, onClick)
     } else {
+        val kind = when (item.infoType) {
+            InfoItem.InfoType.CHANNEL -> "Channel"
+            InfoItem.InfoType.PLAYLIST -> "Playlist"
+            InfoItem.InfoType.STAFF -> "Creator"
+            InfoItem.InfoType.COMMENT -> "Comment"
+            InfoItem.InfoType.BULLET_COMMENT -> "Live comment"
+            InfoItem.InfoType.STREAM -> "Video"
+        }
         Card(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -551,7 +578,7 @@ private fun SearchResultItemCard(item: InfoItem, onClick: () -> Unit) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "Creator or playlist",
+                        kind,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
