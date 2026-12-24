@@ -448,10 +448,6 @@
                 <data android:pathPrefix="/series/" />
             </intent-filter>
         </activity>
-        <service
-            android:name=".RouterActivity$FetcherService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
 
         <activity android:name=".views.YouTubeLoginWebViewActivity"
                   android:configChanges="orientation|screenSize"
