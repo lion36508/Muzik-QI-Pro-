@@ -25,7 +25,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          submodules: recursive
+          submodules: false
+
+      - name: Initialize pinned PipePipe sources for one-time vendoring
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f .gitmodules ]]; then
+            git submodule update --init --recursive
+          fi
 
       - name: Set up Temurin JDK 25
         uses: actions/setup-java@v6
@@ -56,7 +64,7 @@ jobs:
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Verify checked-out source revisions
+      - name: Verify exact PipePipe source revisions
         shell: bash
         run: |
           set -euo pipefail
@@ -65,10 +73,49 @@ jobs:
           test -f PipePipeClient/gradle/wrapper/gradle-wrapper.properties
           test -f PipePipeExtractor/build.gradle
           test -f PipePipeExtractor/gradle/wrapper/gradle-wrapper.properties
-          echo "PipePipeClient: $(git -C PipePipeClient rev-parse HEAD)"
-          echo "PipePipeExtractor: $(git -C PipePipeExtractor rev-parse HEAD)"
+          if [[ -f .gitmodules ]]; then
+            client_sha="$(git -C PipePipeClient rev-parse HEAD)"
+            extractor_sha="$(git -C PipePipeExtractor rev-parse HEAD)"
+            echo "PipePipeClient: $client_sha"
+            echo "PipePipeExtractor: $extractor_sha"
+            test "$client_sha" = "994c63ddd3596e713557ba0db6caec796c705f24"
+            test "$extractor_sha" = "3f0e7424adbfa2656668c7055dcbfe7aa81f1b27"
+          else
+            echo "PipePipe source trees are already vendored in this repository."
+          fi
           grep -q 'gradle-9.5.1-' PipePipeClient/gradle/wrapper/gradle-wrapper.properties
           grep -q 'languageVersion = JavaLanguageVersion.of(25)' PipePipeExtractor/build.gradle
+
+      - name: Flatten PipePipe sources into repository-owned directories
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -f .gitmodules ]]; then
+            git rm --cached --force PipePipeClient PipePipeExtractor
+            rm -f .gitmodules
+            find PipePipeClient PipePipeExtractor -name .git -prune -exec rm -rf {} +
+            cat > VENDORED_SOURCES.md <<'EOF'
+          # Vendored PipePipe source revisions
+
+          - PipePipeClient: https://github.com/InfinityLoop1308/PipePipeClient/tree/994c63ddd3596e713557ba0db6caec796c705f24
+          - PipePipeExtractor: https://github.com/InfinityLoop1308/PipePipeExtractor/tree/3f0e7424adbfa2656668c7055dcbfe7aa81f1b27
+
+          These source trees are vendored as ordinary files in this repository.
+          EOF
+            git add -f PipePipeClient PipePipeExtractor VENDORED_SOURCES.md
+            git add -A
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "vendor: flatten pinned PipePipe sources"
+            git push origin HEAD:main
+          else
+            test ! -e PipePipeClient/.git
+            test ! -e PipePipeExtractor/.git
+            echo "Source trees are already flattened."
+          fi
+          echo "BUILD_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Detect optional release-signing secrets
         id: signing
@@ -164,7 +211,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git tag --force latest-build "$GITHUB_SHA"
+          git tag --force latest-build "$BUILD_SHA"
           git push --force origin refs/tags/latest-build
 
       - name: Publish latest-build GitHub Release
@@ -174,7 +221,7 @@ jobs:
           tag_name: latest-build
           name: Muzik QI Pro — Latest Build
           body: |
-            Automated Muzik QI Pro build from commit ${{ github.sha }}.
+            Automated Muzik QI Pro build from commit ${{ env.BUILD_SHA }}.
 
             The primary APK is an ABI-specific installable build. Other ABI APKs are included under the release assets and workflow artifact.
           files: |
