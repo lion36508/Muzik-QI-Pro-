@@ -11,6 +11,9 @@ import kotlinx.coroutines.coroutineScope
 import java.util.Locale
 import androidx.compose.material.icons.filled.Mic
 import android.content.Context
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.content.Intent
 import android.util.Log
 import android.os.Bundle
@@ -55,6 +58,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
@@ -147,6 +151,10 @@ import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.util.NavigationHelper
 import org.schabi.newpipe.util.PermissionChecker
 import org.schabi.newpipe.util.ThemeHelper
+import us.shandian.giga.get.DownloadMission
+import us.shandian.giga.get.FinishedMission
+import us.shandian.giga.get.Mission
+import us.shandian.giga.service.DownloadManagerService
 
 private enum class MuzikTab { HOME, SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
 
@@ -208,6 +216,18 @@ private data class LibraryEntry(
     val url: String? = null,
     val playlistId: Long? = null,
     val serviceId: Int = ServiceList.YouTube.serviceId
+)
+
+private data class DownloadMissionRow(
+    val key: String,
+    val mission: Mission,
+    val title: String,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val isFinished: Boolean,
+    val isRunning: Boolean,
+    val isEnqueued: Boolean,
+    val errorCode: Int
 )
 
 private data class PlayerSnapshot(
@@ -2118,6 +2138,10 @@ private fun LibrarySectionPage(
     onOpenUrl: (String) -> Unit,
     onOpenPlaylist: (Long) -> Unit
 ) {
+    if (section == "downloads") {
+        DownloadsPage(modifier = modifier, onBack = onBack)
+        return
+    }
     val context = LocalContext.current
     var entries by remember(section) { mutableStateOf<List<LibraryEntry>>(emptyList()) }
     var loading by remember(section) { mutableStateOf(true) }
@@ -2194,9 +2218,7 @@ private fun LibrarySectionPage(
                     else -> emptyList()
                 }
             }
-            if (section == "downloads") {
-                error = "Download tasks are managed by the built-in transfer engine. The custom download list is not yet connected."
-            } else if (entries.isEmpty()) {
+            if (entries.isEmpty()) {
                 error = when (section) {
                     "subscriptions" -> "Your subscribed channels will appear here."
                     "history" -> "Watched videos will appear here."
@@ -2270,6 +2292,244 @@ private fun LibrarySectionPage(
             }
         }
     }
+}
+
+@Composable
+private fun DownloadsPage(
+    modifier: Modifier,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var binder by remember { mutableStateOf<DownloadManagerService.DownloadManagerBinder?>(null) }
+    var rows by remember { mutableStateOf<List<DownloadMissionRow>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var connectionError by remember { mutableStateOf<String?>(null) }
+
+    val serviceConnection = remember(context) {
+        object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                binder = service as? DownloadManagerService.DownloadManagerBinder
+                connectionError = if (binder == null) {
+                    "The download manager could not connect."
+                } else {
+                    null
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                binder = null
+                connectionError = "The download manager disconnected."
+            }
+        }
+    }
+
+    DisposableEffect(context, serviceConnection) {
+        val serviceIntent = Intent(context, DownloadManagerService::class.java)
+        runCatching { context.startService(serviceIntent) }
+        val bound = runCatching {
+            context.bindService(serviceIntent, serviceConnection, Context.BIND_AUTO_CREATE)
+        }.getOrDefault(false)
+        if (!bound) connectionError = "Could not connect to the download service."
+        onDispose {
+            if (bound) {
+                runCatching { context.unbindService(serviceConnection) }
+            }
+        }
+    }
+
+    LaunchedEffect(binder) {
+        loading = binder == null
+        while (currentCoroutineContext().isActive) {
+            val currentBinder = binder
+            if (currentBinder != null) {
+                try {
+                    val snapshot = withContext(Dispatchers.IO) {
+                        currentBinder.downloadManager.missionsSnapshot
+                    }
+                    rows = snapshot.mapIndexed { index, mission ->
+                        val storageName = runCatching { mission.storage?.name }.getOrNull().orEmpty()
+                        val title = storageName.ifBlank {
+                            mission.source?.substringBefore("?")?.substringAfterLast("/")?.ifBlank {
+                                "Download"
+                            } ?: "Download"
+                        }
+                        val isFinished = mission is FinishedMission
+                        val download = mission as? DownloadMission
+                        val total = if (download != null) {
+                            runCatching { download.length }.getOrDefault(mission.length)
+                                .coerceAtLeast(0L)
+                        } else {
+                            mission.length.coerceAtLeast(0L)
+                        }
+                        val done = if (download != null) {
+                            download.done.coerceAtLeast(0L)
+                        } else {
+                            runCatching { mission.storage?.length() }.getOrDefault(0L).coerceAtLeast(0L)
+                        }
+                        DownloadMissionRow(
+                            key = "${mission.timestamp}_$index_$title",
+                            mission = mission,
+                            title = title,
+                            downloadedBytes = done,
+                            totalBytes = total,
+                            isFinished = isFinished,
+                            isRunning = download?.running == true,
+                            isEnqueued = download?.enqueued == true,
+                            errorCode = download?.errCode ?: DownloadMission.ERROR_NOTHING
+                        )
+                    }
+                    connectionError = null
+                    loading = false
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (t: Throwable) {
+                    connectionError = userFacingError(context, t, R.string.muzik_detail_load_error)
+                    loading = false
+                }
+            }
+            delay(900)
+        }
+    }
+
+    BackHandler(enabled = true, onBack = onBack)
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Downloads", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "${rows.size} files · transfer engine connected",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { loading = true }) {
+                Icon(Icons.Default.Download, contentDescription = "Refresh downloads")
+            }
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (connectionError != null && rows.isEmpty()) {
+            Text(
+                connectionError!!,
+                modifier = Modifier.padding(18.dp),
+                color = MaterialTheme.colorScheme.error
+            )
+        } else if (rows.isEmpty() && !loading) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
+                Text("No downloads yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Downloads from videos will appear here, with live progress and controls.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(rows, key = { it.key }) { row ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    if (row.isFinished) Icons.Default.VideoLibrary else Icons.Default.Download,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(row.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    val status = when {
+                                        row.isFinished -> "Completed"
+                                        row.isRunning -> "Downloading"
+                                        row.isEnqueued -> "Queued"
+                                        row.errorCode != DownloadMission.ERROR_NOTHING -> "Needs attention · error ${row.errorCode}"
+                                        else -> "Paused"
+                                    }
+                                    Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (!row.isFinished && row.mission is DownloadMission) {
+                                    IconButton(onClick = {
+                                        val manager = binder?.downloadManager ?: return@IconButton
+                                        val download = row.mission
+                                        scope.launch(Dispatchers.IO) {
+                                            if (row.isRunning) manager.pauseMission(download)
+                                            else manager.resumeMission(download)
+                                        }
+                                    }) {
+                                        Icon(
+                                            if (row.isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (row.isRunning) "Pause download" else "Resume download"
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = {
+                                    val manager = binder?.downloadManager ?: return@IconButton
+                                    scope.launch(Dispatchers.IO) { manager.deleteMission(row.mission) }
+                                }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete download", tint = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            val progress = if (row.totalBytes > 0L) {
+                                (row.downloadedBytes.toFloat() / row.totalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            if (!row.isFinished) {
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(formatBytes(row.downloadedBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    if (row.isFinished) "Saved" else if (row.totalBytes > 0L) formatBytes(row.totalBytes) else "Size unknown",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var unit = "B"
+    for (candidate in units) {
+        value /= 1024.0
+        unit = candidate
+        if (value < 1024.0) break
+    }
+    return "%.1f %s".format(value, unit)
 }
 
 @Composable
