@@ -430,7 +430,12 @@ private fun MuzikApplication() {
                 }
             )
             MuzikTab.LIBRARY -> LibraryPage(Modifier.padding(padding))
-            MuzikTab.SETTINGS -> S@Composable
+            MuzikTab.SETTINGS -> SettingsPage(Modifier.padding(padding))
+        }
+    }
+}
+
+@Composable
 private fun PlayerMiniBar(
     snapshot: PlayerSnapshot,
     imageLoader: ImageLoader,
