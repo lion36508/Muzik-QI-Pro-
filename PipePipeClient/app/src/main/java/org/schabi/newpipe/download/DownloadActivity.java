@@ -28,15 +28,19 @@ public class DownloadActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
-        // Service
+        super.onCreate(savedInstanceState);
+        // Compatibility bridge only. The transfer manager runs headlessly; Muzik renders
+        // the queue, progress, pause/resume and delete controls.
+        startActivity(new Intent(this, org.schabi.newpipe.MuzikMainActivity.class)
+                .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_LIBRARY_SECTION, "downloads")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
+        return;
+
+        // The old MissionsFragment UI is intentionally not reachable.
         final Intent i = new Intent();
         i.setClass(this, DownloadManagerService.class);
         startService(i);
-
-        assureCorrectAppLanguage(this);
-        ThemeHelper.setTheme(this);
-
-        super.onCreate(savedInstanceState);
 
         final ActivityDownloaderBinding downloaderBinding =
                 ActivityDownloaderBinding.inflate(getLayoutInflater());
