@@ -77,10 +77,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.schabi.newpipe.DownloaderImpl
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
@@ -167,6 +170,20 @@ private fun MuzikApplication() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val playerHolder = remember { PlayerHolder.getInstance() }
+    val imageLoader = remember(context) {
+        val downloader = checkNotNull(DownloaderImpl.getInstance()) {
+            "Downloader must be initialized before the Compose launcher."
+        }
+        ImageLoader.Builder(context)
+            .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = { downloader.getClient() }
+                    )
+                )
+            }
+            .build()
+    }
     var playerSnapshot by remember { mutableStateOf<PlayerSnapshot?>(null) }
     var tab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
     var serviceId by rememberSaveable { mutableStateOf(ServiceList.YouTube.serviceId) }
@@ -291,6 +308,7 @@ private fun MuzikApplication() {
                 playerSnapshot?.let { snapshot ->
                     PlayerMiniBar(
                         snapshot = snapshot,
+                        imageLoader = imageLoader,
                         onExpand = { openLegacy(context, "player") },
                         onToggle = { playerHolder.player?.playPause() },
                         onNext = { playerHolder.player?.playNext() }
@@ -328,6 +346,7 @@ private fun MuzikApplication() {
         when (tab) {
             MuzikTab.HOME -> HomePage(
                 modifier = Modifier.padding(padding),
+                imageLoader = imageLoader,
                 onSearch = { selectedId, query ->
                     serviceId = selectedId
                     pendingQuery = query
@@ -336,6 +355,7 @@ private fun MuzikApplication() {
             )
             MuzikTab.SEARCH -> SearchPage(
                 modifier = Modifier.padding(padding),
+                imageLoader = imageLoader,
                 serviceId = serviceId,
                 onServiceChanged = { serviceId = it },
                 initialQuery = pendingQuery,
@@ -350,6 +370,7 @@ private fun MuzikApplication() {
 @Composable
 private fun PlayerMiniBar(
     snapshot: PlayerSnapshot,
+    imageLoader: ImageLoader,
     onExpand: () -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit
@@ -370,6 +391,7 @@ private fun PlayerMiniBar(
             AsyncImage(
                 model = snapshot.thumbnailUrl,
                 contentDescription = null,
+                imageLoader = imageLoader,
                 modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)),
                 contentScale = ContentScale.Crop
             )
@@ -414,6 +436,7 @@ private fun PlayerMiniBar(
 @Composable
 private fun HomePage(
     modifier: Modifier,
+    imageLoader: ImageLoader,
     onSearch: (Int, String) -> Unit
 ) {
     val context = LocalContext.current
@@ -525,7 +548,7 @@ private fun HomePage(
             }
         }
         items(feed?.items?.take(18).orEmpty(), key = { it.url }) { item ->
-            StreamResultCard(item = item, onClick = {
+            StreamResultCard(item = item, imageLoader = imageLoader, onClick = {
                 NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
             })
         }
@@ -571,6 +594,7 @@ private fun ServiceCard(
 @Composable
 private fun SearchPage(
     modifier: Modifier,
+    imageLoader: ImageLoader,
     serviceId: Int,
     onServiceChanged: (Int) -> Unit,
     initialQuery: String,
@@ -738,7 +762,7 @@ private fun SearchPage(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(visibleResults, key = { it.url }) { item ->
-                SearchResultItemCard(item = item, onClick = {
+                SearchResultItemCard(item = item, imageLoader = imageLoader, onClick = {
                     if (item is StreamInfoItem) {
                         NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
                     } else {
@@ -767,9 +791,13 @@ private fun SearchPage(
 }
 
 @Composable
-private fun SearchResultItemCard(item: InfoItem, onClick: () -> Unit) {
+private fun SearchResultItemCard(
+    item: InfoItem,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit
+) {
     if (item is StreamInfoItem) {
-        StreamResultCard(item, onClick)
+        StreamResultCard(item, imageLoader, onClick)
     } else {
         val kind = when (item.infoType) {
             InfoItem.InfoType.CHANNEL -> "Channel"
@@ -791,6 +819,7 @@ private fun SearchResultItemCard(item: InfoItem, onClick: () -> Unit) {
                 AsyncImage(
                     model = item.thumbnailUrl,
                     contentDescription = item.name,
+                    imageLoader = imageLoader,
                     modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)),
                     contentScale = ContentScale.Crop
                 )
@@ -808,7 +837,11 @@ private fun SearchResultItemCard(item: InfoItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StreamResultCard(item: StreamInfoItem, onClick: () -> Unit) {
+private fun StreamResultCard(
+    item: StreamInfoItem,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -821,6 +854,7 @@ private fun StreamResultCard(item: StreamInfoItem, onClick: () -> Unit) {
             AsyncImage(
                 model = item.thumbnailUrl,
                 contentDescription = item.name,
+                imageLoader = imageLoader,
                 modifier = Modifier.size(width = 120.dp, height = 82.dp).clip(RoundedCornerShape(12.dp)),
                 contentScale = ContentScale.Crop
             )
