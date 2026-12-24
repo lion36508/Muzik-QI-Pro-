@@ -228,6 +228,7 @@ class MuzikMainActivity : AppCompatActivity() {
         const val EXTRA_LIBRARY_SECTION = "com.muzikqi.pro.LIBRARY_SECTION"
         const val EXTRA_SETTINGS_SECTION = "com.muzikqi.pro.SETTINGS_SECTION"
         const val EXTRA_OPEN_PLAYER = "com.muzikqi.pro.OPEN_PLAYER"
+        const val EXTRA_OPEN_SETTINGS = "com.muzikqi.pro.OPEN_SETTINGS"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -309,6 +310,9 @@ private fun MuzikApplication() {
     val incomingShowPlayer = remember {
         launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_OPEN_PLAYER, false) ?: false
     }
+    val incomingShowSettings = remember {
+        launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_OPEN_SETTINGS, false) ?: false
+    }
     var pendingAutoPlay by rememberSaveable {
         mutableStateOf(incomingAutoPlay)
     }
@@ -343,6 +347,7 @@ private fun MuzikApplication() {
                 incomingQuery.isNotBlank() -> MuzikTab.SEARCH
                 incomingLibrarySection.isNotBlank() -> MuzikTab.LIBRARY
                 incomingSettingsSection.isNotBlank() -> MuzikTab.SETTINGS
+                incomingShowSettings -> MuzikTab.SETTINGS
                 incomingShowPlayer -> MuzikTab.PLAYER
                 else -> MuzikTab.HOME
             }
