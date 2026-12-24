@@ -13,7 +13,7 @@ The project combines a new Compose-based app shell with the existing PipePipe pl
 - **Settings** — dedicated entry points for playback, gestures, downloads, appearance, accounts, notifications, backup, filters, SponsorBlock, proxy, plugins, and advanced preferences.
 - **Playback** — the established ExoPlayer-based playback service, queue, media session, and background playback path.
 - **Downloads** — the existing download manager and post-processing pipeline.
-- **Bilibili networking** — a hostname-scoped DNS-over-HTTPS resolver for Bilibili service and media domains. YouTube and unrelated hosts retain the original resolver.
+- **Bilibili networking** — a hostname-scoped DNS-over-HTTPS resolver for Bilibili service/API domains, short links and media CDNs (`b23.tv`, `bilivideo.cn`, `mountaintoys.cn`, `hdslb.com`, `bilivideo.com`, plus Bilibili UPOS Akamai hosts). Other Akamai hosts, YouTube and unrelated services retain the original resolver.
 
 The new mini-player is a Compose control surface over the existing player service; it does not create a second media engine.
 

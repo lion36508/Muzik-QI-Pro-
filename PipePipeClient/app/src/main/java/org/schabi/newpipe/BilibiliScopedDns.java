@@ -19,8 +19,11 @@ final class BilibiliScopedDns implements Dns {
     private static final String[] BILIBILI_DOMAINS = {
             "bilibili.com",
             "biliapi.net",
+            "b23.tv",
             "bilivideo.com",
+            "bilivideo.cn",
             "hdslb.com",
+            "mountaintoys.cn",
     };
 
     private final Dns originalDns;
@@ -55,6 +58,9 @@ final class BilibiliScopedDns implements Dns {
                 return true;
             }
         }
-        return false;
+
+        // Bilibili's UPOS media CDN uses an Akamai hostname. Do not route all
+        // *.akamaized.net hosts through DoH because Akamai is shared by other services.
+        return normalized.startsWith("upos-") && normalized.endsWith(".akamaized.net");
     }
 }

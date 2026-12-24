@@ -27,6 +27,10 @@ public class BilibiliScopedDnsTest {
         assertTrue(BilibiliScopedDns.isBilibiliHost("i2.hdslb.com"));
         assertTrue(BilibiliScopedDns.isBilibiliHost("upos-sz-mirrorcos.bilivideo.com"));
         assertTrue(BilibiliScopedDns.isBilibiliHost("api.biliapi.net"));
+        assertTrue(BilibiliScopedDns.isBilibiliHost("b23.tv"));
+        assertTrue(BilibiliScopedDns.isBilibiliHost("upos-sz-mirrorcos.bilivideo.cn"));
+        assertTrue(BilibiliScopedDns.isBilibiliHost("edge.mountaintoys.cn"));
+        assertTrue(BilibiliScopedDns.isBilibiliHost("upos-sz-mirrorakam.akamaized.net"));
     }
 
     @Test
@@ -35,6 +39,7 @@ public class BilibiliScopedDnsTest {
         assertFalse(BilibiliScopedDns.isBilibiliHost("googlevideo.com"));
         assertFalse(BilibiliScopedDns.isBilibiliHost("notbilibili.com"));
         assertFalse(BilibiliScopedDns.isBilibiliHost("bilibili.com.example.org"));
+        assertFalse(BilibiliScopedDns.isBilibiliHost("assets.akamaized.net"));
     }
 
     @Test
@@ -54,11 +59,27 @@ public class BilibiliScopedDnsTest {
 
         scopedDns.lookup("api.bilibili.com");
         scopedDns.lookup("i2.hdslb.com");
+        scopedDns.lookup("b23.tv");
+        scopedDns.lookup("upos-sz-mirrorcos.bilivideo.cn");
+        scopedDns.lookup("edge.mountaintoys.cn");
+        scopedDns.lookup("upos-sz-mirrorakam.akamaized.net");
         scopedDns.lookup("youtube.com");
         scopedDns.lookup("googlevideo.com");
+        scopedDns.lookup("assets.akamaized.net");
 
-        assertEquals(List.of("api.bilibili.com", "i2.hdslb.com"), dohLookups);
-        assertEquals(List.of("youtube.com", "googlevideo.com"), originalLookups);
+        assertEquals(List.of(
+                "api.bilibili.com",
+                "i2.hdslb.com",
+                "b23.tv",
+                "upos-sz-mirrorcos.bilivideo.cn",
+                "edge.mountaintoys.cn",
+                "upos-sz-mirrorakam.akamaized.net"
+        ), dohLookups);
+        assertEquals(List.of(
+                "youtube.com",
+                "googlevideo.com",
+                "assets.akamaized.net"
+        ), originalLookups);
     }
 
     @Test
