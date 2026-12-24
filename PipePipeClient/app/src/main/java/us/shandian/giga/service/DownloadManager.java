@@ -509,7 +509,20 @@ public class DownloadManager {
         if (currentStatus == mLastNetworkStatus) return;
 
         mLastNetworkStatus = currentStatus;
-        if (currentStatus == NetworkState.Unavailable) return;
+        if (currentStatus == NetworkState.Unavailable) {
+            // Stop active transfers promptly instead of leaving blocked sockets alive until
+            // their read timeout. pause() preserves the existing queue flag and resumable
+            // offsets/checkpoints; an explicitly paused task remains explicitly paused.
+            synchronized (this) {
+                for (DownloadMission mission : mMissionsPending) {
+                    if (!mission.running || mission.isPsRunning() || mission.isFinished()) {
+                        continue;
+                    }
+                    mission.pause();
+                }
+            }
+            return;
+        }
 
         if (!mSelfMissionsControl || updateOnly) {
             return;// don't touch anything without the user interaction
