@@ -15,6 +15,7 @@ NAME_ATTR = re.compile(r'\bname="([^"]+)"')
 TEXT_OVERRIDES = {
     "app_name": "Muzik QI Pro",
     "copy_for_github": "Copy error report",
+    "error_report_button_text": "Copy or share the error report.",
     "error_report_open_github_notice": "You can copy or share this report when requesting help.",
     "error_priority_notice": "Include a clear description and the steps that led to the error when sharing this report.",
     "error_report_open_issue_button_text": "Copy report",
