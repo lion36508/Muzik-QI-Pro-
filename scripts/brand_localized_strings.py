@@ -19,6 +19,10 @@ TRANSLATION_BASELINE_COMMIT = "0523a2069e03612537f2f8a154bf153e81d9d8c8"
 
 TEXT_OVERRIDES = {
     "app_name": "Muzik QI Pro",
+    "app_description_new": (
+        "An open-source Android app for discovering and playing videos from YouTube, "
+        "Bilibili and other supported services."
+    ),
     "copy_for_github": "Copy error report",
     "error_report_button_text": "Copy or share the error report.",
     "error_report_open_github_notice": "You can copy or share this report when requesting help.",
