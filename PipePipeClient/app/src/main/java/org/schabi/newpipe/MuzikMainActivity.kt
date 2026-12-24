@@ -2357,7 +2357,7 @@ private fun DownloadsPage(
                         val isFinished = mission is FinishedMission
                         val download = mission as? DownloadMission
                         val total = if (download != null) {
-                            runCatching { download.length }.getOrDefault(mission.length)
+                            runCatching { download.getLength() }.getOrDefault(mission.length)
                                 .coerceAtLeast(0L)
                         } else {
                             mission.length.coerceAtLeast(0L)
@@ -2368,7 +2368,7 @@ private fun DownloadsPage(
                             runCatching { mission.storage?.length() }.getOrDefault(0L).coerceAtLeast(0L)
                         }
                         DownloadMissionRow(
-                            key = "${mission.timestamp}_$index_$title",
+                            key = "${mission.timestamp}_${index}_$title",
                             mission = mission,
                             title = title,
                             downloadedBytes = done,
