@@ -1255,7 +1255,7 @@ private fun SearchPage(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (t: Throwable) {
-                Log.e("MuzikSearch", "Search request failed for service id $searchServiceId (\${t.javaClass.simpleName})", t)
+                Log.e("MuzikSearch", "Search request failed for service id $searchServiceId (${t.javaClass.simpleName})", t)
                 if (generation == searchGeneration && searchServiceId == serviceId) {
                     error = userFacingError(context, t, R.string.muzik_search_error)
                 }
@@ -1301,7 +1301,7 @@ private fun SearchPage(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (t: Throwable) {
-                Log.e("MuzikSearch", "Loading search continuation failed (\${t.javaClass.simpleName})", t)
+                Log.e("MuzikSearch", "Loading search continuation failed (${t.javaClass.simpleName})", t)
                 if (generation == searchGeneration && pageServiceId == serviceId && currentHandler === handler) {
                     error = userFacingError(context, t, R.string.muzik_search_more_error)
                 }
