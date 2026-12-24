@@ -132,24 +132,8 @@ public class ErrorActivity extends AppCompatActivity {
         addGuruMeditation();
         currentTimeStamp = CURRENT_TIMESTAMP_FORMATTER.format(LocalDateTime.now());
 
-        activityErrorBinding.errorReportEmailButton.setOnClickListener(v ->
-                openPrivacyPolicyDialog(this, "EMAIL"));
-
         activityErrorBinding.errorReportCopyButton.setOnClickListener(v ->
                 ShareUtils.copyToClipboard(this, buildMarkdown()));
-
-        activityErrorBinding.errorReportGitHubButton.setOnClickListener(v ->
-                openPrivacyPolicyDialog(this, "GITHUB"));
-
-        // a plugin failure is not PipePipe's to fix, so neither channel reaches the app
-        if (blamedPlugin != null) {
-            activityErrorBinding.errorReportGitHubButton
-                    .setText(R.string.error_report_plugin_button);
-            activityErrorBinding.errorReportGitHubButton
-                    .setOnClickListener(v -> openPluginIssueDialog());
-            activityErrorBinding.errorReportEmailButton
-                    .setOnClickListener(v -> openPluginIssueDialog());
-        }
 
         // normal bugreport
         buildInfo(errorInfo);
@@ -231,46 +215,6 @@ public class ErrorActivity extends AppCompatActivity {
         } else {
             return false;
         }
-    }
-
-    private void openPrivacyPolicyDialog(final Context context, final String action) {
-        if (action.equals("EMAIL")) { // send on email
-            final Intent i = new Intent(Intent.ACTION_SENDTO)
-                    .setData(Uri.parse("mailto:")) // only email apps should handle this
-                    .putExtra(Intent.EXTRA_EMAIL, new String[]{ERROR_EMAIL_ADDRESS})
-                    .putExtra(Intent.EXTRA_SUBJECT, ERROR_EMAIL_SUBJECT
-                            + getString(R.string.app_name) + " "
-                            + BuildConfig.VERSION_NAME)
-                    .putExtra(Intent.EXTRA_TEXT, buildJson());
-            ShareUtils.openIntentInApp(context, i, true);
-        } else if (action.equals("GITHUB")) { // open the issue page of whoever owns the failure
-            ShareUtils.openUrlInBrowser(this, ERROR_GITHUB_ISSUE_URL, false);
-        }
-    }
-
-    /**
-     * Plugins are third party code, so their failures are not PipePipe issues. Send the
-     * user to the plugin's tracker, or tell them who to reach when it declares none.
-     */
-    private void openPluginIssueDialog() {
-        final String plugin = blamedPlugin.getName() + " " + blamedPlugin.getVersionName();
-        if (blamedPluginIssueUrl == null) {
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.error_report_plugin_title)
-                    .setMessage(getString(R.string.error_report_plugin_no_tracker,
-                            plugin, blamedPlugin.getAuthor()))
-                    .setPositiveButton(R.string.ok, null)
-                    .show();
-            return;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.error_report_plugin_title)
-                .setMessage(getString(R.string.error_report_plugin_message, plugin,
-                        blamedPluginIssueUrl))
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.error_report_plugin_open, (d, which) ->
-                        ShareUtils.openUrlInBrowser(this, blamedPluginIssueUrl, false))
-                .show();
     }
 
     private String formErrorText(final String[] el) {

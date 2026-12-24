@@ -115,19 +115,7 @@
                 android:layout_height="wrap_content"
                 android:inputType="" />
 
-            <Button
-                android:id="@+id/errorReportEmailButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/error_report_button_text" />
 
-            <org.schabi.newpipe.views.NewPipeTextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:layout_marginBottom="5dp"
-                android:text="@string/error_report_open_github_notice"
-                android:textStyle="bold" />
 
             <org.schabi.newpipe.views.NewPipeTextView
                     android:layout_width="match_parent"
@@ -143,11 +131,6 @@
                 android:layout_height="wrap_content"
                 android:text="@string/copy_for_github" />
 
-            <Button
-                android:id="@+id/errorReportGitHubButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/error_report_open_issue_button_text_new" />
 
         </LinearLayout>
     </ScrollView>
