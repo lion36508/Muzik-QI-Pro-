@@ -200,49 +200,33 @@ jobs:
         run: |
           ./gradlew assembleDebug testDebugUnitTest -x lint --no-daemon --no-configuration-cache --stacktrace
 
-      - name: Prepare APK artifacts
+      - name: Prepare single universal APK
         shell: bash
         env:
           BUILD_VARIANT: ${{ steps.signing.outputs.enabled == 'true' && 'release' || 'debug' }}
         run: |
           set -euo pipefail
           output_dir="PipePipeClient/app/build/outputs/apk/$BUILD_VARIANT"
-          mapfile -d '' apks < <(find "$output_dir" -type f -name '*.apk' -print0)
-          if (( ${#apks[@]} == 0 )); then
-            echo "No APKs found in $output_dir" >&2
+          mapfile -d '' apks < <(find "$output_dir" -type f -name '*.apk' -print0 | sort -z)
+          if (( ${#apks[@]} != 1 )); then
+            printf 'Expected exactly one universal APK, found %s\\n' "${#apks[@]}" >&2
+            printf '%s\\n' "${apks[@]}" >&2
             exit 1
           fi
 
-          mkdir -p dist/abi
-          for apk in "${apks[@]}"; do
-            cp "$apk" "dist/abi/$(basename "$apk")"
-          done
-
-          primary=""
-          # Prefer the true all-ABI APK; use arm64 only as a defensive fallback.
-          for apk in "${apks[@]}"; do
-            if [[ "$apk" == *universal*.apk ]]; then
-              primary="$apk"
-              break
-            fi
-          done
-          if [[ -z "$primary" ]]; then
-            for apk in "${apks[@]}"; do
-              if [[ "$apk" == *arm64-v8a*.apk ]]; then
-                primary="$apk"
-                break
-              fi
-            done
-          fi
-          if [[ -z "$primary" ]]; then
-            primary="${apks[0]}"
+          primary="${apks[0]}"
+          if [[ "$primary" != *universal*.apk ]]; then
+            echo "The only APK is not named as a universal build: $primary" >&2
+            exit 1
           fi
 
-          app_version="$(sed -nE "s/.*appVersionName[[:space:]]*=[[:space:]]*['\"]([^'\"]+)['\"].*/\\1/p" PipePipeClient/app/build.gradle | head -n1)"
+          app_version="$(sed -nE "s/.*appVersionName[[:space:]]*=[[:space:]]*['\\\"]([^'\\\"]+)['\\\"].*/\\\\1/p" PipePipeClient/app/build.gradle | head -n1)"
           if [[ -z "$app_version" ]]; then
             echo "Could not read appVersionName from app/build.gradle" >&2
             exit 1
           fi
+
+          mkdir -p dist
           primary_name="Muzik_QI_Pro_v${app_version}.apk"
           cp "$primary" "dist/$primary_name"
           (
@@ -252,9 +236,9 @@ jobs:
           printf 'Muzik QI Pro build commit: %s\\n' "$BUILD_SHA" > dist/BUILD_INFO.txt
           echo "APP_VERSION=$app_version" >> "$GITHUB_ENV"
           echo "PRIMARY_APK_NAME=$primary_name" >> "$GITHUB_ENV"
-          echo "Primary APK source: $primary"
-          echo "Primary APK name: $primary_name"
-          ls -lh dist dist/abi
+          echo "Universal APK: $primary"
+          echo "Published APK: $primary_name"
+          ls -lh dist
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
@@ -292,29 +276,31 @@ jobs:
           body: |
             Automated Muzik QI Pro build from commit ${{ env.BUILD_SHA }}.
 
-            The primary APK is the universal all-ABI installable build. ABI-specific APKs, checksum and BUILD_INFO.txt are also included.
+            One universal all-ABI Muzik QI Pro APK is published. Separate ABI-specific APKs are intentionally disabled.
           files: |
             dist/${{ env.PRIMARY_APK_NAME }}
-            dist/abi/*.apk
             dist/SHA256SUMS.txt
             dist/BUILD_INFO.txt
           overwrite_files: true
           fail_on_unmatched_files: true
           prerelease: ${{ steps.signing.outputs.enabled != 'true' }}
 
-      - name: Remove legacy PipePipe release assets
-        if: success()
+      - name: Remove obsolete APK assets
+        if: success() && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PRIMARY_APK_NAME: ${{ env.PRIMARY_APK_NAME }}
         run: |
           set -euo pipefail
           release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/latest-build" --jq '.id')"
-          mapfile -t legacy_asset_ids < <(
-            gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" \
-              --jq '.[] | select(.name | startswith("PipePipe_")) | .id'
+          while IFS=$'\\t' read -r asset_id asset_name; do
+            [[ -n "$asset_id" ]] || continue
+            if [[ "$asset_name" == *.apk && "$asset_name" != "$PRIMARY_APK_NAME" ]]; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+              echo "Removed duplicate APK asset: $asset_name"
+            fi
+          done < <(
+            gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" \\
+              --jq '.[] | [.id, .name] | @tsv'
           )
-          for asset_id in "${legacy_asset_ids[@]}"; do
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
-            echo "Removed legacy release asset id=$asset_id"
-          done

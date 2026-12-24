@@ -21,7 +21,7 @@ The new mini-player is a Compose control surface over the existing player servic
 
 [Download the universal APK](https://github.com/lion36508/Muzik-QI-Pro-/releases/download/latest-build/Muzik_QI_Pro_v1.0.0.apk)
 
-The release also contains ABI-specific APKs and a SHA-256 checksum file. The current automated build is an installable **debug-signed** APK. A production release signature requires the repository's release-keystore secrets to be configured in GitHub Actions.
+The release contains exactly one universal APK for all supported device ABIs, plus a SHA-256 checksum and build information. The current automated build is an installable **debug-signed** APK. A production release signature requires the repository's release-keystore secrets to be configured in GitHub Actions.
 
 ## Build from source
 
