@@ -556,6 +556,7 @@ private fun ExternalDetailPage(
         val page = detailItem.nextPage ?: return
         if (loadingMore) return
         loadingMore = true
+        error = null
         detailScope.launch {
             try {
                 val more = withContext(Dispatchers.IO) {
@@ -701,7 +702,17 @@ private fun ExternalDetailPage(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { retryGeneration += 1 }, enabled = !loading) {
+                    Button(
+                        onClick = {
+                            val currentDetail = detail
+                            if (currentDetail?.nextPage != null) {
+                                loadMore(currentDetail)
+                            } else {
+                                retryGeneration += 1
+                            }
+                        },
+                        enabled = !loading && !loadingMore
+                    ) {
                         Text(stringResource(R.string.retry))
                     }
                 }
@@ -1014,7 +1025,12 @@ private fun HomePage(
             }
             if (feedError != null) {
                 Text(feedError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                Button(onClick = { retryGeneration += 1 }, enabled = !loading) {
+                Button(
+                    onClick = {
+                        if (feed?.nextPage != null) loadMoreFeed() else retryGeneration += 1
+                    },
+                    enabled = !loading && !loadingMore
+                ) {
                     Text(stringResource(R.string.retry))
                 }
             } else if (loading) {
@@ -1288,7 +1304,16 @@ private fun SearchPage(
         }
         if (error != null) {
             Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = { submitSearch() }, enabled = query.isNotBlank() && !loading) {
+            Button(
+                onClick = {
+                    if (handler != null && nextPage != null && results.isNotEmpty()) {
+                        loadMore()
+                    } else {
+                        submitSearch()
+                    }
+                },
+                enabled = query.isNotBlank() && !loading && !loadingMore
+            ) {
                 Text(stringResource(R.string.retry))
             }
         }
