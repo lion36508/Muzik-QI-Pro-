@@ -681,6 +681,9 @@ private fun SettingsPage(modifier: Modifier) {
             LibraryAction("SponsorBlock", "Configure sponsored segment skipping", Icons.Default.Settings) {
                 openSettingsScreen(context, "sponsorblock")
             }
+            LibraryAction("Network & proxy", "Access token and proxy settings", Icons.Default.Settings) {
+                openSettingsScreen(context, "proxy")
+            }
             LibraryAction("Plugins", "Manage supported extractor plugins", Icons.Default.Settings) {
                 openSettingsScreen(context, "plugins")
             }

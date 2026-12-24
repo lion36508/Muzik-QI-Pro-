@@ -259,6 +259,8 @@ public class SettingsActivity extends AppCompatActivity implements
                 return new FilterSettingsFragment();
             case "sponsorblock":
                 return new SponsorBlockSettingsFragment();
+            case "proxy":
+                return new ProxySettingsFragment();
             case "plugins":
                 return new PluginSettingsFragment();
             case "advanced":
