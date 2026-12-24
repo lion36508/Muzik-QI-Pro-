@@ -1679,6 +1679,14 @@ public final class Player {
         return isAudioOnly;
     }
 
+    /**
+     * Whether a video player is currently using its audio-only background source.
+     * This is distinct from PlayerType.AUDIO: the player can retain VIDEO type while minimized.
+     */
+    public boolean isAudioOnlyPlayback() {
+        return isAudioOnly;
+    }
+
     void setAudioOnly(final boolean audioOnly) {
         isAudioOnly = audioOnly;
     }

@@ -496,6 +496,7 @@ private fun pauseVideoPlayback(player: Player?) {
     // Audio-only playback may continue in the background; visual video/popup playback must pause.
     if (player != null
         && player.playerType != PlayerService.PlayerType.AUDIO
+        && !player.isAudioOnlyPlayback()
         && player.playWhenReady
     ) {
         player.pause()
