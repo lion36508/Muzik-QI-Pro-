@@ -330,25 +330,28 @@ private fun MuzikApplication() {
                 playerSnapshot = null
             } else {
                 val metadata = player.currentMetadata
-                playerSnapshot = if (metadata != null
-                    && metadata.title.isNotBlank() && metadata.title != "Placeholder") {
-                    PlayerSnapshot(
-                        title = metadata.title,
-                        uploader = metadata.uploader,
-                        thumbnailUrl = metadata.thumbnailUrl,
-                        isPlaying = player.isPlaying,
-                        currentProgress = player.currentPosition
-                            .coerceAtLeast(0L)
-                            .coerceAtMost(Int.MAX_VALUE.toLong())
-                            .toInt(),
-                        duration = player.duration
-                            .coerceAtLeast(0L)
-                            .coerceAtMost(Int.MAX_VALUE.toLong())
-                            .toInt()
-                    )
-                } else {
-                    playerSnapshot = null
-                }
+                val snapshot: PlayerSnapshot? =
+                    if (metadata != null
+                        && metadata.title.isNotBlank()
+                        && metadata.title != "Placeholder") {
+                        PlayerSnapshot(
+                            title = metadata.title,
+                            uploader = metadata.uploader,
+                            thumbnailUrl = metadata.thumbnailUrl,
+                            isPlaying = player.isPlaying,
+                            currentProgress = player.currentPosition
+                                .coerceAtLeast(0L)
+                                .coerceAtMost(Int.MAX_VALUE.toLong())
+                                .toInt(),
+                            duration = player.duration
+                                .coerceAtLeast(0L)
+                                .coerceAtMost(Int.MAX_VALUE.toLong())
+                                .toInt()
+                        )
+                    } else {
+                        null
+                    }
+                playerSnapshot = snapshot
             }
             delay(500)
         }
