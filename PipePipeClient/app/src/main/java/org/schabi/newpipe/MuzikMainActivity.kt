@@ -105,7 +105,8 @@ import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
-import org.schabi.newpipe.player.helper.PlayerHolder
+import org.schabi.newpipe.player.Player
+import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.settings.SettingsActivity
 import org.schabi.newpipe.util.NavigationHelper
@@ -218,7 +219,12 @@ private fun MuzikApplication() {
     val incomingQuery = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY).orEmpty() }
     val incomingAutoPlay = remember { launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false) ?: false }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val playerHolder = remember { PlayerHolder.getInstance() }
+    var observedPlayer by remember { mutableStateOf<Player?>(null) }
+    val playerObserver = remember(context) {
+        ReadOnlyPlayerServiceObserver(context.applicationContext) { player ->
+            observedPlayer = player
+        }
+    }
     val imageLoader = remember(context) {
         val downloader = checkNotNull(DownloaderImpl.getInstance()) {
             "Downloader must be initialized before the Compose launcher."
@@ -276,39 +282,47 @@ private fun MuzikApplication() {
         }
     }
 
-    // Read the current player without registering over PlayerHolder's single legacy UI listener.
-    // This keeps the existing video fragment, notification and media-session callbacks intact.
-    LaunchedEffect(isResumed, playerHolder) {
+    // This observer owns a separate binding and never touches PlayerHolder's legacy listener.
+    // It binds only to an already-running PlayerService (without BIND_AUTO_CREATE), and releases
+    // that binding whenever the Compose shell is paused or disposed.
+    DisposableEffect(isResumed, playerObserver) {
         if (isResumed) {
-            // Bind only to a PlayerService which is already running. This does not create an
-            // idle ExoPlayer instance and does not replace PlayerHolder's legacy listener.
-            if (playerHolder.player == null && !playerHolder.isBound()) {
-                playerHolder.bindToExistingService()
+            playerObserver.bind()
+        }
+        onDispose {
+            playerObserver.unbind()
+        }
+    }
+
+    LaunchedEffect(isResumed, observedPlayer) {
+        if (!isResumed || observedPlayer == null) {
+            playerSnapshot = null
+            return@LaunchedEffect
+        }
+
+        while (isResumed) {
+            val player = observedPlayer
+            val metadata = player?.currentMetadata
+            playerSnapshot = if (player != null && metadata != null
+                && metadata.title.isNotBlank() && metadata.title != "Placeholder") {
+                PlayerSnapshot(
+                    title = metadata.title,
+                    uploader = metadata.uploader,
+                    thumbnailUrl = metadata.thumbnailUrl,
+                    isPlaying = player.isPlaying,
+                    currentProgress = player.currentPosition
+                        .coerceAtLeast(0L)
+                        .coerceAtMost(Int.MAX_VALUE.toLong())
+                        .toInt(),
+                    duration = player.duration
+                        .coerceAtLeast(0L)
+                        .coerceAtMost(Int.MAX_VALUE.toLong())
+                        .toInt()
+                )
+            } else {
+                null
             }
-            while (isResumed) {
-                val player = playerHolder.player
-                val metadata = player?.currentMetadata
-                playerSnapshot = if (player != null && metadata != null
-                    && metadata.title.isNotBlank() && metadata.title != "Placeholder") {
-                    PlayerSnapshot(
-                        title = metadata.title,
-                        uploader = metadata.uploader,
-                        thumbnailUrl = metadata.thumbnailUrl,
-                        isPlaying = player.isPlaying,
-                        currentProgress = player.currentPosition
-                            .coerceAtLeast(0L)
-                            .coerceAtMost(Int.MAX_VALUE.toLong())
-                            .toInt(),
-                        duration = player.duration
-                            .coerceAtLeast(0L)
-                            .coerceAtMost(Int.MAX_VALUE.toLong())
-                            .toInt()
-                    )
-                } else {
-                    null
-                }
-                delay(500)
-            }
+            delay(500)
         }
     }
 
@@ -321,8 +335,8 @@ private fun MuzikApplication() {
                         snapshot = snapshot,
                         imageLoader = imageLoader,
                         onExpand = { openLegacy(context, "player") },
-                        onToggle = { playerHolder.player?.playPause() },
-                        onNext = { playerHolder.player?.playNext() }
+                        onToggle = { observedPlayer?.playPause() },
+                        onNext = { observedPlayer?.playNext() }
                     )
                 }
                 NavigationBar {
