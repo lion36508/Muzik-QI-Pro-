@@ -154,8 +154,9 @@ public class DownloadManagerService extends Service {
 
         mManager = new DownloadManager(this, mHandler, loadMainVideoStorage(), loadMainAudioStorage());
 
-        Intent openDownloadListIntent = new Intent(this, DownloadActivity.class)
-                .setAction(Intent.ACTION_MAIN);
+        Intent openDownloadListIntent = new Intent(this, org.schabi.newpipe.MuzikMainActivity.class)
+                .setAction(Intent.ACTION_MAIN)
+                .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_LIBRARY_SECTION, "downloads");
 
         mOpenDownloadList = PendingIntent.getActivity(this, 0,
                 openDownloadListIntent,
