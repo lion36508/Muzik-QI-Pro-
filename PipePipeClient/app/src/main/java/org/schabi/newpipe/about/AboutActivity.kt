@@ -94,15 +94,45 @@ class AboutActivity : AppCompatActivity() {
         }
     }
 
+    class PrivacyFragment : Fragment() {
+        override fun onCreateView(
+            inflater: LayoutInflater,
+            container: ViewGroup?,
+            savedInstanceState: Bundle?
+        ): View {
+            val body = TextView(requireContext()).apply {
+                text = listOf(
+                    getString(R.string.privacy_intro_new),
+                    getString(R.string.privacy_services_new),
+                    getString(R.string.privacy_dns_new),
+                    getString(R.string.privacy_storage_new),
+                    getString(R.string.privacy_reports_new),
+                    getString(R.string.privacy_disclaimer_new)
+                ).joinToString("\n\n")
+                textSize = 15f
+                setTextIsSelectable(true)
+                val inset = (20 * resources.displayMetrics.density).toInt()
+                setPadding(inset, inset, inset, inset)
+            }
+            return ScrollView(requireContext()).apply {
+                isFillViewport = true
+                addView(body)
+            }
+        }
+    }
+
+
     private class AboutStateAdapter(fa: FragmentActivity) : FragmentStateAdapter(fa) {
         private val posAbout = 0
         private val posLicenses = 1
-        private val totalCount = 2
+        private val posPrivacy = 2
+        private val totalCount = 3
 
         override fun createFragment(position: Int): Fragment {
             return when (position) {
                 posAbout -> AboutFragment()
                 posLicenses -> LicensesFragment()
+                posPrivacy -> PrivacyFragment()
                 else -> throw IllegalArgumentException("Unknown position for ViewPager2")
             }
         }
@@ -115,6 +145,7 @@ class AboutActivity : AppCompatActivity() {
             return when (position) {
                 posAbout -> R.string.tab_about
                 posLicenses -> R.string.tab_licenses
+                posPrivacy -> R.string.tab_privacy_new
                 else -> throw IllegalArgumentException("Unknown position for ViewPager2")
             }
         }
