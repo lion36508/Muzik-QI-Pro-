@@ -384,6 +384,12 @@ private fun MuzikApplication() {
                     serviceId = selectedId
                     pendingQuery = query
                     tab = MuzikTab.SEARCH
+                },
+                onOpenDetail = { url ->
+                    pendingAutoPlay = false
+                    detailUrl = url
+                    detailReturnTab = MuzikTab.HOME
+                    tab = MuzikTab.DETAIL
                 }
             )
             MuzikTab.SEARCH -> SearchPage(
@@ -782,7 +788,8 @@ private fun HomePage(
     imageLoader: ImageLoader,
     serviceId: Int,
     onServiceChanged: (Int) -> Unit,
-    onSearch: (Int, String) -> Unit
+    onSearch: (Int, String) -> Unit,
+    onOpenDetail: (String) -> Unit
 ) {
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
@@ -950,7 +957,7 @@ private fun HomePage(
         }
         items(feed?.items.orEmpty(), key = { it.url }) { item ->
             StreamResultCard(item = item, imageLoader = imageLoader, onClick = {
-                NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                onOpenDetail(item.url)
             })
         }
         if (feed?.nextPage != null) {
@@ -1234,10 +1241,9 @@ private fun SearchPage(
         ) {
             items(visibleResults, key = { it.url }) { item ->
                 SearchResultItemCard(item = item, imageLoader = imageLoader, onClick = {
-                    if (item is StreamInfoItem) {
-                        NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
-                    } else if (
-                        item.infoType == InfoItem.InfoType.CHANNEL
+                    if (
+                        item.infoType == InfoItem.InfoType.STREAM
+                        || item.infoType == InfoItem.InfoType.CHANNEL
                         || item.infoType == InfoItem.InfoType.PLAYLIST
                     ) {
                         onOpenDetail(item.url)
