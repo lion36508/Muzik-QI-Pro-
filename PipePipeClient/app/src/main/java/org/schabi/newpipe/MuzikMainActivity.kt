@@ -1538,6 +1538,9 @@ private fun SettingsPage(modifier: Modifier) {
             LibraryAction(stringResource(R.string.muzik_settings_content), stringResource(R.string.muzik_settings_content_summary), Icons.Default.VideoLibrary) {
                 openSettingsScreen(context, "content")
             }
+            LibraryAction(stringResource(R.string.updates_setting_title), stringResource(R.string.updates_setting_description), Icons.Default.Info) {
+                openSettingsScreen(context, "updates")
+            }
         }
         item {
             Text(stringResource(R.string.muzik_settings_library_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
