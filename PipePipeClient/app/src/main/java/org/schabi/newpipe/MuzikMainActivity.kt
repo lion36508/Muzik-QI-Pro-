@@ -80,6 +80,7 @@ import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
+import org.schabi.newpipe.settings.SettingsActivity
 import org.schabi.newpipe.util.NavigationHelper
 import org.schabi.newpipe.util.ThemeHelper
 
@@ -616,17 +617,84 @@ private fun LibraryPage(modifier: Modifier) {
 @Composable
 private fun SettingsPage(modifier: Modifier) {
     val context = LocalContext.current
-    Column(
-        modifier = modifier.fillMaxSize().padding(20.dp),
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Playback, downloads, appearance and privacy controls.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LibraryAction("App settings", "Open all playback and app preferences", Icons.Default.Settings) {
-            openLegacy(context, "settings")
+        item {
+            Text(
+                "Settings",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "Tune playback, downloads, appearance and your library.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
-        LibraryAction("About Muzik QI Pro", "Version, licenses and app information", Icons.Default.Info) {
-            openLegacy(context, "about")
+        item {
+            Text("Playback", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LibraryAction("Playback & audio", "Quality, audio mode and player behavior", Icons.Default.Settings) {
+                openSettingsScreen(context, "playback")
+            }
+            LibraryAction("Gestures & controls", "Player gestures and control layout", Icons.Default.Settings) {
+                openSettingsScreen(context, "gestures")
+            }
+            LibraryAction("ExoPlayer", "Decoder and playback engine options", Icons.Default.Settings) {
+                openSettingsScreen(context, "exoplayer")
+            }
+        }
+        item {
+            Text("App experience", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LibraryAction("Appearance", "Theme, language and interface options", Icons.Default.Info) {
+                openSettingsScreen(context, "appearance")
+            }
+            LibraryAction("Notifications & feed", "Subscription feed and notification behavior", Icons.Default.Subscriptions) {
+                openSettingsScreen(context, "notifications")
+            }
+            LibraryAction("Content & language", "Preferred content and localization", Icons.Default.VideoLibrary) {
+                openSettingsScreen(context, "content")
+            }
+        }
+        item {
+            Text("Library & downloads", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LibraryAction("Downloads", "Storage location and download settings", Icons.Default.Download) {
+                openSettingsScreen(context, "downloads")
+            }
+            LibraryAction("Watch history", "History and cleanup behavior", Icons.Default.History) {
+                openSettingsScreen(context, "history")
+            }
+            LibraryAction("Backup & restore", "Export and restore app data", Icons.Default.LibraryMusic) {
+                openSettingsScreen(context, "backup")
+            }
+        }
+        item {
+            Text("Services & advanced", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            LibraryAction("Accounts", "YouTube, Bilibili and service sign-in", Icons.Default.Subscriptions) {
+                openSettingsScreen(context, "accounts")
+            }
+            LibraryAction("Content filters", "Filter channels and content", Icons.Default.VideoLibrary) {
+                openSettingsScreen(context, "filters")
+            }
+            LibraryAction("SponsorBlock", "Configure sponsored segment skipping", Icons.Default.Settings) {
+                openSettingsScreen(context, "sponsorblock")
+            }
+            LibraryAction("Plugins", "Manage supported extractor plugins", Icons.Default.Settings) {
+                openSettingsScreen(context, "plugins")
+            }
+            LibraryAction("Advanced", "Additional app and network options", Icons.Default.Settings) {
+                openSettingsScreen(context, "advanced")
+            }
+        }
+        item {
+            LibraryAction("All settings", "Open the complete preference index and search", Icons.Default.Settings) {
+                openLegacy(context, "settings")
+            }
+            LibraryAction("About Muzik QI Pro", "Version, licenses and app information", Icons.Default.Info) {
+                openLegacy(context, "about")
+            }
         }
     }
 }
@@ -654,6 +722,14 @@ private fun LibraryAction(
             }
         }
     }
+}
+
+
+private fun openSettingsScreen(context: Context, screen: String) {
+    context.startActivity(
+        Intent(context, SettingsActivity::class.java)
+            .putExtra(SettingsActivity.EXTRA_SETTINGS_SCREEN, screen)
+    )
 }
 
 private fun openLegacy(context: Context, destination: String) {

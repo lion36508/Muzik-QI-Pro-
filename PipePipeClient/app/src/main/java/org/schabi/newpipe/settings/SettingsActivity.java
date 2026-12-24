@@ -70,6 +70,7 @@ public class SettingsActivity extends AppCompatActivity implements
     public static final String EXTRA_CONTENT_FILTER = "content_filter";
     public static final String EXTRA_PLUGINS = "plugins";
     public static final String EXTRA_EXOPLAYER = "exoplayer";
+    public static final String EXTRA_SETTINGS_SCREEN = "com.muzikqi.pro.settings.SCREEN";
     /** Opens the account settings of the service with this id. */
     public static final String EXTRA_ACCOUNT_SERVICE_ID = "account_service_id";
     private static final String TAG = "SettingsActivity";
@@ -119,7 +120,10 @@ public class SettingsActivity extends AppCompatActivity implements
             }
         } else {
             final Fragment initialFragment;
-            if (getIntent().hasExtra(EXTRA_ACCOUNT_SERVICE_ID)) {
+            if (getIntent().hasExtra(EXTRA_SETTINGS_SCREEN)) {
+                initialFragment = createSettingsFragment(
+                        getIntent().getStringExtra(EXTRA_SETTINGS_SCREEN));
+            } else if (getIntent().hasExtra(EXTRA_ACCOUNT_SERVICE_ID)) {
                 initialFragment = createAccountSettingsFragment(
                         getIntent().getIntExtra(EXTRA_ACCOUNT_SERVICE_ID, -1));
             } else if (getIntent().getBooleanExtra(EXTRA_PLUGINS, false)) {
@@ -225,6 +229,45 @@ public class SettingsActivity extends AppCompatActivity implements
             return () -> PluginAccountSettingsFragment.Companion.newInstance(serviceId);
         }
         return null;
+    }
+
+    @NonNull
+    private static Fragment createSettingsFragment(@Nullable final String screen) {
+        if (screen == null) {
+            return new MainSettingsFragment();
+        }
+        switch (screen) {
+            case "playback":
+                return new VideoAudioSettingsFragment();
+            case "gestures":
+                return new GestureSettingsFragment();
+            case "downloads":
+                return new DownloadSettingsFragment();
+            case "appearance":
+                return new AppearanceSettingsFragment();
+            case "history":
+                return new HistorySettingsFragment();
+            case "content":
+                return new ContentSettingsFragment();
+            case "accounts":
+                return new AccountSettingsFragment();
+            case "notifications":
+                return new NotificationsSettingsFragment();
+            case "backup":
+                return new BackupSettingsFragment();
+            case "filters":
+                return new FilterSettingsFragment();
+            case "sponsorblock":
+                return new SponsorBlockSettingsFragment();
+            case "plugins":
+                return new PluginSettingsFragment();
+            case "advanced":
+                return new AdvancedSettingsFragment();
+            case "exoplayer":
+                return new ExoPlayerSettingsFragment();
+            default:
+                return new MainSettingsFragment();
+        }
     }
 
     private Fragment instantiateFragment(@NonNull final String className) {
