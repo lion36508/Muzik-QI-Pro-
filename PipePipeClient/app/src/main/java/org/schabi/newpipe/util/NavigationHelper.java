@@ -152,7 +152,7 @@ public final class NavigationHelper {
         // player control and attaches only the video surface; never launch the upstream player UI.
         final boolean resumePlayback = switchingPlayers
                 ? PlayerHolder.getInstance().isPlaying()
-                : PlayerHelper.isAutoplayAllowedByUser(context);
+                : true;
         final Intent intent = getPlayerIntent(
                 context, DeviceUtils.getPlayerServiceClass(), playQueue, false, resumePlayback);
         ContextCompat.startForegroundService(context, intent);
@@ -656,7 +656,8 @@ public final class NavigationHelper {
     }
 
     public static void openSettings(final Context context) {
-        final Intent intent = new Intent(context, org.schabi.newpipe.MuzikMainActivity.class);
+        final Intent intent = new Intent(context, org.schabi.newpipe.MuzikMainActivity.class)
+                .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_OPEN_SETTINGS, true);
         if (!(context instanceof Activity)) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }
