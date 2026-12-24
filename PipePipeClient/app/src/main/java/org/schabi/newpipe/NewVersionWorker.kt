@@ -160,9 +160,11 @@ class NewVersionWorker(
 
     private fun findCompatibleApkUrl(release: JsonObject, abis: Array<String>): String? {
         val assets = release.getArray("assets")
+        // In-app updates run only from a signed release build. Never offer a debug-signed
+        // CI artifact, even when the user opts into pre-release metadata.
         val apkAssets = (0 until assets.size)
             .map { assets.getObject(it) }
-            .filter { it.getString("name").endsWith(".apk") }
+            .filter { it.getString("name").endsWith("-release.apk") }
 
         abis.forEach { abi ->
             val compatibleAsset = apkAssets.firstOrNull { asset ->
@@ -173,7 +175,7 @@ class NewVersionWorker(
             }
         }
 
-        return apkAssets.firstOrNull { it.getString("name").contains("universal") }
+        return apkAssets.firstOrNull { it.getString("name").contains("universal-release.apk") }
             ?.getString("browser_download_url")
     }
 
