@@ -34,6 +34,8 @@ public final class ReadOnlyPlayerServiceObserver {
 
     @Nullable
     private Player player;
+    @Nullable
+    private PlayerBinderInterface binder;
     private boolean bound;
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -45,7 +47,8 @@ public final class ReadOnlyPlayerServiceObserver {
                 return;
             }
 
-            final Player observed = ((PlayerBinderInterface) service).getPlayer();
+            binder = (PlayerBinderInterface) service;
+            final Player observed = binder.getPlayer();
             if (observed == null) {
                 Log.d(TAG, "Existing PlayerService has no active Player");
             }
@@ -104,6 +107,16 @@ public final class ReadOnlyPlayerServiceObserver {
     }
 
     /**
+     * Refresh the Player reference from the bound service. A service can be connected
+     * before its Player view/model is created, so the binder must be queried again later.
+     */
+    public void refresh() {
+        if (bound && binder != null) {
+            notifyPlayerChanged(binder.getPlayer());
+        }
+    }
+
+    /**
      * Release only this observer's connection. Playback and PlayerHolder remain untouched.
      */
     public void unbind() {
@@ -115,6 +128,7 @@ public final class ReadOnlyPlayerServiceObserver {
             }
         }
         bound = false;
+        binder = null;
         notifyPlayerChanged(null);
     }
 
@@ -127,10 +141,14 @@ public final class ReadOnlyPlayerServiceObserver {
             }
         }
         bound = false;
+        binder = null;
         notifyPlayerChanged(null);
     }
 
     private void notifyPlayerChanged(@Nullable final Player newPlayer) {
+        if (player == newPlayer) {
+            return;
+        }
         player = newPlayer;
         listener.onPlayerChanged(newPlayer);
     }

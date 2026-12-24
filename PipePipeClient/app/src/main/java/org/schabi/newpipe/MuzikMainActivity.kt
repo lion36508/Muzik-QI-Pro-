@@ -317,6 +317,9 @@ private fun MuzikApplication() {
         }
 
         while (isResumed) {
+            // Refresh the binder because a running PlayerService can create its Player
+            // after this observer has already connected.
+            playerObserver.refresh()
             val player = observedPlayer
             if (player == null) {
                 // The app shell may have resumed before playback started. Retry binding
