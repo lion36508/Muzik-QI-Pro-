@@ -2,6 +2,7 @@ package org.schabi.newpipe;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -28,6 +29,30 @@ public class BilibiliScopedDnsTest {
         assertFalse(BilibiliScopedDns.isBilibiliHost("googlevideo.com"));
         assertFalse(BilibiliScopedDns.isBilibiliHost("notbilibili.com"));
         assertFalse(BilibiliScopedDns.isBilibiliHost("bilibili.com.example.org"));
+    }
+
+    @Test
+    public void routesOnlyBilibiliLookupsThroughDohResolver() throws Exception {
+        final List<String> originalLookups = new ArrayList<>();
+        final List<String> dohLookups = new ArrayList<>();
+        final Dns originalDns = hostname -> {
+            originalLookups.add(hostname);
+            return Collections.singletonList(InetAddress.getLoopbackAddress());
+        };
+        final Dns dohDns = hostname -> {
+            dohLookups.add(hostname);
+            return Collections.singletonList(InetAddress.getLoopbackAddress());
+        };
+
+        final BilibiliScopedDns scopedDns = new BilibiliScopedDns(originalDns, dohDns);
+
+        scopedDns.lookup("api.bilibili.com");
+        scopedDns.lookup("i2.hdslb.com");
+        scopedDns.lookup("youtube.com");
+        scopedDns.lookup("googlevideo.com");
+
+        assertEquals(List.of("api.bilibili.com", "i2.hdslb.com"), dohLookups);
+        assertEquals(List.of("youtube.com", "googlevideo.com"), originalLookups);
     }
 
     @Test
