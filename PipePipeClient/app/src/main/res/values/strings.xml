@@ -330,7 +330,7 @@
 <string name="title_activity_about_new">About Muzik QI Pro</string>
 <string name="tab_about">About</string>
     <string name="tab_licenses">Licenses</string>
-    <string name="licenses_intro">Muzik QI Pro includes source code from Muzik QI ProClient and Muzik QI ProExtractor. Both vendored source trees retain their original GNU General Public License v3.0 notices. The complete license text follows.</string>
+    <string name="licenses_intro">Muzik QI Pro includes source code from PipePipeClient and PipePipeExtractor. Both vendored source trees retain their original GNU General Public License v3.0 notices. The complete license text follows.</string>
     <string name="licenses_unavailable">The bundled license text could not be loaded. The source repository retains the original license files.</string>
 <string name="app_description_new">An open-source Android media app for discovering and playing videos and music from YouTube, Bilibili and other supported services.</string>
 <string name="contribution_title">Project information</string>

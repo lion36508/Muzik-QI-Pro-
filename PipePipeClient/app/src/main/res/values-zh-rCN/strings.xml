@@ -296,7 +296,7 @@
 <!-- About -->
 <string name="title_activity_about_new">关于 Muzik QI Pro</string>
 <string name="tab_about">关于</string>
-<string name="app_description_new">一个自由浏览 YouTube、NicoNico 和 BiliBili 的 FLOSS Android 应用程序</string>
+<string name="app_description_new">一款开源 Android 媒体应用，可用于发现和播放来自 YouTube、Bilibili 及其他受支持服务的视频和音乐。</string>
 <string name="contribution_title">Project information</string>
 <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
 <!-- History -->

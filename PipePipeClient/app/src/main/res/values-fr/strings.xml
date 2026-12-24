@@ -833,7 +833,7 @@ Voulez-vous continuer?</string>
 <string name="charset_most_special_characters">La plupart des caractères spéciaux</string>
 <string name="toast_no_player">Aucune application installée pour lire ce fichier</string>
 <string name="tab_about">À propos</string>
-<string name="app_description_new">Une application Android FLOSS pour vous permettre de naviguer librement sur YouTube, NicoNico et BiliBili</string>
+<string name="app_description_new">Une application Android open source pour découvrir et lire des vidéos et de la musique depuis YouTube, Bilibili et d’autres services pris en charge.</string>
 <string name="contribution_title">Project information</string>
 <string name="contribution_encouragement">Muzik QI Pro is maintained as an independent open-source project.</string>
 <string name="donation_title">Project information</string>
