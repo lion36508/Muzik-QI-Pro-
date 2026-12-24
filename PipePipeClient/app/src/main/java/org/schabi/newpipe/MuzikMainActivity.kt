@@ -1256,10 +1256,14 @@ private fun SearchPage(
                         val serviceResults = coroutineScope {
                             services.map { selected ->
                                 async {
-                                    runCatching {
+                                    try {
                                         val searchHandler = selected.searchQHFactory.fromQuery(term)
                                         SearchInfo.getInfo(selected, searchHandler).relatedItems
-                                    }.getOrDefault(emptyList())
+                                    } catch (cancel: CancellationException) {
+                                        throw cancel
+                                    } catch (_: Throwable) {
+                                        emptyList()
+                                    }
                                 }
                             }.awaitAll()
                         }
