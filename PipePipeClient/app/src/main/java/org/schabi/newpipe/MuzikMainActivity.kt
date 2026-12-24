@@ -6,6 +6,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
+import androidx.core.app.NotificationManagerCompat
+import androidx.preference.PreferenceManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -104,6 +106,7 @@ import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.settings.SettingsActivity
 import org.schabi.newpipe.util.NavigationHelper
+import org.schabi.newpipe.util.PermissionChecker
 import org.schabi.newpipe.util.ThemeHelper
 
 private enum class MuzikTab { HOME, SEARCH, LIBRARY, SETTINGS }
@@ -138,6 +141,17 @@ class MuzikMainActivity : AppCompatActivity() {
             MuzikTheme {
                 MuzikApplication()
             }
+        }
+
+        val preferences = PreferenceManager.getDefaultSharedPreferences(this)
+        if (preferences.getInt("isFirstRun", 0) == 0) {
+            preferences.edit().putInt("isFirstRun", 1).apply()
+            PermissionChecker.checkNotificationPermission(this)
+        }
+        if (preferences.getBoolean(getString(R.string.update_app_key), true)
+            && NotificationManagerCompat.from(this).areNotificationsEnabled()
+        ) {
+            NewVersionWorker.enqueueNewVersionCheckingWork(this, false)
         }
     }
 }

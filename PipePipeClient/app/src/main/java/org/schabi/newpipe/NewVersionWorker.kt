@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
@@ -217,7 +218,16 @@ class NewVersionWorker(
             val workRequest = OneTimeWorkRequestBuilder<NewVersionWorker>()
                 .setInputData(workDataOf(IS_MANUAL to isManual))
                 .build()
-            WorkManager.getInstance(context).enqueue(workRequest)
+            val workName = if (isManual) {
+                "muzik-qi-pro-manual-update-check"
+            } else {
+                "muzik-qi-pro-update-check"
+            }
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                workName,
+                ExistingWorkPolicy.KEEP,
+                workRequest
+            )
         }
     }
 }
