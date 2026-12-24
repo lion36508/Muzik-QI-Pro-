@@ -627,4 +627,5 @@
     <string name="muzik_settings_about_summary">वर्शन, लाइसेंस और ऐप जानकारी</string>
     <string name="muzik_settings_privacy">गोपनीयता और डेटा</string>
     <string name="muzik_settings_privacy_summary">ऐप क्या सहेजता है और कौन-सी सेवाएँ अनुरोध प्राप्त करती हैं</string>
+    <string name="privacy_dns_new">मुख्य HTTP(S) डाउनलोडर Bilibili की सेवा, API और मीडिया होस्टनाम को Cloudflare DNS-over-HTTPS से resolve करता है: bilibili.com, biliapi.net, bilivideo.com और hdslb.com। YouTube और अन्य डोमेन डिवाइस के DNS resolver का उपयोग करते हैं। Bilibili live-comment WebSocket भी अलग client से चलता है और डिवाइस का resolver उपयोग करता है। DNS-over-HTTPS केवल hostname resolve करता है; यह वीडियो ट्रैफ़िक को proxy नहीं करता।</string>
 </resources>

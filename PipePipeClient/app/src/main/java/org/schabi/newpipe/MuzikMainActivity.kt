@@ -379,6 +379,9 @@ private fun PlayerMiniBar(
     onToggle: () -> Unit,
     onNext: () -> Unit
 ) {
+    val playbackStateLabel = stringResource(
+        if (snapshot.isPlaying) R.string.muzik_mini_playing else R.string.muzik_mini_paused
+    )
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -415,7 +418,7 @@ private fun PlayerMiniBar(
                             append(" / ")
                             append(formatTime(snapshot.duration.coerceAtLeast(0) / 1000L))
                         } else if (isEmpty()) {
-                            append(stringResource(if (snapshot.isPlaying) R.string.muzik_mini_playing else R.string.muzik_mini_paused))
+                            append(playbackStateLabel)
                         }
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -1023,7 +1026,7 @@ private fun SearchPage(
         modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Search", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.search), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = serviceId == ServiceList.YouTube.serviceId,
