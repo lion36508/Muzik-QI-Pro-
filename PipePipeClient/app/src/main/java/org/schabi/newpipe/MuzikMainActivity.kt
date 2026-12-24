@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.BackHandler
 import androidx.preference.PreferenceManager
 import androidx.lifecycle.Lifecycle
@@ -14,6 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,7 +61,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -189,6 +190,12 @@ class MuzikMainActivity : AppCompatActivity() {
         ThemeHelper.setDayNightMode(this)
         ThemeHelper.setTheme(this)
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.WHITE
+        window.navigationBarColor = android.graphics.Color.WHITE
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
         setContent {
             MuzikTheme {
                 MuzikApplication()
@@ -213,24 +220,21 @@ class MuzikMainActivity : AppCompatActivity() {
 
 @Composable
 private fun MuzikTheme(content: @Composable () -> Unit) {
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
-    val scheme = if (dark) {
-        darkColorScheme(
-            primary = Color(0xFF34D399),
-            secondary = Color(0xFF38BDF8),
-            tertiary = Color(0xFFF472B6),
-            background = Color(0xFF101820),
-            surface = Color(0xFF17232D)
-        )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF059669),
-            secondary = Color(0xFF0284C7),
-            tertiary = Color(0xFFDB2777),
-            background = Color(0xFFFFFFFF),
-            surface = Color(0xFFF8FAFC)
-        )
-    }
+    val scheme = lightColorScheme(
+        primary = Color(0xFF258BFA),
+        onPrimary = Color.White,
+        secondary = Color(0xFF18B98A),
+        onSecondary = Color.White,
+        tertiary = Color(0xFFE4778C),
+        background = Color(0xFFF7FAFE),
+        onBackground = Color(0xFF172338),
+        surface = Color.White,
+        onSurface = Color(0xFF172338),
+        surfaceVariant = Color(0xFFEEF4FB),
+        onSurfaceVariant = Color(0xFF718096),
+        outline = Color(0xFFDCE6F1),
+        error = Color(0xFFD9576C)
+    )
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
@@ -368,48 +372,51 @@ private fun MuzikApplication() {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            playerSnapshot?.let { snapshot ->
+                PlayerMiniBar(
+                    snapshot = snapshot,
+                    imageLoader = imageLoader,
+                    onExpand = { openLegacy(context, "player") },
+                    onToggle = { observedPlayer?.playPause() },
+                    onNext = { observedPlayer?.playNext() }
+                )
+            }
+        },
         bottomBar = {
-            Column {
-                playerSnapshot?.let { snapshot ->
-                    PlayerMiniBar(
-                        snapshot = snapshot,
-                        imageLoader = imageLoader,
-                        onExpand = { openLegacy(context, "player") },
-                        onToggle = { observedPlayer?.playPause() },
-                        onNext = { observedPlayer?.playNext() }
-                    )
-                }
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = tab == MuzikTab.HOME
+            NavigationBar(
+                containerColor = Color.White,
+                tonalElevation = 0.dp
+            ) {
+                NavigationBarItem(
+                    selected = tab == MuzikTab.HOME
                         || (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.HOME),
-                        onClick = { tab = MuzikTab.HOME },
-                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text(stringResource(R.string.muzik_nav_home)) }
-                    )
-                    NavigationBarItem(
-                        selected = tab == MuzikTab.SEARCH
+                    onClick = { tab = MuzikTab.HOME },
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text(stringResource(R.string.muzik_nav_home)) }
+                )
+                NavigationBarItem(
+                    selected = tab == MuzikTab.SEARCH
                         || (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH),
-                        onClick = { tab = MuzikTab.SEARCH },
-                        icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        label = { Text(stringResource(R.string.search)) }
-                    )
-                    NavigationBarItem(
-                        selected = tab == MuzikTab.LIBRARY,
-                        onClick = { tab = MuzikTab.LIBRARY },
-                        icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
-                        label = { Text(stringResource(R.string.muzik_nav_library)) }
-                    )
-                    NavigationBarItem(
-                        selected = tab == MuzikTab.SETTINGS,
-                        onClick = { tab = MuzikTab.SETTINGS },
-                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                        label = { Text(stringResource(R.string.settings)) }
-                    )
-                }
+                    onClick = { tab = MuzikTab.SEARCH },
+                    icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    label = { Text(stringResource(R.string.search)) }
+                )
+                NavigationBarItem(
+                    selected = tab == MuzikTab.LIBRARY,
+                    onClick = { tab = MuzikTab.LIBRARY },
+                    icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                    label = { Text(stringResource(R.string.muzik_nav_library)) }
+                )
+                NavigationBarItem(
+                    selected = tab == MuzikTab.SETTINGS,
+                    onClick = { tab = MuzikTab.SETTINGS },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { Text(stringResource(R.string.settings)) }
+                )
             }
         }
-    ) { padding ->
+        ) { padding ->
         when (tab) {
             MuzikTab.HOME -> HomePage(
                 modifier = Modifier.padding(padding),
@@ -475,10 +482,11 @@ private fun PlayerMiniBar(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .clickable(onClick = onExpand),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F7FF)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -490,7 +498,7 @@ private fun PlayerMiniBar(
                     model = snapshot.thumbnailUrl,
                     contentDescription = null,
                     imageLoader = imageLoader,
-                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)),
+                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)),
                     contentScale = ContentScale.Crop
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -539,7 +547,7 @@ private fun PlayerMiniBar(
                 ).coerceIn(0f, 1f)
                 LinearProgressIndicator(
                     progress = { fraction },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(3.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(2.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
@@ -763,48 +771,24 @@ private fun ExternalDetailPage(
             }
             item {
                 if (detailItem.playableStream != null) {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            NavigationHelper.playOnMainPlayer(
-                                context,
-                                SinglePlayQueue(detailItem.playableStream),
-                                false
-                            )
-                        }
-                    ) {
-                        Text(stringResource(R.string.muzik_play_now))
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        NavigationHelper.playOnMainPlayer(
+                            context,
+                            SinglePlayQueue(detailItem.playableStream),
+                            false
+                        )
                     }
-                    androidx.compose.material3.OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            try {
-                                context.startActivity(
-                                    NavigationHelper.getIntentByLink(context, detailItem.url)
-                                )
-                            } catch (t: Throwable) {
-                                error = t.localizedMessage ?: context.getString(R.string.muzik_detail_open_error)
-                            }
-                        }
-                    ) {
-                        Text(stringResource(R.string.muzik_open_full_details))
-                    }
-                } else {
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            try {
-                                context.startActivity(
-                                    NavigationHelper.getIntentByLink(context, detailItem.url)
-                                )
-                            } catch (t: Throwable) {
-                                error = t.localizedMessage ?: context.getString(R.string.muzik_detail_open_item_error)
-                            }
-                        }
-                    ) {
-                        Text(stringResource(R.string.muzik_open_page))
-                    }
+                ) {
+                    Text(stringResource(R.string.muzik_play_now))
                 }
+            } else if (detailItem.contentItems.isNotEmpty()) {
+                Text(
+                    "Choose a video below to start playback.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
             if (detailItem.description.isNotBlank()) {
                 item {
@@ -963,25 +947,31 @@ private fun HomePage(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_pipepipe),
-                    contentDescription = stringResource(R.string.app_name),
-                    modifier = Modifier.size(54.dp),
-                    tint = Color.Unspecified
-                )
-                Column(modifier = Modifier.padding(start = 12.dp)) {
-                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(stringResource(R.string.muzik_app_tagline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("✦", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        stringResource(R.string.muzik_home_discover),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("✧", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.titleMedium)
                 }
+                Text(
+                    "A calmer way to discover videos",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         item {
-            Text(stringResource(R.string.muzik_home_discover), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = quickQuery,
                 onValueChange = { quickQuery = it },
@@ -996,7 +986,6 @@ private fun HomePage(
             )
         }
         item {
-            Text(stringResource(R.string.muzik_home_choose_service), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = serviceId == ServiceList.YouTube.serviceId,
@@ -1008,23 +997,6 @@ private fun HomePage(
                     onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) },
                     label = { Text("Bilibili") }
                 )
-            }
-        }
-        item {
-            Text(stringResource(R.string.muzik_home_quick_searches), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    R.string.muzik_quick_music,
-                    R.string.muzik_quick_live,
-                    R.string.muzik_quick_gaming
-                ).forEach { termResource ->
-                    val term = stringResource(termResource)
-                    FilterChip(
-                        selected = false,
-                        onClick = { onSearch(serviceId, term) },
-                        label = { Text(term) }
-                    )
-                }
             }
         }
         item {
@@ -1070,18 +1042,7 @@ private fun HomePage(
                 }
             }
         }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.muzik_home_player_title), fontWeight = FontWeight.SemiBold)
-                    Text(
-                        stringResource(R.string.muzik_home_player_message),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+
     }
 }
 
@@ -1311,6 +1272,7 @@ private fun SearchPage(
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(stringResource(R.string.muzik_search_hint)) },
+            shape = RoundedCornerShape(20.dp),
             singleLine = true,
             trailingIcon = {
                 Button(onClick = { submitSearch() }, enabled = query.isNotBlank() && !loading) {
@@ -1443,24 +1405,45 @@ private fun StreamResultCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             AsyncImage(
                 model = item.thumbnailUrl,
                 contentDescription = item.name,
                 imageLoader = imageLoader,
-                modifier = Modifier.size(width = 120.dp, height = 82.dp).clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f),
                 contentScale = ContentScale.Crop
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(item.uploaderName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text(formatDuration(item.duration, stringResource(R.string.muzik_duration_unavailable)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    item.uploaderName.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    formatDuration(item.duration, "Duration unavailable"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
         }
     }
@@ -1501,91 +1484,100 @@ private fun SettingsPage(modifier: Modifier) {
     val context = LocalContext.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(R.string.settings),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Only the controls you need, with advanced options kept out of the way.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        item {
             Text(
-                stringResource(R.string.settings),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                "Playback",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
+            LibraryAction(
+                stringResource(R.string.muzik_settings_playback),
+                stringResource(R.string.muzik_settings_playback_summary),
+                Icons.Default.Settings
+            ) { openSettingsScreen(context, "playback") }
+            LibraryAction(
+                stringResource(R.string.muzik_settings_gestures),
+                stringResource(R.string.muzik_settings_gestures_summary),
+                Icons.Default.Settings
+            ) { openSettingsScreen(context, "gestures") }
+        }
+        item {
             Text(
-                stringResource(R.string.muzik_settings_intro),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium
+                "App experience",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
+            LibraryAction(
+                stringResource(R.string.muzik_settings_appearance),
+                stringResource(R.string.muzik_settings_appearance_summary),
+                Icons.Default.Info
+            ) { openSettingsScreen(context, "appearance") }
+            LibraryAction(
+                stringResource(R.string.muzik_settings_content),
+                stringResource(R.string.muzik_settings_content_summary),
+                Icons.Default.VideoLibrary
+            ) { openSettingsScreen(context, "content") }
+            LibraryAction(
+                stringResource(R.string.muzik_settings_notifications),
+                stringResource(R.string.muzik_settings_notifications_summary),
+                Icons.Default.Subscriptions
+            ) { openSettingsScreen(context, "notifications") }
+            LibraryAction(
+                stringResource(R.string.updates_setting_title),
+                stringResource(R.string.updates_setting_description),
+                Icons.Default.Info
+            ) { openSettingsScreen(context, "updates") }
         }
         item {
-            Text(stringResource(R.string.muzik_settings_playback_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LibraryAction(stringResource(R.string.muzik_settings_playback), stringResource(R.string.muzik_settings_playback_summary), Icons.Default.Settings) {
-                openSettingsScreen(context, "playback")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_gestures), stringResource(R.string.muzik_settings_gestures_summary), Icons.Default.Settings) {
-                openSettingsScreen(context, "gestures")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_exoplayer), stringResource(R.string.muzik_settings_exoplayer_summary), Icons.Default.Settings) {
-                openSettingsScreen(context, "exoplayer")
-            }
+            Text(
+                "Storage",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            LibraryAction(
+                stringResource(R.string.muzik_settings_downloads),
+                stringResource(R.string.muzik_settings_downloads_summary),
+                Icons.Default.Download
+            ) { openSettingsScreen(context, "downloads") }
+            LibraryAction(
+                stringResource(R.string.muzik_settings_backup),
+                stringResource(R.string.muzik_settings_backup_summary),
+                Icons.Default.LibraryMusic
+            ) { openSettingsScreen(context, "backup") }
         }
         item {
-            Text(stringResource(R.string.muzik_settings_app_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LibraryAction(stringResource(R.string.muzik_settings_appearance), stringResource(R.string.muzik_settings_appearance_summary), Icons.Default.Info) {
-                openSettingsScreen(context, "appearance")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_notifications), stringResource(R.string.muzik_settings_notifications_summary), Icons.Default.Subscriptions) {
-                openSettingsScreen(context, "notifications")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_content), stringResource(R.string.muzik_settings_content_summary), Icons.Default.VideoLibrary) {
-                openSettingsScreen(context, "content")
-            }
-            LibraryAction(stringResource(R.string.updates_setting_title), stringResource(R.string.updates_setting_description), Icons.Default.Info) {
-                openSettingsScreen(context, "updates")
-            }
-        }
-        item {
-            Text(stringResource(R.string.muzik_settings_library_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LibraryAction(stringResource(R.string.muzik_settings_downloads), stringResource(R.string.muzik_settings_downloads_summary), Icons.Default.Download) {
-                openSettingsScreen(context, "downloads")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_history), stringResource(R.string.muzik_settings_history_summary), Icons.Default.History) {
-                openSettingsScreen(context, "history")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_backup), stringResource(R.string.muzik_settings_backup_summary), Icons.Default.LibraryMusic) {
-                openSettingsScreen(context, "backup")
-            }
-        }
-        item {
-            Text(stringResource(R.string.muzik_settings_services_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LibraryAction(stringResource(R.string.muzik_settings_accounts), stringResource(R.string.muzik_settings_accounts_summary), Icons.Default.Subscriptions) {
-                openSettingsScreen(context, "accounts")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_filters), stringResource(R.string.muzik_settings_filters_summary), Icons.Default.VideoLibrary) {
-                openSettingsScreen(context, "filters")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_sponsorblock), stringResource(R.string.muzik_settings_sponsorblock_summary), Icons.Default.Settings) {
-                openSettingsScreen(context, "sponsorblock")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_proxy), stringResource(R.string.muzik_settings_proxy_summary), Icons.Default.Settings) {
-                openSettingsScreen(context, "proxy")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_plugins), stringResource(R.string.muzik_settings_plugins_summary), Icons.Default.Settings) {
-                openSettingsScreen(context, "plugins")
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_advanced), stringResource(R.string.muzik_settings_advanced_summary), Icons.Default.Settings) {
-                openSettingsScreen(context, "advanced")
-            }
-        }
-        item {
-            LibraryAction(stringResource(R.string.muzik_settings_all), stringResource(R.string.muzik_settings_all_summary), Icons.Default.Settings) {
-                context.startActivity(Intent(context, SettingsActivity::class.java))
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_about), stringResource(R.string.muzik_settings_about_summary), Icons.Default.Info) {
-                openAbout(context, false)
-            }
-            LibraryAction(stringResource(R.string.muzik_settings_privacy), stringResource(R.string.muzik_settings_privacy_summary), Icons.Default.Info) {
-                openAbout(context, true)
-            }
+            LibraryAction(
+                "Advanced settings",
+                "Accounts, filters, codecs, network and specialist controls",
+                Icons.Default.Settings
+            ) { context.startActivity(Intent(context, SettingsActivity::class.java)) }
+            LibraryAction(
+                stringResource(R.string.muzik_settings_about),
+                stringResource(R.string.muzik_settings_about_summary),
+                Icons.Default.Info
+            ) { openAbout(context, false) }
+            LibraryAction(
+                stringResource(R.string.muzik_settings_privacy),
+                stringResource(R.string.muzik_settings_privacy_summary),
+                Icons.Default.Info
+            ) { openAbout(context, true) }
         }
     }
 }
@@ -1599,10 +1591,12 @@ private fun LibraryAction(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
