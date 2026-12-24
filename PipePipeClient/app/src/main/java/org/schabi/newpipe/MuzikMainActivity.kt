@@ -128,7 +128,8 @@ private data class ExternalDetailData(
     val subtitle: String,
     val thumbnailUrl: String?,
     val description: String,
-    val statText: String
+    val statText: String,
+    val playableStream: StreamInfo?
 )
 
 private data class PlayerSnapshot(
@@ -469,7 +470,8 @@ private fun ExternalDetailPage(
                             subtitle = info.uploaderName,
                             thumbnailUrl = info.thumbnailUrl,
                             description = description,
-                            statText = stats
+                            statText = stats,
+                            playableStream = info
                         )
                     }
                     StreamingService.LinkType.CHANNEL -> {
@@ -486,7 +488,8 @@ private fun ExternalDetailPage(
                             subtitle = info.parentChannelName.orEmpty(),
                             thumbnailUrl = info.avatarUrl,
                             description = info.description.orEmpty(),
-                            statText = stats
+                            statText = stats,
+                            playableStream = null
                         )
                     }
                     StreamingService.LinkType.PLAYLIST -> {
@@ -499,7 +502,8 @@ private fun ExternalDetailPage(
                             subtitle = info.uploaderName.orEmpty(),
                             thumbnailUrl = info.thumbnailUrl,
                             description = "",
-                            statText = stats
+                            statText = stats,
+                            playableStream = null
                         )
                     }
                     else -> throw IllegalArgumentException("This link type is not supported in the app.")
@@ -559,17 +563,48 @@ private fun ExternalDetailPage(
                 }
             }
             item {
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        try {
-                            context.startActivity(NavigationHelper.getIntentByLink(context, detailItem.url))
-                        } catch (t: Throwable) {
-                            error = t.localizedMessage ?: "Could not open this item."
+                if (detailItem.playableStream != null) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            NavigationHelper.playOnMainPlayer(
+                                context,
+                                SinglePlayQueue(detailItem.playableStream),
+                                false
+                            )
                         }
+                    ) {
+                        Text("Play now")
                     }
-                ) {
-                    Text(if (detailItem.kind == "Video") "Open in player" else "Open page")
+                    androidx.compose.material3.OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    NavigationHelper.getIntentByLink(context, detailItem.url)
+                                )
+                            } catch (t: Throwable) {
+                                error = t.localizedMessage ?: "Could not open full details."
+                            }
+                        }
+                    ) {
+                        Text("Open full details")
+                    }
+                } else {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    NavigationHelper.getIntentByLink(context, detailItem.url)
+                                )
+                            } catch (t: Throwable) {
+                                error = t.localizedMessage ?: "Could not open this item."
+                            }
+                        }
+                    ) {
+                        Text("Open page")
+                    }
                 }
             }
             if (detailItem.description.isNotBlank()) {
