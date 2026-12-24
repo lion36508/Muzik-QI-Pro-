@@ -82,6 +82,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -555,8 +556,13 @@ private fun SearchPage(
     var loading by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var searchGeneration by remember { mutableStateOf(0) }
+    var activeSearchJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(serviceId) {
+        searchGeneration += 1
+        activeSearchJob?.cancel()
+        activeSearchJob = null
         results = emptyList()
         handler = null
         nextPage = null
@@ -568,39 +574,50 @@ private fun SearchPage(
 
     fun submitSearch(rawQuery: String = query) {
         val term = rawQuery.trim()
-        if (term.isEmpty() || loading) return
+        if (term.isEmpty()) return
+
+        activeSearchJob?.cancel()
+        searchGeneration += 1
+        val generation = searchGeneration
         val searchServiceId = serviceId
         loading = true
         loadingMore = false
         error = null
         results = emptyList()
+        handler = null
         nextPage = null
-        scope.launch {
+
+        activeSearchJob = scope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) {
-                    val selected = if (searchServiceId == ServiceList.BiliBili.serviceId) ServiceList.BiliBili else ServiceList.YouTube
+                    val selected = if (searchServiceId == ServiceList.BiliBili.serviceId) {
+                        ServiceList.BiliBili
+                    } else {
+                        ServiceList.YouTube
+                    }
                     val searchHandler = selected.searchQHFactory.fromQuery(term)
                     val info = SearchInfo.getInfo(selected, searchHandler)
-                    LoadedSearch(
-                        searchHandler,
-                        info.relatedItems,
-                        info.nextPage
-                    )
+                    LoadedSearch(searchHandler, info.relatedItems, info.nextPage)
                 }
-                if (searchServiceId == serviceId) {
+                if (generation == searchGeneration && searchServiceId == serviceId) {
                     handler = loaded.handler
                     results = loaded.items
                     nextPage = loaded.nextPage
                     resultsServiceId = searchServiceId
-                    if (loaded.items.isEmpty()) error = "No video results were returned for this search."
+                    if (loaded.items.isEmpty()) {
+                        error = "No video results were returned for this search."
+                    }
                     onQueryConsumed()
                 }
             } catch (t: Throwable) {
-                if (searchServiceId == serviceId) {
+                if (generation == searchGeneration && searchServiceId == serviceId) {
                     error = t.localizedMessage ?: "Search could not be completed."
                 }
             } finally {
-                if (searchServiceId == serviceId) loading = false
+                if (generation == searchGeneration) {
+                    loading = false
+                    activeSearchJob = null
+                }
             }
         }
     }
@@ -616,7 +633,8 @@ private fun SearchPage(
         val currentHandler = handler ?: return
         val currentPage = nextPage ?: return
         val pageServiceId = resultsServiceId
-        if (loadingMore || pageServiceId != serviceId) return
+        val generation = searchGeneration
+        if (loadingMore || pageServiceId != serviceId || loading) return
         loadingMore = true
         scope.launch {
             try {
@@ -628,17 +646,19 @@ private fun SearchPage(
                 val more = withContext(Dispatchers.IO) {
                     SearchInfo.getMoreItems(pageService, currentHandler, currentPage)
                 }
-                // Do not append a previous service/query page after the user has switched context.
-                if (pageServiceId == serviceId && currentHandler === handler) {
+                // Do not append a previous service/query page after the search context changes.
+                if (generation == searchGeneration && pageServiceId == serviceId
+                    && currentHandler === handler) {
                     results = results + more.items
                     nextPage = more.nextPage
                 }
             } catch (t: Throwable) {
-                if (pageServiceId == serviceId && currentHandler === handler) {
+                if (generation == searchGeneration && pageServiceId == serviceId
+                    && currentHandler === handler) {
                     error = t.localizedMessage ?: "Could not load the next page."
                 }
             } finally {
-                if (pageServiceId == serviceId) {
+                if (generation == searchGeneration) {
                     loadingMore = false
                 }
             }
