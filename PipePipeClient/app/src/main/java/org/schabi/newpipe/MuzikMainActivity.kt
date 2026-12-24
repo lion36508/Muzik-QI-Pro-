@@ -357,13 +357,15 @@ private fun MuzikApplication() {
                 }
                 NavigationBar {
                     NavigationBarItem(
-                        selected = tab == MuzikTab.HOME,
+                        selected = tab == MuzikTab.HOME
+                        || (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.HOME),
                         onClick = { tab = MuzikTab.HOME },
                         icon = { Icon(Icons.Default.Home, contentDescription = null) },
                         label = { Text(stringResource(R.string.muzik_nav_home)) }
                     )
                     NavigationBarItem(
-                        selected = tab == MuzikTab.SEARCH,
+                        selected = tab == MuzikTab.SEARCH
+                        || (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH),
                         onClick = { tab = MuzikTab.SEARCH },
                         icon = { Icon(Icons.Default.Search, contentDescription = null) },
                         label = { Text(stringResource(R.string.search)) }
