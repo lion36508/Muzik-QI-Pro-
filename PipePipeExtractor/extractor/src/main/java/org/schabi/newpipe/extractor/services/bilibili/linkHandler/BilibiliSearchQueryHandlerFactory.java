@@ -15,7 +15,7 @@ import java.util.List;
 public class BilibiliSearchQueryHandlerFactory extends SearchQueryHandlerFactory {
 
 
-    private static final String SEARCH_URL = "https://api.bilibili.com/x/web-interface/search/type?";
+    private static final String SEARCH_URL = "https://api.bilibili.com/x/web-interface/search/type";
 
     private final BilibiliFilters searchFilters = new BilibiliFilters();
 
@@ -30,9 +30,10 @@ public class BilibiliSearchQueryHandlerFactory extends SearchQueryHandlerFactory
         final String filterQuery = searchFilters.evaluateSelectedContentFilters();
 
         final String effectiveFilter = filterQuery == null || filterQuery.isEmpty()
-                ? "&search_type=video" : filterQuery;
-        return SEARCH_URL + effectiveFilter + "&keyword=" + formatParamWithPercentSpace(query)
-                + "&page=1";
+                ? "search_type=video"
+                : filterQuery.startsWith("&") ? filterQuery.substring(1) : filterQuery;
+        return SEARCH_URL + "?" + effectiveFilter + "&keyword="
+                + formatParamWithPercentSpace(query) + "&page=1";
     }
 
     @Override
