@@ -38,7 +38,7 @@
 <string name="could_not_setup_download_menu">保存メニューを設定できませんでした</string>
 <string name="content">コンテンツ</string>
 <string name="sorry_string">申し訳ありません。発生すべきでものではありませんでした。</string>
-<string name="error_report_button_text">メールで不具合を報告</string>
+<string name="error_report_button_text">Copy or share the error report.</string>
 <string name="error_snackbar_message">申し訳ありません、不具合が発生しました。</string>
 <string name="error_snackbar_action">報告</string>
 <string name="what_device_headline">情報:</string>

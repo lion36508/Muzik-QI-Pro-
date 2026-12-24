@@ -38,7 +38,7 @@
     <string name="content">Conteúdo</string>
     <string name="could_not_setup_download_menu">Não foi possível configurar o menu de descargas</string>
     <string name="sorry_string">Bolas, isto não deveria ter acontecido.</string>
-    <string name="error_report_button_text">Reportar erro por e-mail</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Desculpe mas algo correu mal.</string>
     <string name="error_snackbar_action">Relatório</string>
     <string name="what_device_headline">Informação:</string>

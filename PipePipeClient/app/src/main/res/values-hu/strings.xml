@@ -42,7 +42,7 @@
     <string name="error_details_headline">Részletek:</string>
     <string name="error_snackbar_message">Bocsánat, valami balul sült el.</string>
     <string name="sorry_string">Bocsánat, ennek nem kellett volna megtörténnie.</string>
-    <string name="error_report_button_text">Hiba bejelentése e-mailben</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="could_not_setup_download_menu">Nem sikerült a letöltési menü beállítása</string>
     <string name="youtube_signature_deobfuscation_error">Nem sikerült a videó webcímaláírásának feloldása</string>
     <string name="retry">Újra</string>

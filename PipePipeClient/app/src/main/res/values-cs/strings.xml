@@ -55,7 +55,7 @@
     <string name="what_happened_headline">Co se stalo:</string>
     <string name="error_snackbar_action">Nahlásit</string>
     <string name="sorry_string">Omlouváme se, tohle se nemělo stát.</string>
-    <string name="error_report_button_text">Nahlásit tuto chybu přes e-mail</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Omlouváme se, něco se pokazilo.</string>
     <string name="app_ui_crash">Aplikace/UI spadlo</string>
     <string name="could_not_setup_download_menu">Nepodařilo se nastavit menu stahování</string>

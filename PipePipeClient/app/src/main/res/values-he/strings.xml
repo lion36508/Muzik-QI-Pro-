@@ -51,7 +51,7 @@
     <string name="could_not_setup_download_menu">לא הייתה אפשרות להכין את תפריט ההורדה</string>
     <string name="app_ui_crash">היישומון או מנשק המשתמש קרסו</string>
     <string name="sorry_string">זה לא אמור היה לקרות, עמך הסליחה.</string>
-    <string name="error_report_button_text">דיווח על השגיאה דרך דוא״ל</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">משהו השתבש, עמך הסליחה.</string>
     <string name="error_snackbar_action">דיווח</string>
     <string name="what_device_headline">מידע:</string>

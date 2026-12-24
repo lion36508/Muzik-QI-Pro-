@@ -39,7 +39,7 @@
     <string name="content_not_available">محتوا در دسترس نیست</string>
     <string name="could_not_setup_download_menu">نمی‌توان فهرست بارگیری را برپا ساخت</string>
     <string name="sorry_string">ببخشید! نباید این اتّفاق زخ می‌داد.</string>
-    <string name="error_report_button_text">این خطا را با رایانامه گزارش کنید</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">ببخشید، چیزی به درستی پیش نرفت.</string>
     <string name="error_snackbar_action">گزارش</string>
     <string name="what_device_headline">اطّلاعات:</string>

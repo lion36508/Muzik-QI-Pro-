@@ -54,7 +54,7 @@
 <string name="could_not_setup_download_menu">無法設定下載選單</string>
 <string name="app_ui_crash">應用程式或介面已停止運作</string>
 <string name="sorry_string">抱歉，這是不該發生的。</string>
-<string name="error_report_button_text">使用電子郵件回報此錯誤</string>
+<string name="error_report_button_text">Copy or share the error report.</string>
 <string name="error_snackbar_message">抱歉，發生了一些問題。</string>
 <string name="error_snackbar_action">回報</string>
 <string name="what_device_headline">資訊：</string>

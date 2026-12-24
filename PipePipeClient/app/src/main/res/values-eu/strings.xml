@@ -56,7 +56,7 @@
     <string name="could_not_setup_download_menu">Ezin izan da deskargen menua ezarri</string>
     <string name="app_ui_crash">Aplikazioa/interfazea kraskatu da</string>
     <string name="sorry_string">Hori ez litzateke gertatu behar.</string>
-    <string name="error_report_button_text">Eman errore honen berri e-posta bidez</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Barkatu, zerbait gaizki atera da.</string>
     <string name="error_snackbar_action">Salatu</string>
     <string name="what_device_headline">Informazioa:</string>

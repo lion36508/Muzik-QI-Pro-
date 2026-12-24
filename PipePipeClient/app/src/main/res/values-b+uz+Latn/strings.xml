@@ -259,7 +259,7 @@
     <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
     <string name="error_report_open_issue_button_text">Copy report</string>
     <string name="copy_for_github">Copy error report</string>
-    <string name="error_report_button_text">Ushbu xato haqida elektron pochta orqali xabar berish</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="sorry_string">Kechirasiz, bunday bo\'lmasligi kerak edi.</string>
     <string name="permission_display_over_apps">Boshqa ilovalar orqali ko\'rsatishga ruxsat berish</string>
     <string name="restore_defaults_confirmation">Birlamchi parametrlarni tiklashni xohlaysizmi\?</string>

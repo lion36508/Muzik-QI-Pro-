@@ -217,7 +217,7 @@
         <item quantity="other">%s ouvintes</item>
     </plurals>
     <string name="delete_search_history_alert">Remover todo o histórico de pesquisas\?</string>
-    <string name="error_report_button_text">Reportar erro por e-mail</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="tab_choose">Escolher separador</string>
     <string name="volume_gesture_control_summary">Utilizar gestos para controlar o volume do reprodutor</string>
     <string name="grid">Grelha</string>

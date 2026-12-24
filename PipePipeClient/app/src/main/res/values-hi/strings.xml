@@ -86,7 +86,7 @@
     <string name="player_unrecoverable_failure">कभी ठीक न होने वाले विडियो प्लेयर की त्रुटी आ रही है</string>
     <string name="player_recoverable_failure">विडियो प्लेयर त्रुटी से ठीक हो रहा है</string>
     <string name="sorry_string">खेद है की, ऐसा होना नहीं चाहिए था.</string>
-    <string name="error_report_button_text">त्रुटी की रिपोर्ट को ईमेल से भेजे</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">माफ़ करे , कुछ त्रुटियाँ हो रही है</string>
     <string name="error_snackbar_action">रिपोर्ट</string>
     <string name="what_device_headline">जानकारी:</string>

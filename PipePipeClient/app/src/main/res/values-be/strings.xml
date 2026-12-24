@@ -123,7 +123,7 @@
     <string name="error_occurred_detail">Адбылася памылка: %1$s</string>
     <string name="no_streams_available_download">Няма патокаў, даступных для загрузкі</string>
     <string name="sorry_string">Прабачце, гэта не павінна было адбыцца.</string>
-    <string name="error_report_button_text">Адправіць справаздачу па e-mail</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Прабачце, адбыліся памылкі.</string>
     <string name="error_snackbar_action">СПРАВАЗДАЧА</string>
     <string name="what_device_headline">Інфармацыя:</string>

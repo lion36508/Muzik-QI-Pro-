@@ -218,7 +218,7 @@
 <string name="error_report_notification_title_new">Muzik QI Pro 遇到错误，点击报告</string>
 <string name="error_report_notification_toast">发生错误，查看通知</string>
 <string name="sorry_string">抱歉，这不应该发生。</string>
-<string name="error_report_button_text">通过电子邮件报告此错误</string>
+<string name="error_report_button_text">Copy or share the error report.</string>
 <string name="copy_for_github">Copy error report</string>
 <string name="error_report_open_issue_button_text_new">Copy report</string>
 <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>

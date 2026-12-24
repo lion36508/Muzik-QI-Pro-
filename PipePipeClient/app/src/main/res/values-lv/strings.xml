@@ -159,7 +159,7 @@
     <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
     <string name="error_report_open_issue_button_text">Copy report</string>
     <string name="copy_for_github">Copy error report</string>
-    <string name="error_report_button_text">Ziņojiet par šo kļūdu pa e-pastu</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="sorry_string">Piedotiet, tam nevajadzēja notikt.</string>
     <string name="permission_display_over_apps">Dot atļauju rādīt pāri citām aplikācijām</string>
     <string name="restore_defaults_confirmation">Vai jūs vēlaties atjaunot noklusējumus\?</string>

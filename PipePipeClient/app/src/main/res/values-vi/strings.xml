@@ -236,7 +236,7 @@ của YouTube
 <string name="error_report_notification_title_new">Muzik QI Pro gặp lỗi, nhấn để báo cáo</string>
 <string name="error_report_notification_toast">Đã xảy ra lỗi, hãy xem thông báo</string>
 <string name="sorry_string">Xin lỗi, điều đó lẽ ra không nên xảy ra.</string>
-<string name="error_report_button_text">Báo cáo lỗi này qua e-mail</string>
+<string name="error_report_button_text">Copy or share the error report.</string>
 <string name="copy_for_github">Copy error report</string>
 <string name="error_report_open_issue_button_text_new">Copy report</string>
 <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>

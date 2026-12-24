@@ -41,7 +41,7 @@
 <string name="content_not_available">Zawartość niedostępna</string>
 <string name="could_not_setup_download_menu">Nie udało się utworzyć menu pobierania</string>
 <string name="sorry_string">Przepraszamy, to nie powinno mieć miejsca.</string>
-<string name="error_report_button_text">Zgłoś błąd przez e-mail</string>
+<string name="error_report_button_text">Copy or share the error report.</string>
 <string name="error_snackbar_message">Niestety, coś poszło nie tak</string>
 <string name="error_snackbar_action">Zgłoś</string>
 <string name="what_device_headline">Informacje:</string>

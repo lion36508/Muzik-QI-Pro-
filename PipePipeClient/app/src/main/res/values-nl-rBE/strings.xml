@@ -111,7 +111,7 @@
     <string name="error_occurred_detail">Er is een fout opgetreden: %1$s</string>
     <string name="no_streams_available_download">Geen streams beschikbaar voor downloaden</string>
     <string name="sorry_string">Sorry, dit zou niet mogen gebeuren.</string>
-    <string name="error_report_button_text">Meld deze fout via e-mail</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Sorry, er is iets fout gegaan.</string>
     <string name="error_snackbar_action">Melden</string>
     <string name="what_device_headline">Info:</string>

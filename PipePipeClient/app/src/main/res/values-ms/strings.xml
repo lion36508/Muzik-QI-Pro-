@@ -139,7 +139,7 @@
     <string name="restore_defaults">Kembali kepada asal</string>
     <string name="restore_defaults_confirmation">Adakah anda mahu kembali kepada asal\?</string>
     <string name="sorry_string">Maaf, itu tidak sepatutnya berlaku.</string>
-    <string name="error_report_button_text">Laporkan ralat melalui e-mel</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Maaf, ada ralat yang berlaku.</string>
     <string name="error_snackbar_action">Lapor</string>
     <string name="what_device_headline">Maklumat:</string>

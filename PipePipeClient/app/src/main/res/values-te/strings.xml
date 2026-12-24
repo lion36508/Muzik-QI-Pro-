@@ -52,7 +52,7 @@
     <string name="player_stream_failure">ఈ స్ట్రీమ్ని ప్లే చేయడం విఫలమైంది</string>
     <string name="player_recoverable_failure">ప్లేయర్ లోపం నుండి పునరుద్ధరించబడుతున్నది</string>
     <string name="sorry_string">క్షమించాలి, అది జరగకూడదు</string>
-    <string name="error_report_button_text">ఇ-మెయిల్ ద్వారా లోపాన్ని నివేదించుము</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">క్షమించండి, ఏదో తప్పు జరిగింది.</string>
     <string name="error_snackbar_action">నివేదిక</string>
     <string name="what_device_headline">సమాచారం:</string>

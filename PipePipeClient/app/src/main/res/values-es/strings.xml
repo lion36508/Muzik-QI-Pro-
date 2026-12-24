@@ -233,7 +233,7 @@
 <string name="error_report_notification_title_new">Muzik QI Pro encontró un error, toque para reportar</string>
 <string name="error_report_notification_toast">Ocurrió un error, vea la notificación</string>
 <string name="sorry_string">Lo siento, eso no debería haber sucedido.</string>
-<string name="error_report_button_text">Reportar este error por correo electrónico</string>
+<string name="error_report_button_text">Copy or share the error report.</string>
 <string name="copy_for_github">Copy error report</string>
 <string name="error_report_open_issue_button_text_new">Copy report</string>
 <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>

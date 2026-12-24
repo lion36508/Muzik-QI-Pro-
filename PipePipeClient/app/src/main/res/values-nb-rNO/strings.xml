@@ -39,7 +39,7 @@
     <string name="content_not_available">Innholdet er utilgjengelig</string>
     <string name="could_not_setup_download_menu">Kunne ikke sette opp nedlastingsmeny</string>
     <string name="sorry_string">Beklager, dette skal ikke skje.</string>
-    <string name="error_report_button_text">Rapporter denne feilen via e-post</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Beklager, noe gikk galt.</string>
     <string name="error_snackbar_action">Rapporter</string>
     <string name="what_device_headline">Info:</string>

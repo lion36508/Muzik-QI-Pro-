@@ -194,7 +194,7 @@
     <string name="what_device_headline">വിവരം:</string>
     <string name="error_snackbar_action">റിപ്പോർട്ട്</string>
     <string name="error_snackbar_message">ക്ഷമിക്കണം, ചില തകരാറുകൾ സംഭവിച്ചു.</string>
-    <string name="error_report_button_text">ഇമെയിൽ വഴി ഈ പിശക് റിപ്പോർട്ട് ചെയ്യുക</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="sorry_string">ക്ഷമിക്കണം, അത് സംഭവിക്കാൻ പാടില്ലായിരുന്നു.</string>
     <string name="permission_display_over_apps">മറ്റ് ആപ്പുകളുടെ മുകളിൽ വരാനുളള അനുമതി നൽകുക</string>
     <string name="restore_defaults_confirmation">എല്ലാം പഴയപടി ആക്കട്ടെയോ\?</string>

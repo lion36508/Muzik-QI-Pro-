@@ -102,7 +102,7 @@
     <string name="file_name_empty_error">ناوی فایل ناکرێ بەتاڵ بێت</string>
     <string name="error_occurred_detail">هەڵەیەک ڕوویدا : %1$s</string>
     <string name="sorry_string">ببوورە، ناتوانرێ ئەوە ڕووبدات.</string>
-    <string name="error_report_button_text">سکاڵا لەسەر کێشە لەڕێگای ئیمێڵ</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">ببورە، کێشەیەک ڕوویدا.</string>
     <string name="error_snackbar_action">سکاڵا</string>
     <string name="what_device_headline">زانیاری:</string>

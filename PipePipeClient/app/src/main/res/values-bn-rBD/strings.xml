@@ -51,7 +51,7 @@
     <string name="app_ui_crash">অ্যাপ / UI ক্র্যাশ করেছে</string>
     <!-- error activity -->
     <string name="sorry_string">দুঃখিত, এটা ঘটা উচিত ছিল না।</string>
-    <string name="error_report_button_text">মেইলের মাধ্যমে ত্রুটি প্রতিবেদন করুন</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">দুঃখিত, কিছু ত্রুটি ঘটেছে।</string>
     <string name="error_snackbar_action">প্রতিবেদন</string>
     <string name="what_device_headline">তথ্য:</string>

@@ -303,7 +303,7 @@
     <string name="what_device_headline">Informacion:</string>
     <string name="error_snackbar_action">Raporto</string>
     <string name="error_snackbar_message">Na vjen keq, diçka shkoi keq.</string>
-    <string name="error_report_button_text">Raportoni këtë problem përmes e-mailit</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="sorry_string">Na vjen keq, kjo nuk duhej të ndodhte.</string>
     <string name="permission_display_over_apps">Jepni leje për tu shfaqur mbi aplikacionet e tjera</string>
     <string name="restore_defaults_confirmation">A doni të riktheheni në gjendjen fillestare\?</string>

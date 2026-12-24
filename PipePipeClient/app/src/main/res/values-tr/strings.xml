@@ -226,7 +226,7 @@
 <string name="error_report_notification_title_new">Muzik QI Pro bir hatayla karşılaştı, bildirmek için dokunun</string>
 <string name="error_report_notification_toast">Bir hata oluştu, bildirime bakın</string>
 <string name="sorry_string">Üzgünüz, bu olmamalıydı.</string>
-<string name="error_report_button_text">Bu hatayı e-posta ile bildir</string>
+<string name="error_report_button_text">Copy or share the error report.</string>
 <string name="copy_for_github">Copy error report</string>
 <string name="error_report_open_issue_button_text_new">Copy report</string>
 <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>

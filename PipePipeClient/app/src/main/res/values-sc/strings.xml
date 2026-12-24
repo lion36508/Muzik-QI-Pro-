@@ -175,7 +175,7 @@
     <string name="what_happened_headline">Ite est acontèssidu:</string>
     <string name="what_device_headline">Informatziones:</string>
     <string name="error_snackbar_action">Sinnala</string>
-    <string name="error_report_button_text">Sinnala custu errore pro mèdiu de posta eletrònica</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="sorry_string">Iscusa, custu non diat dèpere èssere acontèssidu.</string>
     <string name="permission_display_over_apps">Fruni su permissu pro l\'ammustrare in subra de àteras aplicatziones</string>
     <string name="restore_defaults_confirmation">Cheres ripristinare sos valores predefinidos\?</string>

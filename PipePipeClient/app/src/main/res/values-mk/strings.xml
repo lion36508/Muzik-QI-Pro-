@@ -110,7 +110,7 @@
     <string name="file_name_empty_error">Датотеката не може да биде празна</string>
     <string name="error_occurred_detail">Настана проблем: %1$s</string>
     <string name="sorry_string">Извинете, не требаше да се случи тоа.</string>
-    <string name="error_report_button_text">Извести за грешката по е-пошта</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Извинете, настана проблем.</string>
     <string name="error_snackbar_action">ИЗВЕШТАЈ</string>
     <string name="what_device_headline">Инфо:</string>

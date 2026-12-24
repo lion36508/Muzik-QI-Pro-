@@ -52,7 +52,7 @@
     <string name="could_not_setup_download_menu">Negalima sutvarkyti atsisiuntimų meniu</string>
     <string name="app_ui_crash">Programėlė/ vartotojo sąsaja nulūžo</string>
     <string name="sorry_string">Atsiprašome, taip neturėjo įvykti.</string>
-    <string name="error_report_button_text">Pranešti apie šią klaidą el. paštu</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Atsiprašome, kažkas ne taip.</string>
     <string name="error_snackbar_action">Ataskaita</string>
     <string name="what_device_headline">Informacija:</string>

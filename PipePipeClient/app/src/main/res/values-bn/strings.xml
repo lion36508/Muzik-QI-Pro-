@@ -116,7 +116,7 @@
     <string name="error_snackbar_action">প্রতিবেদন</string>
     <string name="error_snackbar_message">দুঃখিত, কিছু ত্রুটি ঘটেছে।</string>
     <string name="error_report_open_issue_button_text">Copy report</string>
-    <string name="error_report_button_text">মেইলের মাধ্যমে ত্রুটি প্রতিবেদন করুন</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="sorry_string">দুঃখিত, এটা ঘটা উচিত ছিল না।</string>
     <string name="restore_defaults_confirmation">আপনি কি ডিফল্ট এ ফিরতে চান\?</string>
     <string name="restore_defaults">ডিফল্ট এ ফিরে যান</string>

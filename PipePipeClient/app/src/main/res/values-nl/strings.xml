@@ -38,7 +38,7 @@
     <string name="could_not_setup_download_menu">Kan downloadmenu niet instellen</string>
     <string name="detail_likes_img_view_description">Vind-ik-leuks</string>
     <string name="sorry_string">Sorry, dit had niet mogen gebeuren.</string>
-    <string name="error_report_button_text">Deze fout melden via e-mail</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Sorry, er is iets fout gegaan.</string>
     <string name="error_snackbar_action">Melden</string>
     <string name="what_device_headline">Informatie:</string>

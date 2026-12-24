@@ -37,7 +37,7 @@
     <string name="download_path_dialog_title">Elektu lokon por konservi elŝutitajn filmetojn</string>
     <string name="download_path_audio_dialog_title">Elektu lokon por konservi elŝutitajn muzikojn</string>
     <string name="content">Enhavo</string>
-    <string name="error_report_button_text">Signali tion eraron retpoŝte</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_action">Signali</string>
     <string name="what_device_headline">Informoj:</string>
     <string name="your_comment">Vian komenton (angle):</string>

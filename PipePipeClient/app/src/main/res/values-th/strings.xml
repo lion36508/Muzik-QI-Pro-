@@ -135,7 +135,7 @@
     <string name="saved_tabs_invalid_json">เรียกคืนการวางตำแหน่งแท็บเป็นค่าเดิม เนื่องจากพบข้อผิดพลาดในการอ่านการวางตำแหน่งแท็บที่บันทึกไว้</string>
     <string name="restore_defaults">คืนค่าเริ่มต้น</string>
     <string name="restore_defaults_confirmation">คุณต้องการคืนค่าเริ่มต้นหรือไม่\?</string>
-    <string name="error_report_button_text">รายงานข้อผิดพลาดผ่านทาง e-mail</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="what_device_headline">ข้อมูล:</string>
     <string name="what_happened_headline">เกิดอะไรขึ้น:</string>
     <string name="your_comment">ความคิดเห็นของคุณ (เป็นภาษาอังกฤษ):</string>

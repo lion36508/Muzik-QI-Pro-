@@ -142,7 +142,7 @@
     <string name="restore_defaults">फेरी पहिलाकै अवस्थामा लैजाऊ</string>
     <string name="restore_defaults_confirmation">तपाईं पूर्वनिर्धारित पुनर्स्थापना गर्न चाहनुहुन्छ\?</string>
     <string name="sorry_string">माफ गर्नुहोस्, त्यस्तो हुनु हुँदैनथियो।</string>
-    <string name="error_report_button_text">ई-मेल मार्फत यो त्रुटि रिपोर्ट</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">माफ गर्नुहोस्, केही त्रुटिहरू भयो।</string>
     <string name="error_snackbar_action">रिपोर्ट</string>
     <string name="what_device_headline">जानकारी:</string>

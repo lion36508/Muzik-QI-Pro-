@@ -430,7 +430,7 @@
     <string name="error_report_open_github_notice">You can copy or share this report when requesting help.</string>
     <string name="error_report_open_issue_button_text">Copy report</string>
     <string name="copy_for_github">Copy error report</string>
-    <string name="error_report_button_text">Informar d\'esti fallu per corréu</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="permission_display_over_apps">Da\'l permisu p\'amosar Muzik QI Pro penriba d\'otres aplicaciones</string>
     <string name="saved_tabs_invalid_json">Nun pudieron lleese les llingüetes guardaes polo que van usase les predeterminaes</string>
     <string name="no_streams_available_download">Nun hai fluxos disponibles pa baxar</string>

@@ -123,7 +123,7 @@
     <string name="error_occurred_detail">Ocorreu un erro: %1$s</string>
     <string name="no_streams_available_download">Non hai emisións para descargar</string>
     <string name="sorry_string">Deculpe, isto non debería ter acontecido.</string>
-    <string name="error_report_button_text">Informar deste erro por enderezo electrónico</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Desculpe, algo foi mal.</string>
     <string name="error_snackbar_action">Informe</string>
     <string name="what_device_headline">Información:</string>

@@ -36,7 +36,7 @@
     <string name="content_not_available">Konten tidak tersedia</string>
     <string name="could_not_setup_download_menu">Tidak bisa menyiapkan menu unduh</string>
     <string name="sorry_string">Maaf, hal tersebut seharusnya tidak terjadi.</string>
-    <string name="error_report_button_text">Laporkan kesalahan via surel</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Maaf, telah terjadi kesalahan.</string>
     <string name="error_snackbar_action">Lapor</string>
     <string name="what_device_headline">Info:</string>

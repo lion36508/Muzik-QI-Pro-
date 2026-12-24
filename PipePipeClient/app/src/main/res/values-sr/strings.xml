@@ -38,7 +38,7 @@
     <string name="content">Садржај</string>
     <string name="could_not_setup_download_menu">Не могу да поставим мени преузимања</string>
     <string name="sorry_string">Нажалост, ово не би требало да се деси.</string>
-    <string name="error_report_button_text">Пријавите ову грешку е-поштом</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Извините, нешто није у реду.</string>
     <string name="error_snackbar_action">Пријави</string>
     <string name="what_device_headline">Подаци:</string>

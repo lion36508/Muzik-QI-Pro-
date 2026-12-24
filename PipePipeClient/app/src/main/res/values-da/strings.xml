@@ -142,7 +142,7 @@
     <string name="restore_defaults">Genskab standardindstillinger</string>
     <string name="restore_defaults_confirmation">Vil du genskabe standardindstillingerne\?</string>
     <string name="sorry_string">Undskyld, dette skulle ikke være sket.</string>
-    <string name="error_report_button_text">Rapporter fejl via e-mail</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Undskyld, nogle fejl opstod.</string>
     <string name="error_snackbar_action">RAPPORTER</string>
     <string name="what_device_headline">Information:</string>

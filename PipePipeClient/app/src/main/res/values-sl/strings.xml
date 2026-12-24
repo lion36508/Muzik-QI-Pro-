@@ -38,7 +38,7 @@
     <string name="could_not_setup_download_menu">Ni mogoče nastaviti menija za prejem datotek.</string>
     <string name="content">Vsebina</string>
     <string name="sorry_string">Do te napake naj ne bi prišlo.</string>
-    <string name="error_report_button_text">Prijavite to napako po e-pošti</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Prišlo je do napak.</string>
     <string name="error_snackbar_action">Poročilo</string>
     <string name="what_device_headline">Podrobnosti:</string>

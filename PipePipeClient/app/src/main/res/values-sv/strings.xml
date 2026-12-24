@@ -83,7 +83,7 @@
     <string name="player_stream_failure">Det gick inte att spela upp den här strömmen</string>
     <string name="player_unrecoverable_failure">Ett oåterställbart spelarfel uppstod</string>
     <string name="player_recoverable_failure">Återställer spelaren efter ett fel</string>
-    <string name="error_report_button_text">Rapportera detta fel via e-post</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="info_labels">Vad:\\nBegäran:\\nInnehållsspråk:\\nInnehållsland:\\nAppspråk:\\nTjänst:\\nGMT-tid:\\nPaket:\\nVersion:\\nOS-version:</string>
     <string name="detail_thumbnail_view_description">Spela upp video, längd:</string>
     <string name="detail_uploader_thumbnail_view_description">Miniatyrbild av uppladdarens profilbild</string>

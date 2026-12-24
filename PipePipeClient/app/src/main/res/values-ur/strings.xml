@@ -111,7 +111,7 @@
     <string name="error_occurred_detail">ایک خامی پیش آگئی: %1$s</string>
     <string name="no_streams_available_download">کوئی سلسلسہ ڈاؤن لوڈ کرنے کے لئے دستیاب نہیں</string>
     <string name="sorry_string">معذرت، ایسا نہیں ہونا چاہئے تھا۔</string>
-    <string name="error_report_button_text">ای میل کے ذریعے غلطی کی اطلاع دیں</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">معذرت، کچھ غلط ہوا۔</string>
     <string name="error_snackbar_action">رپورٹ کریں</string>
     <string name="what_device_headline">معلومات:</string>

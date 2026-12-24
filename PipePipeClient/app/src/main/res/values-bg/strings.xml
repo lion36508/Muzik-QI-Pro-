@@ -74,7 +74,7 @@
     <string name="player_unrecoverable_failure">Критичен проблем с плейъра</string>
     <string name="player_recoverable_failure">Опит за възстановяване от възникналия проблем с плейъра</string>
     <string name="sorry_string">Съжаляваме, това не би трябвало да се случва.</string>
-    <string name="error_report_button_text">Докладвай за грешката чрез имейл</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="error_snackbar_message">Съжаляваме, възникнаха някои грешки.</string>
     <string name="error_snackbar_action">Доклад</string>
     <string name="what_device_headline">Инфо:</string>

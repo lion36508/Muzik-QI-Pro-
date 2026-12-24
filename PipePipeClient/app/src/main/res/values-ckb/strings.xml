@@ -29,7 +29,7 @@
     <string name="more_than_100_videos">+١٠٠ ڤیدیۆیان</string>
     <string name="settings_category_player_title">لێده‌ر</string>
     <string name="import_title">هاوردە</string>
-    <string name="error_report_button_text">سکاڵا لەسەر کێشە لەڕێگای ئیمێڵ</string>
+    <string name="error_report_button_text">Copy or share the error report.</string>
     <string name="name">ناو</string>
     <string name="error_postprocessing_failed">چارەسەرکردن هه‌ره‌سی هێنا</string>
     <string name="minimize_on_exit_title">بچوکبوونەوە لەکاتی گۆڕینی به‌رنامه‌</string>
