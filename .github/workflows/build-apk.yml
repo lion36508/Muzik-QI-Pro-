@@ -131,7 +131,7 @@ jobs:
           fi
           python3 scripts/brand_localized_strings.py
           if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
-            git add PipePipeClient/app/src/main/res/values*/strings.xml
+            git add -A -- PipePipeClient/app/src/main/res
             if ! git diff --cached --quiet; then
               git config user.name "github-actions[bot]"
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

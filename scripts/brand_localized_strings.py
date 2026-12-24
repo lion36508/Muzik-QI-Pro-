@@ -76,6 +76,8 @@ def main() -> int:
 
     changed_files = []
     for folder in sorted(RESOURCE_ROOT.iterdir()):
+        if folder.is_symlink():
+            continue
         if folder.is_dir() and STRING_FILE.fullmatch(folder.name):
             target = folder / "strings.xml"
             if target.is_file() and transform(target):
