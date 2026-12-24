@@ -1,0 +1,177 @@
+name: Muzik QI Pro APK
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: muzik-qi-pro-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository and pinned PipePipe sources
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up Temurin JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform 37
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-37"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Verify checked-out source revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f PipePipeClient/settings.gradle
+          test -f PipePipeClient/app/build.gradle
+          test -f PipePipeClient/gradle/wrapper/gradle-wrapper.properties
+          test -f PipePipeExtractor/build.gradle
+          test -f PipePipeExtractor/gradle/wrapper/gradle-wrapper.properties
+          echo "PipePipeClient: $(git -C PipePipeClient rev-parse HEAD)"
+          echo "PipePipeExtractor: $(git -C PipePipeExtractor rev-parse HEAD)"
+          grep -q 'gradle-9.5.1-' PipePipeClient/gradle/wrapper/gradle-wrapper.properties
+          grep -q 'languageVersion = JavaLanguageVersion.of(25)' PipePipeExtractor/build.gradle
+
+      - name: Detect optional release-signing secrets
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode release keystore
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/muzik-qi-release.jks"
+          test -s "$RUNNER_TEMP/muzik-qi-release.jks"
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: PipePipeClient
+        shell: bash
+        env:
+          KEY_PATH: ${{ runner.temp }}/muzik-qi-release.jks
+          KEY_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease -x lint -x test --no-daemon --no-configuration-cache --stacktrace
+
+      - name: Build installable debug APK
+        if: steps.signing.outputs.enabled != 'true'
+        working-directory: PipePipeClient
+        shell: bash
+        run: |
+          ./gradlew assembleDebug -x lint -x test --no-daemon --no-configuration-cache --stacktrace
+
+      - name: Prepare APK artifacts
+        shell: bash
+        env:
+          BUILD_VARIANT: ${{ steps.signing.outputs.enabled == 'true' && 'release' || 'debug' }}
+        run: |
+          set -euo pipefail
+          output_dir="PipePipeClient/app/build/outputs/apk/$BUILD_VARIANT"
+          mapfile -d '' apks < <(find "$output_dir" -type f -name '*.apk' -print0)
+          if (( ${#apks[@]} == 0 )); then
+            echo "No APKs found in $output_dir" >&2
+            exit 1
+          fi
+
+          mkdir -p dist/abi
+          for apk in "${apks[@]}"; do
+            cp "$apk" "dist/abi/$(basename "$apk")"
+          done
+
+          primary=""
+          for apk in "${apks[@]}"; do
+            if [[ "$apk" == *arm64-v8a*.apk ]]; then
+              primary="$apk"
+              break
+            fi
+          done
+          if [[ -z "$primary" ]]; then
+            primary="${apks[0]}"
+          fi
+
+          cp "$primary" dist/Muzik_QI_Pro_v1.0.0.apk
+          (
+            cd dist
+            sha256sum Muzik_QI_Pro_v1.0.0.apk > SHA256SUMS.txt
+          )
+          echo "Primary APK source: $primary"
+          ls -lh dist dist/abi
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Muzik-QI-Pro-APKs
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Move latest-build tag to this successful build
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git tag --force latest-build "$GITHUB_SHA"
+          git push --force origin refs/tags/latest-build
+
+      - name: Publish latest-build GitHub Release
+        if: success()
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest-build
+          name: Muzik QI Pro — Latest Build
+          body: |
+            Automated Muzik QI Pro build from commit ${{ github.sha }}.
+
+            The primary APK is an ABI-specific installable build. Other ABI APKs are included under the release assets and workflow artifact.
+          files: |
+            dist/Muzik_QI_Pro_v1.0.0.apk
+            dist/abi/*.apk
+            dist/SHA256SUMS.txt
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          prerelease: true
+          make_latest: true
