@@ -229,7 +229,7 @@
 <string name="error_report_notification_toast">Ein Fehler ist aufgetreten, siehe Benachrichtigung</string>
 <string name="sorry_string">Entschuldigung, das hätte nicht passieren dürfen.</string>
 <string name="error_report_button_text">Diesen Fehler per E-Mail melden</string>
-<string name="copy_for_github">Formatierten Bericht kopieren</string>
+<string name="copy_for_github">Fehlerbericht kopieren</string>
 <string name="error_report_open_issue_button_text_new">Auf GitHub melden</string>
 <string name="error_report_open_github_notice">Bitte prüfen Sie, ob bereits ein Problem zu Ihrem Absturz existiert. Wenn Sie doppelte Tickets erstellen, nehmen Sie uns die Zeit, die wir für die eigentliche Fehlerbehebung aufwenden könnten.</string>
 <string name="error_snackbar_message">Entschuldigung, etwas ist schiefgelaufen.</string>

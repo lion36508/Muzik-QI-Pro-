@@ -497,7 +497,7 @@
     <string name="select_a_playlist">Selecteer een afspeellijst</string>
     <string name="error_report_open_github_notice">Controleer of er al een probleem bestaat dat uw crash beschrijft. Wanneer u dubbele tickets aanmaakt, neemt dit tijd van ons in beslag die we beter kunnen besteden aan het oplossen van het daadwerkelijke probleem.</string>
     <string name="error_report_open_issue_button_text">In GitHub rapporteren</string>
-    <string name="copy_for_github">Kopieer opgemaakt rapport</string>
+    <string name="copy_for_github">Foutrapport kopiëren</string>
     <string name="search_showing_result_for">Gevonden resultaten voor: %s</string>
     <string name="never">Nooit</string>
     <string name="wifi_only">Enkel via Wi-Fi</string>

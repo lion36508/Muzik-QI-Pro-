@@ -230,7 +230,7 @@
 <string name="error_report_notification_toast">Une erreur est survenue, voir la notification</string>
 <string name="sorry_string">Désolé, cela ne devrait pas s\'être produit.</string>
 <string name="error_report_button_text">Signaler cette erreur par e-mail</string>
-<string name="copy_for_github">Copier le rapport formaté</string>
+<string name="copy_for_github">Copier le rapport d’erreur</string>
 <string name="error_report_open_issue_button_text_new">Signaler sur GitHub</string>
 <string name="error_report_open_github_notice">Veuillez vérifier si un problème discutant de votre plantage existe déjà. En créant des tickets en double, vous nous prenez du temps que nous pourrions consacrer à corriger le bug réel.</string>
 <string name="error_snackbar_message">Désolé, quelque chose a mal tourné.</string>

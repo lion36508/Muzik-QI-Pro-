@@ -234,7 +234,7 @@
 <string name="error_report_notification_toast">Ocurrió un error, vea la notificación</string>
 <string name="sorry_string">Lo siento, eso no debería haber sucedido.</string>
 <string name="error_report_button_text">Reportar este error por correo electrónico</string>
-<string name="copy_for_github">Copiar informe formateado</string>
+<string name="copy_for_github">Copiar informe de error</string>
 <string name="error_report_open_issue_button_text_new">Reportar en GitHub</string>
 <string name="error_report_open_github_notice">Por favor, verifique si ya existe un problema que discuta su bloqueo. Al crear tickets duplicados, nos quita tiempo que podríamos dedicar a solucionar el error real.</string>
 <string name="error_snackbar_message">Lo siento, algo salió mal.</string>

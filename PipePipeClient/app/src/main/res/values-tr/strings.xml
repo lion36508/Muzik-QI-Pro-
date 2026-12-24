@@ -227,7 +227,7 @@
 <string name="error_report_notification_toast">Bir hata oluştu, bildirime bakın</string>
 <string name="sorry_string">Üzgünüz, bu olmamalıydı.</string>
 <string name="error_report_button_text">Bu hatayı e-posta ile bildir</string>
-<string name="copy_for_github">Biçimlendirilmiş raporu kopyala</string>
+<string name="copy_for_github">Hata raporunu kopyala</string>
 <string name="error_report_open_issue_button_text_new">GitHub\'da bildir</string>
 <string name="error_report_open_github_notice">Lütfen çökmenizi tartışan bir sorunun zaten var olup olmadığını kontrol edin. Yinelenen biletler oluşturduğunuzda, asıl hatayı düzeltmek için harcayabileceğimiz zamanı bizden almış olursunuz.</string>
 <string name="error_snackbar_message">Üzgünüz, bir şeyler ters gitti.</string>

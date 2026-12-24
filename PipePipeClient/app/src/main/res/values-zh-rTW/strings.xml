@@ -470,7 +470,7 @@
 <string name="playlist_page_summary">播放清單頁面</string>
 <string name="select_a_playlist">選取播放清單</string>
 <string name="error_report_open_github_notice">請檢查是否已有與您的應用程式當機相關的文章。若張貼重複問題將會耗費原先用於修正的時間。</string>
-<string name="copy_for_github">複製格式化過的報告</string>
+<string name="copy_for_github">複製錯誤報告</string>
 <string name="search_showing_result_for">目前顯示 %s 的結果</string>
 <string name="never">從不</string>
 <string name="wifi_only">僅在 Wi-Fi 上</string>

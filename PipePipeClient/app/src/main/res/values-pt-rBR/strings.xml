@@ -232,7 +232,7 @@
 <string name="error_report_notification_toast">Ocorreu um erro. Veja a notificação</string>
 <string name="sorry_string">Desculpe, isso não deveria ter acontecido.</string>
 <string name="error_report_button_text">Relatar este erro por e-mail</string>
-<string name="copy_for_github">Copiar relatório formatado</string>
+<string name="copy_for_github">Copiar relatório de erro</string>
 <string name="error_report_open_issue_button_text_new">Relatar no GitHub</string>
 <string name="error_report_open_github_notice">Verifique se já existe um problema relatando esse erro. Ao criar tickets duplicados, você toma um tempo que poderíamos usar para corrigir o bug original.</string>
 <string name="error_snackbar_message">Desculpe, algo deu errado.</string>
