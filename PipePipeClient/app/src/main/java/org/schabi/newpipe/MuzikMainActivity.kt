@@ -1280,6 +1280,9 @@ private fun SettingsPage(modifier: Modifier) {
             LibraryAction("About Muzik QI Pro", "Version, licenses and app information", Icons.Default.Info) {
                 openLegacy(context, "about")
             }
+            LibraryAction("Privacy & data", "What the app stores and which services receive requests", Icons.Default.Info) {
+                openLegacy(context, "about")
+            }
         }
     }
 }
