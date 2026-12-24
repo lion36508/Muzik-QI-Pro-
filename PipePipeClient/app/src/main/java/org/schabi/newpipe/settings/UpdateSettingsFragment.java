@@ -5,6 +5,7 @@ import android.widget.Toast;
 
 import androidx.preference.Preference;
 
+import org.schabi.newpipe.BuildConfig;
 import org.schabi.newpipe.NewVersionWorker;
 import org.schabi.newpipe.R;
 
