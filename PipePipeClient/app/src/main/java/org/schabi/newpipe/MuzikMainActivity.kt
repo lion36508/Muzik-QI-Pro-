@@ -69,6 +69,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -330,10 +331,11 @@ private fun MuzikApplication() {
     // than Activity.onPause(), decides when playback must stop: opening another Activity inside
     // Muzik must not look like leaving the app, while switching to Instagram or Home must.
     val processLifecycle = remember { ProcessLifecycleOwner.get().lifecycle }
+    val latestObservedPlayer = rememberUpdatedState(observedPlayer)
     DisposableEffect(playerObserver, processLifecycle) {
         val processObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                pauseVideoPlayback(observedPlayer)
+                pauseVideoPlayback(latestObservedPlayer.value)
             }
         }
         processLifecycle.addObserver(processObserver)
