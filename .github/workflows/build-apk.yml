@@ -93,6 +93,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -f .gitmodules ]]; then
+            # A workflow fix may have advanced main after this run was queued.
+            # Fast-forward the checkout before committing the one-time vendor import.
+            git fetch origin main
+            git merge --ff-only origin/main
             git rm --cached --force PipePipeClient PipePipeExtractor
             rm -f .gitmodules
             find PipePipeClient PipePipeExtractor -name .git -prune -exec rm -rf {} +
