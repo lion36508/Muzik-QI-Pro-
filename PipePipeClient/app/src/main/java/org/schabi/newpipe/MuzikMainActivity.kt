@@ -187,6 +187,17 @@ class MuzikMainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // One-time migration: align legacy NewPipe screens with the new Muzik shell.
+        // The preference remains user-editable after this migration.
+        val uiPreferences = PreferenceManager.getDefaultSharedPreferences(this)
+        if (!uiPreferences.getBoolean("muzik_ui_migration_v2", false)) {
+            uiPreferences.edit()
+                .putString(getString(R.string.theme_key), getString(R.string.light_theme_key))
+                .putBoolean(getString(R.string.grid_layout_enabled_key), false)
+                .putBoolean(getString(R.string.card_mode_enabled_key), false)
+                .putBoolean("muzik_ui_migration_v2", true)
+                .apply()
+        }
         ThemeHelper.setDayNightMode(this)
         ThemeHelper.setTheme(this)
         super.onCreate(savedInstanceState)

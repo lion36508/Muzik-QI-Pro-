@@ -9,17 +9,17 @@
     <color name="placeholder_foreground">#6C6C6C</color>
 
     <!-- Light Theme -->
-    <color name="light_background_color">#FFFBFE</color>
-    <color name="light_dialog_background_color">#FFFBFE</color>
+    <color name="light_background_color">#F7FAFE</color>
+    <color name="light_dialog_background_color">#FFFFFF</color>
     <color name="light_settings_accent_color">#10B981</color>
-    <color name="light_separator_color">#32000000</color>
-    <color name="light_ripple_color">#48868686</color>
-    <color name="light_selected_color">#2a868686</color>
+    <color name="light_separator_color">#18258BFA</color>
+    <color name="light_ripple_color">#30258BFA</color>
+    <color name="light_selected_color">#20258BFA</color>
     <color name="light_contrast_background_color">#1fa6a6a6</color>
     <color name="light_shadow_start_color">#5a000000</color>
-    <color name="light_card_item_background_color">#F8F8F8</color>
-    <color name="light_card_item_contrast_color">#E9E9E9</color>
-    <color name="light_border_color">#33000000</color>
+    <color name="light_card_item_background_color">#FFFFFF</color>
+    <color name="light_card_item_contrast_color">#EEF4FB</color>
+    <color name="light_border_color">#DCE6F1</color>
 
     <!-- Dark Theme -->
     <color name="dark_background_color">#222222</color>
