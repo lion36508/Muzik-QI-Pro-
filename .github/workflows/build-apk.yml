@@ -243,28 +243,32 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Muzik-QI-Pro-APKs
+          name: Muzik-QI-Pro-Universal-APK
           path: dist/
           if-no-files-found: error
           retention-days: 30
 
-      - name: Advance latest-build tag
+      - name: Advance latest-build tag when permitted
         if: success() && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ref_exists=false
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/latest-build" >/dev/null 2>&1; then
-            ref_exists=true
-          fi
-          if [[ "$ref_exists" == "true" ]]; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest-build" \
-              -f sha="$BUILD_SHA" -F force=true
+            if gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest-build" \
+              -f sha="$BUILD_SHA" -F force=true; then
+              echo "latest-build tag advanced to $BUILD_SHA"
+            else
+              echo "::warning::GitHub denied moving latest-build tag; the release assets and BUILD_INFO.txt will still be refreshed."
+            fi
           else
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref="refs/tags/latest-build" -f sha="$BUILD_SHA"
+            if gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/latest-build" -f sha="$BUILD_SHA"; then
+              echo "latest-build tag created at $BUILD_SHA"
+            else
+              echo "::warning::GitHub denied creating latest-build tag; the APK build remains available as a workflow artifact."
+            fi
           fi
 
       - name: Publish latest-build GitHub Release
