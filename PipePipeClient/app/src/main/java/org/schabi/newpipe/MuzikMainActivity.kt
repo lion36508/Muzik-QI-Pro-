@@ -14,9 +14,12 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.activity.compose.BackHandler
 import androidx.preference.PreferenceManager
@@ -80,6 +83,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -104,6 +109,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -120,6 +126,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 import org.schabi.newpipe.DownloaderImpl
+import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.about.AboutActivity
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.NewPipe
@@ -137,12 +144,11 @@ import org.schabi.newpipe.player.Player
 import org.schabi.newpipe.player.PlayerService
 import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
-import org.schabi.newpipe.settings.SettingsActivity
 import org.schabi.newpipe.util.NavigationHelper
 import org.schabi.newpipe.util.PermissionChecker
 import org.schabi.newpipe.util.ThemeHelper
 
-private enum class MuzikTab { HOME, SEARCH, DETAIL, LIBRARY, SETTINGS }
+private enum class MuzikTab { HOME, SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
 
 private data class LoadedSearch(
     val handler: SearchQueryHandler?,
@@ -195,6 +201,15 @@ private data class ExternalDetailData(
     val nextPage: Page? = null
 )
 
+private data class LibraryEntry(
+    val title: String,
+    val subtitle: String,
+    val thumbnailUrl: String?,
+    val url: String? = null,
+    val playlistId: Long? = null,
+    val serviceId: Int = ServiceList.YouTube.serviceId
+)
+
 private data class PlayerSnapshot(
     val title: String,
     val uploader: String,
@@ -210,6 +225,9 @@ class MuzikMainActivity : AppCompatActivity() {
         const val EXTRA_SEARCH_QUERY = "com.muzikqi.pro.SEARCH_QUERY"
         const val EXTRA_SERVICE_ID = "com.muzikqi.pro.SERVICE_ID"
         const val EXTRA_AUTO_PLAY = "com.muzikqi.pro.AUTO_PLAY"
+        const val EXTRA_LIBRARY_SECTION = "com.muzikqi.pro.LIBRARY_SECTION"
+        const val EXTRA_SETTINGS_SECTION = "com.muzikqi.pro.SETTINGS_SECTION"
+        const val EXTRA_OPEN_PLAYER = "com.muzikqi.pro.OPEN_PLAYER"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -282,6 +300,15 @@ private fun MuzikApplication() {
     val incomingUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_OPEN_URL).orEmpty() }
     val incomingQuery = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY).orEmpty() }
     val incomingAutoPlay = remember { launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false) ?: false }
+    val incomingLibrarySection = remember {
+        launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_LIBRARY_SECTION).orEmpty()
+    }
+    val incomingSettingsSection = remember {
+        launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_SETTINGS_SECTION).orEmpty()
+    }
+    val incomingShowPlayer = remember {
+        launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_OPEN_PLAYER, false) ?: false
+    }
     var pendingAutoPlay by rememberSaveable {
         mutableStateOf(incomingAutoPlay)
     }
@@ -314,6 +341,9 @@ private fun MuzikApplication() {
             when {
                 incomingUrl.isNotBlank() -> MuzikTab.DETAIL
                 incomingQuery.isNotBlank() -> MuzikTab.SEARCH
+                incomingLibrarySection.isNotBlank() -> MuzikTab.LIBRARY
+                incomingSettingsSection.isNotBlank() -> MuzikTab.SETTINGS
+                incomingShowPlayer -> MuzikTab.PLAYER
                 else -> MuzikTab.HOME
             }
         )
@@ -327,6 +357,12 @@ private fun MuzikApplication() {
         )
     }
     var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
+    var librarySection by rememberSaveable {
+        mutableStateOf(incomingLibrarySection.takeIf { it.isNotBlank() })
+    }
+    var settingsSection by rememberSaveable {
+        mutableStateOf(incomingSettingsSection.takeIf { it.isNotBlank() })
+    }
     val searchState = remember { SearchScreenState() }
     val homeState = remember { HomeScreenState() }
 
@@ -421,7 +457,7 @@ private fun MuzikApplication() {
                 PlayerMiniBar(
                     snapshot = snapshot,
                     imageLoader = imageLoader,
-                    onExpand = { openLegacy(context, "player") },
+                    onExpand = { tab = MuzikTab.PLAYER },
                     onToggle = { observedPlayer?.playPause() },
                     onNext = { observedPlayer?.playNext() }
                 )
@@ -456,6 +492,7 @@ private fun MuzikApplication() {
                     selected = tab == MuzikTab.SETTINGS,
                     onClick = {
                         pauseVideoPlayback(observedPlayer)
+                        settingsSection = null
                         tab = MuzikTab.SETTINGS
                     },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
@@ -509,8 +546,50 @@ private fun MuzikApplication() {
                     tab = detailReturnTab
                 }
             )
-            MuzikTab.LIBRARY -> LibraryPage(Modifier.padding(padding))
-            MuzikTab.SETTINGS -> SettingsPage(Modifier.padding(padding))
+            MuzikTab.LIBRARY -> if (librarySection == null) {
+                LibraryPage(
+                    Modifier.padding(padding),
+                    onOpenSection = { section ->
+                        if (section == "now-playing" || section == "queue") {
+                            tab = MuzikTab.PLAYER
+                        } else {
+                            librarySection = section
+                        }
+                    }
+                )
+            } else {
+                LibrarySectionPage(
+                    modifier = Modifier.padding(padding),
+                    section = librarySection!!,
+                    imageLoader = imageLoader,
+                    onBack = { librarySection = null },
+                    onOpenUrl = { url ->
+                        detailUrl = url
+                        detailReturnTab = MuzikTab.LIBRARY
+                        tab = MuzikTab.DETAIL
+                    },
+                    onOpenPlaylist = { id -> librarySection = "playlist:$id" }
+                )
+            }
+            MuzikTab.SETTINGS -> if (settingsSection == null) {
+                SettingsPage(
+                    Modifier.padding(padding),
+                    onOpenSection = { settingsSection = it }
+                )
+            } else {
+                SettingsSectionPage(
+                    modifier = Modifier.padding(padding),
+                    section = settingsSection!!,
+                    onBack = { settingsSection = null }
+                )
+            }
+            MuzikTab.PLAYER -> NowPlayingPage(
+                modifier = Modifier.padding(padding),
+                player = observedPlayer,
+                snapshot = playerSnapshot,
+                imageLoader = imageLoader,
+                onBack = { tab = MuzikTab.HOME }
+            )
         }
     }
 }
@@ -1772,122 +1851,517 @@ private fun formatDuration(seconds: Long, unavailableLabel: String): String =
     if (seconds <= 0L) unavailableLabel else formatTime(seconds)
 
 @Composable
-private fun LibraryPage(modifier: Modifier) {
-    val context = LocalContext.current
-    Column(
-        modifier = modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(stringResource(R.string.muzik_library_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.muzik_library_subtitle), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LibraryAction(stringResource(R.string.muzik_library_now_playing), stringResource(R.string.muzik_library_now_playing_summary), Icons.Default.LibraryMusic) { openLegacy(context, "player") }
-        LibraryAction(stringResource(R.string.muzik_library_subscriptions), stringResource(R.string.muzik_library_subscriptions_summary), Icons.Default.Subscriptions) { openLegacy(context, "subscriptions") }
-        LibraryAction(stringResource(R.string.muzik_library_history), stringResource(R.string.muzik_library_history_summary), Icons.Default.History) { openLegacy(context, "history") }
-        LibraryAction(stringResource(R.string.muzik_library_bookmarks), stringResource(R.string.muzik_library_bookmarks_summary), Icons.Default.LibraryMusic) { openLegacy(context, "bookmarks") }
-        LibraryAction(stringResource(R.string.muzik_library_downloads), stringResource(R.string.muzik_library_downloads_summary), Icons.Default.Download) { openLegacy(context, "downloads") }
-        LibraryAction(stringResource(R.string.muzik_library_feed), stringResource(R.string.muzik_library_feed_summary), Icons.Default.VideoLibrary) { openLegacy(context, "feed") }
-    }
-}
-
-@Composable
-private fun SettingsPage(modifier: Modifier) {
-    val context = LocalContext.current
+private fun LibraryPage(
+    modifier: Modifier,
+    onOpenSection: (String) -> Unit
+) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    stringResource(R.string.settings),
+                    stringResource(R.string.muzik_library_title),
                     style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    "Only the controls you need, with advanced options kept out of the way.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
+                    stringResource(R.string.muzik_library_subtitle),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
         item {
-            Text(
-                "Playback",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            LibraryAction(
-                stringResource(R.string.muzik_settings_playback),
-                stringResource(R.string.muzik_settings_playback_summary),
-                Icons.Default.Settings
-            ) { openSettingsScreen(context, "playback") }
-            LibraryAction(
-                stringResource(R.string.muzik_settings_gestures),
-                stringResource(R.string.muzik_settings_gestures_summary),
-                Icons.Default.Settings
-            ) { openSettingsScreen(context, "gestures") }
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { onOpenSection("now-playing") },
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.muzik_library_now_playing), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                        Text("Your player, controls and queue", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
         item {
-            Text(
-                "App experience",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
             LibraryAction(
-                stringResource(R.string.muzik_settings_appearance),
-                stringResource(R.string.muzik_settings_appearance_summary),
-                Icons.Default.Info
-            ) { openSettingsScreen(context, "appearance") }
-            LibraryAction(
-                stringResource(R.string.muzik_settings_content),
-                stringResource(R.string.muzik_settings_content_summary),
-                Icons.Default.VideoLibrary
-            ) { openSettingsScreen(context, "content") }
-            LibraryAction(
-                stringResource(R.string.muzik_settings_notifications),
-                stringResource(R.string.muzik_settings_notifications_summary),
+                stringResource(R.string.muzik_library_subscriptions),
+                stringResource(R.string.muzik_library_subscriptions_summary),
                 Icons.Default.Subscriptions
-            ) { openSettingsScreen(context, "notifications") }
-            LibraryAction(
-                stringResource(R.string.updates_setting_title),
-                stringResource(R.string.updates_setting_description),
-                Icons.Default.Info
-            ) { openSettingsScreen(context, "updates") }
+            ) { onOpenSection("subscriptions") }
         }
         item {
-            Text(
-                "Storage",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
             LibraryAction(
-                stringResource(R.string.muzik_settings_downloads),
-                stringResource(R.string.muzik_settings_downloads_summary),
-                Icons.Default.Download
-            ) { openSettingsScreen(context, "downloads") }
+                stringResource(R.string.muzik_library_history),
+                stringResource(R.string.muzik_library_history_summary),
+                Icons.Default.History
+            ) { onOpenSection("history") }
+        }
+        item {
             LibraryAction(
-                stringResource(R.string.muzik_settings_backup),
-                stringResource(R.string.muzik_settings_backup_summary),
+                stringResource(R.string.muzik_library_bookmarks),
+                stringResource(R.string.muzik_library_bookmarks_summary),
                 Icons.Default.LibraryMusic
-            ) { openSettingsScreen(context, "backup") }
+            ) { onOpenSection("bookmarks") }
         }
         item {
             LibraryAction(
-                "Advanced settings",
-                "Accounts, filters, codecs, network and specialist controls",
-                Icons.Default.Settings
-            ) { context.startActivity(Intent(context, SettingsActivity::class.java)) }
+                stringResource(R.string.muzik_library_downloads),
+                stringResource(R.string.muzik_library_downloads_summary),
+                Icons.Default.Download
+            ) { onOpenSection("downloads") }
+        }
+        item {
             LibraryAction(
-                stringResource(R.string.muzik_settings_about),
-                stringResource(R.string.muzik_settings_about_summary),
-                Icons.Default.Info
-            ) { openAbout(context, false) }
-            LibraryAction(
-                stringResource(R.string.muzik_settings_privacy),
-                stringResource(R.string.muzik_settings_privacy_summary),
-                Icons.Default.Info
-            ) { openAbout(context, true) }
+                stringResource(R.string.muzik_library_feed),
+                stringResource(R.string.muzik_library_feed_summary),
+                Icons.Default.VideoLibrary
+            ) { onOpenSection("feed") }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    modifier: Modifier,
+    onOpenSection: (String) -> Unit
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    "A Muzik-designed control centre. Extraction engines stay behind the scenes.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        item { LibraryAction("Playback", "Background playback, player behaviour and queue", Icons.Default.PlayArrow) { onOpenSection("playback") } }
+        item { LibraryAction("Search & discovery", "Search history, result layout and recommendations", Icons.Default.Search) { onOpenSection("search") } }
+        item { LibraryAction("Appearance", "Muzik colours, cards and visual experience", Icons.Default.Info) { onOpenSection("appearance") } }
+        item { LibraryAction("Downloads & storage", "Download preferences and local storage", Icons.Default.Download) { onOpenSection("downloads") } }
+        item { LibraryAction("Privacy", "History and local data controls", Icons.Default.Info) { onOpenSection("privacy") } }
+        item { LibraryAction("About Muzik", "App information, licences and open-source engines", Icons.Default.Info) { onOpenSection("about") } }
+    }
+}
+
+@Composable
+private fun SettingsSectionPage(
+    modifier: Modifier,
+    section: String,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    var pauseVideoOnExit by remember { mutableStateOf(prefs.getBoolean("muzik_pause_video_on_exit", true)) }
+    var saveSearchHistory by remember { mutableStateOf(prefs.getBoolean("muzik_save_search_history", true)) }
+    var rememberLastPlatform by remember { mutableStateOf(prefs.getBoolean("muzik_remember_last_platform", true)) }
+    var reduceMotion by remember { mutableStateOf(prefs.getBoolean("muzik_reduce_motion", false)) }
+    val title = when (section) {
+        "playback" -> "Playback"
+        "search" -> "Search & discovery"
+        "appearance" -> "Appearance"
+        "downloads" -> "Downloads & storage"
+        "privacy" -> "Privacy"
+        else -> "About Muzik"
+    }
+    BackHandler(enabled = true, onBack = onBack)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+        }
+        when (section) {
+            "playback" -> {
+                item {
+                    SettingSwitchRow(
+                        "Pause video when leaving Muzik",
+                        "Audio-only playback is allowed to continue in the background.",
+                        pauseVideoOnExit
+                    ) {
+                        pauseVideoOnExit = it
+                        prefs.edit().putBoolean("muzik_pause_video_on_exit", it).apply()
+                    }
+                }
+                item {
+                    Text("The video player, queue and transport controls are designed and rendered by Muzik. The playback engine runs separately.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            "search" -> {
+                item {
+                    SettingSwitchRow("Save recent searches", "Keep up to eight recent queries on this device.", saveSearchHistory) {
+                        saveSearchHistory = it
+                        prefs.edit().putBoolean("muzik_save_search_history", it).apply()
+                        if (!it) prefs.edit().remove("muzik_recent_searches").apply()
+                    }
+                }
+                item {
+                    SettingSwitchRow("Remember selected platform", "Keep the last platform chosen in the search view.", rememberLastPlatform) {
+                        rememberLastPlatform = it
+                        prefs.edit().putBoolean("muzik_remember_last_platform", it).apply()
+                    }
+                }
+            }
+            "appearance" -> {
+                item {
+                    SettingSwitchRow("Reduce motion", "Prefer calmer transitions and fewer animated effects.", reduceMotion) {
+                        reduceMotion = it
+                        prefs.edit().putBoolean("muzik_reduce_motion", it).apply()
+                    }
+                }
+                item {
+                    Text("Muzik uses its own Compose components, typography, spacing, icons and colour system. Provider interfaces are not embedded in the app shell.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            "downloads" -> {
+                item {
+                    Text("Downloads are handled by the built-in transfer engine. The download experience shown in Muzik is not the upstream download activity.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                item {
+                    Text("Storage access is requested only when an operation needs it. Downloaded files remain in the destination selected in Android storage settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            "privacy" -> {
+                item {
+                    SettingSwitchRow("Save recent searches", "Store search history locally on this device.", saveSearchHistory) {
+                        saveSearchHistory = it
+                        prefs.edit().putBoolean("muzik_save_search_history", it).apply()
+                        if (!it) prefs.edit().remove("muzik_recent_searches").apply()
+                    }
+                }
+                item {
+                    Text("Muzik does not send search history to a Muzik account. Provider requests are sent directly to the selected platform.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            else -> {
+                item {
+                    Text("Muzik QI Pro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("A unified video discovery and playback app with a custom-designed interface.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Open-source extraction and playback components remain engine-only dependencies; their original application screens are not part of the Muzik navigation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+    }
+}
+
+@Composable
+private fun LibrarySectionPage(
+    modifier: Modifier,
+    section: String,
+    imageLoader: ImageLoader,
+    onBack: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onOpenPlaylist: (Long) -> Unit
+) {
+    val context = LocalContext.current
+    var entries by remember(section) { mutableStateOf<List<LibraryEntry>>(emptyList()) }
+    var loading by remember(section) { mutableStateOf(true) }
+    var error by remember(section) { mutableStateOf<String?>(null) }
+    val sectionTitle = when {
+        section == "subscriptions" -> "Subscriptions"
+        section == "history" -> "Watch history"
+        section == "bookmarks" -> "Bookmarks"
+        section == "downloads" -> "Downloads"
+        section == "feed" -> "Your feed"
+        section.startsWith("playlist:") -> "Playlist"
+        else -> "Library"
+    }
+    BackHandler(enabled = true, onBack = onBack)
+
+    LaunchedEffect(section) {
+        loading = true
+        error = null
+        try {
+            entries = withContext(Dispatchers.IO) {
+                val db = NewPipeDatabase.getInstance(context)
+                when {
+                    section == "subscriptions" -> db.subscriptionDAO().getAll().firstOrError().blockingGet().map {
+                        LibraryEntry(
+                            title = it.name.orEmpty(),
+                            subtitle = "Channel subscription",
+                            thumbnailUrl = it.avatarUrl,
+                            url = it.url,
+                            serviceId = it.serviceId
+                        )
+                    }
+                    section == "history" -> db.streamHistoryDAO().getHistory().firstOrError().blockingGet().map {
+                        val item = it.toStreamInfoItem()
+                        LibraryEntry(
+                            title = item.name,
+                            subtitle = item.uploaderName.orEmpty(),
+                            thumbnailUrl = item.thumbnailUrl,
+                            url = item.url,
+                            serviceId = item.serviceId
+                        )
+                    }
+                    section == "bookmarks" -> db.playlistStreamDAO().getPlaylistMetadata().firstOrError().blockingGet().map {
+                        LibraryEntry(
+                            title = it.name,
+                            subtitle = "${it.streamCount} saved videos",
+                            thumbnailUrl = it.thumbnailUrl,
+                            playlistId = it.uid
+                        )
+                    }
+                    section == "feed" -> db.feedDAO().getLiveOrNotPlayedStreams().blockingGet().orEmpty().map {
+                        val item = it.stream.toStreamInfoItem()
+                        LibraryEntry(
+                            title = item.name,
+                            subtitle = item.uploaderName.orEmpty(),
+                            thumbnailUrl = item.thumbnailUrl,
+                            url = item.url,
+                            serviceId = item.serviceId
+                        )
+                    }
+                    section.startsWith("playlist:") -> {
+                        val playlistId = section.substringAfter(":").toLongOrNull()
+                            ?: throw IllegalArgumentException("Invalid playlist")
+                        db.playlistStreamDAO().getOrderedStreamsOf(playlistId).firstOrError().blockingGet().map {
+                            val item = it.toStreamInfoItem()
+                            LibraryEntry(
+                                title = item.name,
+                                subtitle = item.uploaderName.orEmpty(),
+                                thumbnailUrl = item.thumbnailUrl,
+                                url = item.url,
+                                serviceId = item.serviceId
+                            )
+                        }
+                    }
+                    else -> emptyList()
+                }
+            }
+            if (section == "downloads") {
+                error = "Download tasks are managed by the built-in transfer engine. The custom download list is not yet connected."
+            } else if (entries.isEmpty()) {
+                error = when (section) {
+                    "subscriptions" -> "Your subscribed channels will appear here."
+                    "history" -> "Watched videos will appear here."
+                    "bookmarks" -> "Your saved playlists will appear here."
+                    "feed" -> "New uploads from your subscriptions will appear here."
+                    else -> "This playlist has no saved videos yet."
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (t: Throwable) {
+            error = userFacingError(context, t, R.string.muzik_detail_load_error)
+        } finally {
+            loading = false
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Column(Modifier.weight(1f)) {
+                Text(sectionTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("${entries.size} items", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (error != null && !loading) {
+            Text(error!!, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            items(entries, key = { it.url ?: "playlist:${it.playlistId}" }) { item ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        when {
+                            item.url != null -> onOpenUrl(item.url)
+                            item.playlistId != null -> onOpenPlaylist(item.playlistId)
+                        }
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AsyncImage(
+                            model = item.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            contentDescription = item.title,
+                            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingPage(
+    modifier: Modifier,
+    player: Player?,
+    snapshot: PlayerSnapshot?,
+    imageLoader: ImageLoader,
+    onBack: () -> Unit
+) {
+    var seekFraction by remember(player) { mutableStateOf<Float?>(null) }
+    BackHandler(enabled = true, onBack = onBack)
+    if (player == null || snapshot == null) {
+        Column(
+            modifier = modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Default.LibraryMusic, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+            Text("Nothing is playing", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Choose a video from Discover or Search to start playback.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = onBack) { Text("Back to Muzik") }
+        }
+    } else {
+        Column(
+            modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                Text("Now Playing", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(22.dp)),
+                factory = { viewContext ->
+                    FrameLayout(viewContext).apply {
+                        setBackgroundColor(android.graphics.Color.BLACK)
+                        val surface = player.surfaceView
+                        (surface.parent as? ViewGroup)?.removeView(surface)
+                        addView(surface, FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        ))
+                    }
+                },
+                update = { container ->
+                    val surface = player.surfaceView
+                    if (surface.parent !== container) {
+                        (surface.parent as? ViewGroup)?.removeView(surface)
+                        container.removeAllViews()
+                        container.addView(surface, FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        ))
+                    }
+                }
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(snapshot.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(snapshot.uploader, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val duration = snapshot.duration.coerceAtLeast(0)
+            val progress = snapshot.currentProgress.coerceIn(0, duration.coerceAtLeast(0))
+            val fraction = seekFraction ?: if (duration > 0) progress.toFloat() / duration.toFloat() else 0f
+            Slider(
+                value = fraction.coerceIn(0f, 1f),
+                onValueChange = { seekFraction = it },
+                onValueChangeFinished = {
+                    seekFraction?.let { player.seekTo((it * duration).toLong()) }
+                    seekFraction = null
+                },
+                enabled = duration > 0
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatTime((fraction * duration / 1000f).toLong()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatTime(duration / 1000L), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { player.fastRewind() }) { Text("−10") }
+                IconButton(onClick = { player.playPrevious() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous") }
+                androidx.compose.material3.FilledIconButton(
+                    onClick = { player.playPause() },
+                    modifier = Modifier.size(64.dp)
+                ) {
+                    Icon(
+                        if (snapshot.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (snapshot.isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                IconButton(onClick = { player.playNext() }) { Icon(Icons.Default.SkipNext, contentDescription = "Next") }
+                IconButton(onClick = { player.fastForward() }) { Text("+10") }
+            }
+            val queueItems = player.playQueue?.streams.orEmpty()
+            if (queueItems.isNotEmpty()) {
+                Text("Up next · ${queueItems.size} items", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(queueItems, key = { it.uuid }) { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AsyncImage(model = item.thumbnailUrl, imageLoader = imageLoader, contentDescription = null, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(9.dp)))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                                Text(item.uploader, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1920,24 +2394,4 @@ private fun LibraryAction(
 }
 
 
-private fun openSettingsScreen(context: Context, screen: String) {
-    context.startActivity(
-        Intent(context, SettingsActivity::class.java)
-            .putExtra(SettingsActivity.EXTRA_SETTINGS_SCREEN, screen)
-    )
-}
 
-private fun openLegacy(context: Context, destination: String) {
-    context.startActivity(
-        Intent(context, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_MUZIK_DESTINATION, destination)
-    )
-}
-
-private fun openAbout(context: Context, openPrivacy: Boolean) {
-    val intent = Intent(context, AboutActivity::class.java)
-    if (openPrivacy) {
-        intent.putExtra(AboutActivity.EXTRA_OPEN_PRIVACY, true)
-    }
-    context.startActivity(intent)
-}
