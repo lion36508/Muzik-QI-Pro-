@@ -1734,7 +1734,10 @@ private fun availableSearchEngines(context: Context): List<StreamingService> {
         val approvedProvider = if (service.serviceId in builtInIds) {
             true
         } else {
-            val installed = installedPlugins.firstOrNull { it.serviceId == service.serviceId }
+            val manifest = PluginManager.getLoadedManifest(service.serviceId)
+            val installed = manifest?.let { loaded ->
+                installedPlugins.firstOrNull { it.pluginId == loaded.pluginId }
+            }
             installed != null
                 && installed.repositoryUrl in approvedRepositories
                 && service.serviceInfo.name in approvedPluginNames
