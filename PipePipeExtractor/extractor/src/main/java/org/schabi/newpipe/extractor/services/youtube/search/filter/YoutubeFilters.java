@@ -48,6 +48,14 @@ public final class YoutubeFilters extends SearchFiltersBase {
     }
 
     /**
+     * Resolve the extractor's declared default content filter without assuming that a
+     * caller supplied a non-empty selected-filter list.
+     */
+    public FilterItem getDefaultContentFilterItem() {
+        return builder.getFilterForId(defaultContentFilterId);
+    }
+
+    /**
      * generate the search parameter protobuf 'sp' string that is appended to the search URL.
      *
      * @param contentFilter the type of contentFilter that should be added to the 'sp'
@@ -90,11 +98,11 @@ public final class YoutubeFilters extends SearchFiltersBase {
 
     @Override
     public String evaluateSelectedFilters(final String searchString) {
-        if (selectedContentFilter != null && !selectedContentFilter.isEmpty()) {
-            // we assume that there is just one content filter available
-            final FilterItem filterItem = selectedContentFilter.get(0);
+        final FilterItem filterItem = selectedContentFilter == null || selectedContentFilter.isEmpty()
+                ? builder.getFilterForId(defaultContentFilterId)
+                : selectedContentFilter.get(0);
 
-            if (contentFilterTypeMap.containsKey(filterItem)) {
+        if (filterItem != null && contentFilterTypeMap.containsKey(filterItem)) {
                 // TODO maybe contentFilterTypeMap is not needed.
                 // TODO We could store it in filterItem
                 final TypeFilter cf = contentFilterTypeMap.get(filterItem);
@@ -127,7 +135,6 @@ public final class YoutubeFilters extends SearchFiltersBase {
                         throw new RuntimeException(e);
                     }
                 }
-            }
         }
 
         throw new RuntimeException("we have a problem here");
