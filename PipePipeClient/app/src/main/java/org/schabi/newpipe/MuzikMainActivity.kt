@@ -5420,10 +5420,7 @@ private fun NowPlayingPage(
                                             },
                                             onClick = {
                                                 if (mediaQuality?.selectedVideoStreamIndex != index) {
-                                                    player.saveStreamProgressState()
-                                                    player.setRecovery()
-                                                    player.setSelectedStream(stream)
-                                                    player.reloadPlayQueueManager()
+                                                    player.selectVideoQuality(stream)
                                                 }
                                                 qualityMenuExpanded = false
                                             }
@@ -5453,7 +5450,7 @@ private fun NowPlayingPage(
                             onClick = {
                                 val nextMode = !audioOnlyMode
                                 runCatching {
-                                    player.useVideoSource(!nextMode)
+                                    player.setVideoSourceEnabled(!nextMode)
                                     audioOnlyMode = nextMode
                                 }.onFailure {
                                     Toast.makeText(context, "Audio-only mode could not be enabled for this stream.", Toast.LENGTH_SHORT).show()
