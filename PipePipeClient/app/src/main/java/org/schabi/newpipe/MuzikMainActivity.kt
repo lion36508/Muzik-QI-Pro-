@@ -337,6 +337,9 @@ class MuzikMainActivity : AppCompatActivity() {
         const val EXTRA_SETTINGS_SECTION = "com.muzikqi.pro.SETTINGS_SECTION"
         const val EXTRA_OPEN_PLAYER = "com.muzikqi.pro.OPEN_PLAYER"
         const val EXTRA_OPEN_SETTINGS = "com.muzikqi.pro.OPEN_SETTINGS"
+        const val EXTRA_OPEN_DEVICE_MEDIA_URI = "com.muzikqi.pro.OPEN_DEVICE_MEDIA_URI"
+        const val EXTRA_OPEN_DEVICE_MEDIA_TITLE = "com.muzikqi.pro.OPEN_DEVICE_MEDIA_TITLE"
+        const val EXTRA_OPEN_DEVICE_MEDIA_MIME_TYPE = "com.muzikqi.pro.OPEN_DEVICE_MEDIA_MIME_TYPE"
     }
 
     override fun onPictureInPictureModeChanged(
@@ -377,6 +380,7 @@ class MuzikMainActivity : AppCompatActivity() {
                 MuzikApplication()
             }
         }
+        handleLocalMediaIntent(intent)
 
         val preferences = PreferenceManager.getDefaultSharedPreferences(this)
         if (preferences.getInt("isFirstRun", 0) == 0) {
@@ -391,6 +395,23 @@ class MuzikMainActivity : AppCompatActivity() {
         ) {
             NewVersionWorker.enqueueNewVersionCheckingWork(this, false)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLocalMediaIntent(intent)
+    }
+
+    private fun handleLocalMediaIntent(intent: Intent?) {
+        val uri = intent?.getStringExtra(EXTRA_OPEN_DEVICE_MEDIA_URI)
+            ?.takeIf { it.isNotBlank() } ?: return
+        val title = intent.getStringExtra(EXTRA_OPEN_DEVICE_MEDIA_TITLE).orEmpty()
+        val mimeType = intent.getStringExtra(EXTRA_OPEN_DEVICE_MEDIA_MIME_TYPE).orEmpty()
+        MuzikPlaybackHub.requestLocalMedia(uri, title, mimeType)
+        intent.removeExtra(EXTRA_OPEN_DEVICE_MEDIA_URI)
+        intent.removeExtra(EXTRA_OPEN_DEVICE_MEDIA_TITLE)
+        intent.removeExtra(EXTRA_OPEN_DEVICE_MEDIA_MIME_TYPE)
     }
 }
 
@@ -657,6 +678,20 @@ private fun MuzikApplication() {
     var deviceMediaTitle by rememberSaveable { mutableStateOf("") }
     var deviceMediaSubtitle by rememberSaveable { mutableStateOf("") }
     var deviceMediaIsVideo by rememberSaveable { mutableStateOf(false) }
+
+    val localMediaRequest by MuzikPlaybackHub.localMediaRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(localMediaRequest) {
+        val request = localMediaRequest ?: return@LaunchedEffect
+        observedPlayer?.pause()
+        deviceMediaUri = request.uri
+        deviceMediaTitle = request.title
+        deviceMediaSubtitle = "Downloaded video or audio"
+        deviceMediaIsVideo = request.mimeType.startsWith("video/")
+        playerReturnTab = MuzikTab.LIBRARY
+        playerFullscreen = false
+        tab = MuzikTab.PLAYER
+        MuzikPlaybackHub.clearLocalMediaRequest()
+    }
     var librarySection by rememberSaveable {
         mutableStateOf(incomingLibrarySection.takeIf { it.isNotBlank() })
     }
