@@ -3378,22 +3378,35 @@ private fun SettingsSectionPage(
                                 Button(
                                     onClick = {
                                         runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, updateInfo!!.apkDownloadUrl.toUri())
+                                            val request = android.app.DownloadManager.Request(
+                                                updateInfo!!.apkDownloadUrl.toUri()
                                             )
+                                                .setTitle(updateInfo!!.apkName)
+                                                .setDescription("Downloading the latest Muzik QI Pro APK")
+                                                .setMimeType("application/vnd.android.package-archive")
+                                                .setNotificationVisibility(
+                                                    android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                                                )
+                                            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE)
+                                                as android.app.DownloadManager
+                                            val downloadId = manager.enqueue(request)
+                                            updateError = "Download queued (#$downloadId). Use the Android Downloads notification to install."
                                         }.onFailure {
-                                            updateError = it.localizedMessage ?: "Could not open the APK download."
+                                            updateError = it.localizedMessage ?: "Could not queue the APK download."
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Download latest APK") }
                                 OutlinedButton(
                                     onClick = {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, updateInfo!!.releasePage.toUri())
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                                            as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(
+                                            android.content.ClipData.newPlainText(
+                                                "GitHub release URL", updateInfo!!.releasePage
                                             )
-                                        }
+                                        )
+                                        updateError = "GitHub release URL copied to clipboard."
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Open GitHub Release") }
