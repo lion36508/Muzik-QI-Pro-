@@ -1418,7 +1418,7 @@ private fun HomePage(
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
     val homeScope = rememberCoroutineScope()
-    val searchEngines = remember { availableSearchEngines() }
+    val searchEngines = remember(context) { availableSearchEngines(context) }
     var feed by homeState.feed
     var loading by homeState.loading
     var loadingMore by homeState.loadingMore
@@ -1722,14 +1722,31 @@ private fun ServiceCard(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-private fun availableSearchEngines(): List<StreamingService> =
-    ServiceList.all().filter { service ->
-        runCatching {
+private fun availableSearchEngines(context: Context): List<StreamingService> {
+    val builtInIds = ServiceList.builtIn().map { it.serviceId }.toSet()
+    val installedPlugins = PluginManager.getInstalled(context)
+    val approvedPluginNames = setOf("SoundCloud", "Bandcamp", "PeerTube", "media.ccc.de", "Twitch")
+    val approvedRepositories = setOf(
+        PluginManager.BUILTIN_REPOSITORY,
+        PluginManager.AWESOME_REPOSITORY
+    )
+
+    return ServiceList.all().filter { service ->
+        val approvedProvider = if (service.serviceId in builtInIds) {
+            true
+        } else {
+            val installed = installedPlugins.firstOrNull { it.serviceId == service.serviceId }
+            installed != null
+                && installed.repositoryUrl in approvedRepositories
+                && service.serviceInfo.name in approvedPluginNames
+        }
+        approvedProvider && runCatching {
             service.searchQHFactory?.availableContentFilter
                 ?.filterGroups
                 ?.any { group -> group.filterItems.isNotEmpty() } == true
         }.getOrDefault(false)
     }
+}
 
 @Composable
 private fun SearchPage(
