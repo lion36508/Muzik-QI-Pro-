@@ -31,7 +31,6 @@ public abstract class BaseAccountSettingsFragment extends BasePreferenceFragment
     }
 
     protected abstract int getPreferenceResource();
-    protected abstract Class<?> getLoginActivityClass();
     protected abstract String getCookiesKey();
     protected abstract String getOverrideSwitchKey();
     protected abstract String getOverrideValueKey();
@@ -40,15 +39,8 @@ public abstract class BaseAccountSettingsFragment extends BasePreferenceFragment
     protected abstract void performLogout();
 
     protected void onLoginClicked() {
-        startLoginActivity();
-    }
-
-    protected Intent createLoginIntent() {
-        return new Intent(getContext(), getLoginActivityClass());
-    }
-
-    protected final void startLoginActivity() {
-        startActivityForResult(createLoginIntent(), REQUEST_LOGIN);
+        Toast.makeText(requireContext(), R.string.browser_free_login_unavailable,
+                Toast.LENGTH_SHORT).show();
     }
 
     protected SharedPreferences getAccountPreferences() {
