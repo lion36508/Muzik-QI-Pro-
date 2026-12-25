@@ -40,10 +40,10 @@ fun DownloadPreferencesPage(modifier: Modifier, onBack: () -> Unit) {
     val crossNetworkKey = remember(context) { context.getString(R.string.downloads_cross_network) }
     // The existing Giga service uses downloads_cross_network to decide whether it may
     // continue on a metered network. Keep the new UI and the legacy manager on one policy.
+    // The native download manager's metered-network permission is the source of truth.
+    // This also migrates installations where the newer standalone flag diverged.
     var wifiOnly by remember {
-        mutableStateOf(
-            preferences.getBoolean("muzik_download_wifi_only", !preferences.getBoolean(crossNetworkKey, false))
-        )
+        mutableStateOf(!preferences.getBoolean(crossNetworkKey, false))
     }
     var threads by remember { mutableStateOf(preferences.getInt("muzik_download_threads", 3).coerceIn(1, 3)) }
     var audioFolder by remember { mutableStateOf(preferences.getString(audioKey, null)) }
