@@ -241,7 +241,8 @@ private tailrec fun Context.findMuzikActivity(): MuzikMainActivity? = when (this
 private data class LoadedSearch(
     val handler: SearchQueryHandler?,
     val items: List<InfoItem>,
-    val nextPage: Page?
+    val nextPage: Page?,
+    val warning: String? = null
 )
 
 private class SearchScreenState {
@@ -1852,25 +1853,34 @@ private fun SearchPage(
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     if (searchServiceId == -1) {
-                        // "Music" is the combined native feed for the two supported built-in
-                        // providers shown in the search picker, not every installed plugin.
                         val services = searchEngines
-                        val serviceResults = coroutineScope {
+                        val attempts = coroutineScope {
                             services.map { selected ->
                                 async {
                                     try {
                                         val searchHandler = createSearchHandler(selected, term)
-                                        SearchInfo.getInfo(selected, searchHandler).relatedItems
+                                        SearchInfo.getInfo(selected, searchHandler).relatedItems to null
                                     } catch (cancel: CancellationException) {
                                         throw cancel
                                     } catch (failure: Throwable) {
-                                        Log.w("MuzikSearch", "Skipping ${selected.serviceInfo.name} in All sources search", failure)
-                                        emptyList()
+                                        Log.w("MuzikSearch", "All sources search failed for ${selected.serviceInfo.name}", failure)
+                                        emptyList<InfoItem>() to selected.serviceInfo.name
                                     }
                                 }
                             }.awaitAll()
                         }
-                        LoadedSearch(null, serviceResults.flatten(), null)
+                        val items = attempts.flatMap { it.first }
+                        val failedProviders = attempts.mapNotNull { it.second }
+                        val warning = when {
+                            services.isEmpty() ->
+                                "No approved search providers are currently available. Enable a supported provider in Platforms."
+                            items.isEmpty() && failedProviders.isNotEmpty() ->
+                                "No provider could complete this search: ${failedProviders.joinToString()}. Check the platforms and retry."
+                            failedProviders.isNotEmpty() ->
+                                "Some providers were unavailable: ${failedProviders.joinToString()}."
+                            else -> null
+                        }
+                        LoadedSearch(null, items, null, warning)
                     } else {
                         val selected = ServiceList.getById(searchServiceId) ?: ServiceList.YouTube
                         val searchHandler = createSearchHandler(selected, term)
@@ -1883,7 +1893,8 @@ private fun SearchPage(
                     results = loaded.items
                     nextPage = loaded.nextPage
                     resultsServiceId = searchServiceId
-                    if (loaded.items.isEmpty()) error = context.getString(R.string.muzik_search_no_results)
+                    error = loaded.warning
+                        ?: if (loaded.items.isEmpty()) context.getString(R.string.muzik_search_no_results) else null
                     onQueryConsumed()
                 }
             } catch (cancel: CancellationException) {
