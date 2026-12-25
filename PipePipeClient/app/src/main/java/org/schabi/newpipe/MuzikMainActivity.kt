@@ -161,9 +161,11 @@ import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.plugin.PluginRepository
 import org.schabi.newpipe.player.Player
 import org.schabi.newpipe.player.PlayerService
 import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
+import org.schabi.newpipe.plugin.PluginManager
 import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.util.NavigationHelper
@@ -175,6 +177,27 @@ import us.shandian.giga.get.Mission
 import us.shandian.giga.service.DownloadManagerService
 
 private enum class MuzikTab { HOME, SEARCH, WEB_SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
+
+private data class WebSearchProvider(
+    val id: Int,
+    val name: String,
+    val urlForQuery: (String) -> String
+)
+
+private val WEB_SEARCH_PROVIDERS = listOf(
+    WebSearchProvider(-2, "TikTok") { "https://www.tiktok.com/search?q=" + android.net.Uri.encode(it) },
+    WebSearchProvider(-3, "Facebook") { "https://www.facebook.com/search/top?q=" + android.net.Uri.encode(it) },
+    WebSearchProvider(-4, "Instagram") { "https://www.instagram.com/explore/search/keyword/?q=" + android.net.Uri.encode(it) },
+    WebSearchProvider(-5, "X") { "https://x.com/search?q=" + android.net.Uri.encode(it) },
+    WebSearchProvider(-6, "Reddit") { "https://www.reddit.com/search/?q=" + android.net.Uri.encode(it) },
+    WebSearchProvider(-7, "Vimeo") { "https://vimeo.com/search?q=" + android.net.Uri.encode(it) }
+)
+
+private data class AvailablePluginEntry(
+    val repositoryUrl: String,
+    val repositoryName: String,
+    val entry: PluginRepository.Entry
+)
 
 private tailrec fun Context.findMuzikActivity(): MuzikMainActivity? = when (this) {
     is MuzikMainActivity -> this
@@ -646,6 +669,10 @@ private fun MuzikApplication() {
                     detailUrl = url
                     detailReturnTab = MuzikTab.HOME
                     tab = MuzikTab.DETAIL
+                },
+                onOpenPlatforms = {
+                    settingsSection = "platforms"
+                    tab = MuzikTab.SETTINGS
                 }
             )
             MuzikTab.SEARCH -> SearchPage(
@@ -666,6 +693,10 @@ private fun MuzikApplication() {
                     webSearchTitle = title
                     webSearchUrl = url
                     tab = MuzikTab.WEB_SEARCH
+                },
+                onOpenPlatforms = {
+                    settingsSection = "platforms"
+                    tab = MuzikTab.SETTINGS
                 }
             )
             MuzikTab.WEB_SEARCH -> EmbeddedWebSearchPage(
@@ -1149,7 +1180,8 @@ private fun HomePage(
     serviceId: Int,
     onServiceChanged: (Int) -> Unit,
     onSearch: (Int, String) -> Unit,
-    onOpenDetail: (String) -> Unit
+    onOpenDetail: (String) -> Unit,
+    onOpenPlatforms: () -> Unit
 ) {
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
@@ -1183,11 +1215,7 @@ private fun HomePage(
         activeHomeMoreJob = homeScope.launch {
             try {
                 val next = withContext(Dispatchers.IO) {
-                    val selected = if (currentFeed.serviceId == ServiceList.BiliBili.serviceId) {
-                        ServiceList.BiliBili
-                    } else {
-                        ServiceList.YouTube
-                    }
+                    val selected = ServiceList.getById(currentFeed.serviceId) ?: ServiceList.YouTube
                     KioskInfo.getMoreItems(selected, currentFeed.url, page)
                 }
                 if (serviceId == currentFeed.serviceId && feed?.url == currentFeed.url) {
@@ -1218,17 +1246,13 @@ private fun HomePage(
         feedError = null
         try {
             val loaded = withContext(Dispatchers.IO) {
-                val selected = if (serviceId == ServiceList.BiliBili.serviceId) {
-                    ServiceList.BiliBili
-                } else {
-                    ServiceList.YouTube
-                }
+                val selected = ServiceList.getById(serviceId) ?: ServiceList.YouTube
                 val extractor = selected.kioskList.defaultKioskExtractor
-                    ?: throw IllegalStateException(context.getString(R.string.muzik_home_no_feed))
+                    ?: throw IllegalStateException("${selected.serviceInfo.name} does not provide a discovery feed. Use Search for this platform.")
                 extractor.fetchPage()
                 val info = KioskInfo.getInfo(extractor)
                 DiscoverFeed(
-                    title = if (serviceId == ServiceList.BiliBili.serviceId) "Bilibili picks" else "YouTube picks",
+                    title = "${selected.serviceInfo.name} picks",
                     items = info.relatedItems,
                     url = extractor.url,
                     serviceId = serviceId,
@@ -1340,19 +1364,22 @@ private fun HomePage(
         }
 
         item(span = StaggeredGridItemSpan.FullLine) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = serviceId == ServiceList.YouTube.serviceId,
-                    onClick = { onServiceChanged(ServiceList.YouTube.serviceId) },
-                    label = { Text("YouTube") }
-                )
-                FilterChip(
-                    selected = serviceId == ServiceList.BiliBili.serviceId,
-                    onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) },
-                    label = { Text("Bilibili") }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ServiceList.all().forEach { service ->
+                        FilterChip(
+                            selected = serviceId == service.serviceId,
+                            onClick = { onServiceChanged(service.serviceId) },
+                            label = { Text(service.serviceInfo.name) }
+                        )
+                    }
+                }
+                AssistChip(
+                    onClick = onOpenPlatforms,
+                    label = { Text("＋ Add more platforms") }
                 )
             }
         }
@@ -1485,7 +1512,8 @@ private fun SearchPage(
     initialQuery: String,
     onQueryConsumed: () -> Unit,
     onOpenDetail: (String) -> Unit,
-    onOpenWebSearch: (String, String) -> Unit
+    onOpenWebSearch: (String, String) -> Unit,
+    onOpenPlatforms: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1551,9 +1579,11 @@ private fun SearchPage(
     fun submitSearch(rawQuery: String = query) {
         val term = rawQuery.trim()
         if (term.isEmpty() || loading) return
-        if (serviceId == -2) {
-            val url = "https://www.tiktok.com/search?q=" + android.net.Uri.encode(term)
-            onOpenWebSearch("TikTok search", url)
+        val webProvider = WEB_SEARCH_PROVIDERS.firstOrNull { it.id == serviceId }
+        if (webProvider != null) {
+            rememberSearch(term)
+            onOpenWebSearch("${webProvider.name} web search", webProvider.urlForQuery(term))
+            onQueryConsumed()
             return
         }
         rememberSearch(term)
@@ -1574,7 +1604,7 @@ private fun SearchPage(
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     if (searchServiceId == -1) {
-                        val services = listOf(ServiceList.YouTube, ServiceList.BiliBili, ServiceList.NicoNico)
+                        val services = ServiceList.all().toList()
                         val serviceResults = coroutineScope {
                             services.map { selected ->
                                 async {
@@ -1583,7 +1613,8 @@ private fun SearchPage(
                                         SearchInfo.getInfo(selected, searchHandler).relatedItems
                                     } catch (cancel: CancellationException) {
                                         throw cancel
-                                    } catch (_: Throwable) {
+                                    } catch (failure: Throwable) {
+                                        Log.w("MuzikSearch", "Skipping ${selected.serviceInfo.name} in all-platform search", failure)
                                         emptyList()
                                     }
                                 }
@@ -1591,11 +1622,7 @@ private fun SearchPage(
                         }
                         LoadedSearch(null, serviceResults.flatten(), null)
                     } else {
-                        val selected = when (searchServiceId) {
-                            ServiceList.BiliBili.serviceId -> ServiceList.BiliBili
-                            ServiceList.NicoNico.serviceId -> ServiceList.NicoNico
-                            else -> ServiceList.YouTube
-                        }
+                        val selected = ServiceList.getById(searchServiceId) ?: ServiceList.YouTube
                         val searchHandler = selected.searchQHFactory.fromQuery(term)
                         val info = SearchInfo.getInfo(selected, searchHandler)
                         LoadedSearch(searchHandler, info.relatedItems, info.nextPage)
@@ -1664,11 +1691,7 @@ private fun SearchPage(
         error = null
         activeSearchMoreJob = scope.launch {
             try {
-                val pageService = when (pageServiceId) {
-                    ServiceList.BiliBili.serviceId -> ServiceList.BiliBili
-                    ServiceList.NicoNico.serviceId -> ServiceList.NicoNico
-                    else -> ServiceList.YouTube
-                }
+                val pageService = ServiceList.getById(pageServiceId) ?: ServiceList.YouTube
                 val more = withContext(Dispatchers.IO) {
                     SearchInfo.getMoreItems(pageService, currentHandler, currentPage)
                 }
@@ -1719,21 +1742,77 @@ private fun SearchPage(
             )
         }
 
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(selected = serviceId == -1, onClick = { onServiceChanged(-1) }, label = { Text("All") })
-            FilterChip(selected = serviceId == ServiceList.YouTube.serviceId, onClick = { onServiceChanged(ServiceList.YouTube.serviceId) }, label = { Text("YouTube") })
-            FilterChip(selected = serviceId == ServiceList.BiliBili.serviceId, onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) }, label = { Text("Bilibili") })
-            FilterChip(selected = serviceId == ServiceList.NicoNico.serviceId, onClick = { onServiceChanged(ServiceList.NicoNico.serviceId) }, label = { Text("NicoNico") })
-            FilterChip(selected = serviceId == -2, onClick = { onServiceChanged(-2) }, label = { Text("TikTok") })
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(
+                "Native providers",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = serviceId == -1,
+                    onClick = { onServiceChanged(-1) },
+                    label = { Text("All sources") }
+                )
+                ServiceList.all().forEach { service ->
+                    FilterChip(
+                        selected = serviceId == service.serviceId,
+                        onClick = { onServiceChanged(service.serviceId) },
+                        label = { Text(service.serviceInfo.name) }
+                    )
+                }
+                AssistChip(
+                    onClick = onOpenPlatforms,
+                    label = { Text("＋ Add platforms") }
+                )
+            }
+            Text(
+                "Web search · opens inside Muzik",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WEB_SEARCH_PROVIDERS.forEach { provider ->
+                    FilterChip(
+                        selected = serviceId == provider.id,
+                        onClick = { onServiceChanged(provider.id) },
+                        label = { Text(provider.name) }
+                    )
+                }
+            }
         }
 
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)
+                        )
+                    ),
+                    RoundedCornerShape(28.dp)
+                ),
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(4.dp),
             placeholder = { Text(stringResource(R.string.muzik_search_hint)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
@@ -1771,6 +1850,7 @@ private fun SearchPage(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submitSearch() })
         )
+        }
 
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -2279,6 +2359,367 @@ private fun LibraryPage(
     }
 }
 
+
+@Composable
+private fun PlatformsAndPluginsPage(
+    modifier: Modifier,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pluginsEnabled by remember { mutableStateOf(PluginManager.isEnabled(context)) }
+    var repositories by remember { mutableStateOf(PluginManager.getRepositories(context)) }
+    var catalogues by remember { mutableStateOf<List<Pair<String, PluginRepository>>>(emptyList()) }
+    var installed by remember { mutableStateOf(PluginManager.getInstalled(context)) }
+    var loading by remember { mutableStateOf(false) }
+    var busyPluginId by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var refreshGeneration by remember { mutableStateOf(0) }
+    var customRepository by rememberSaveable { mutableStateOf("") }
+    val communityAdded = PluginManager.AWESOME_REPOSITORY in repositories
+
+    LaunchedEffect(pluginsEnabled, refreshGeneration) {
+        if (!pluginsEnabled) {
+            catalogues = emptyList()
+            return@LaunchedEffect
+        }
+        loading = true
+        error = null
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                repositories.mapNotNull { url ->
+                    runCatching { url to PluginManager.fetchRepository(url) }.getOrNull()
+                }
+            }
+            catalogues = loaded
+            if (loaded.isEmpty()) {
+                error = "No plugin catalogue could be reached. Check your connection and retry."
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Throwable) {
+            error = failure.message ?: "Could not load plugin catalogues."
+        } finally {
+            loading = false
+        }
+    }
+
+    val installedIds = installed.map { it.pluginId }.toSet()
+    val available = catalogues.flatMap { (url, repository) ->
+        repository.plugins
+            .filter { !it.isNsfw }
+            .map { AvailablePluginEntry(url, repository.name, it) }
+    }
+
+    BackHandler(enabled = true, onBack = onBack)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Platforms & connectors", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    Text("Install more native video and music providers", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                            )
+                        ),
+                        RoundedCornerShape(24.dp)
+                    ),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF))
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Enable service plugins", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Plugins add real extractors such as SoundCloud, Bandcamp, PeerTube and media.ccc.de. They run inside Muzik with app permissions. Only install plugins from repositories you trust.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    SettingSwitchRow(
+                        "Allow plugins",
+                        "Required before downloading and loading extra providers.",
+                        pluginsEnabled
+                    ) {
+                        PluginManager.setEnabled(context, it)
+                        pluginsEnabled = it
+                        status = if (it) {
+                            "Plugins enabled. Providers become available after a full app restart."
+                        } else {
+                            "Plugins disabled. Already loaded providers remain until Muzik is fully restarted."
+                        }
+                    }
+                }
+            }
+        }
+
+        if (status != null) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Text(
+                        status!!,
+                        modifier = Modifier.padding(14.dp),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Repositories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "The official PipePipe catalogue is built in. Community plugins are optional and are not reviewed by the PipePipe maintainers.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (!communityAdded) {
+                    OutlinedButton(
+                        onClick = {
+                            PluginManager.addRepository(context, PluginManager.AWESOME_REPOSITORY)
+                            repositories = PluginManager.getRepositories(context)
+                            refreshGeneration += 1
+                            status = "Community catalogue added. Its compatible plugins will appear below."
+                        },
+                        enabled = pluginsEnabled
+                    ) {
+                        Text("Add community plugin catalogue")
+                    }
+                } else {
+                    AssistChip(
+                        onClick = { refreshGeneration += 1 },
+                        label = { Text("Community catalogue added · Refresh") }
+                    )
+                }
+                OutlinedTextField(
+                    value = customRepository,
+                    onValueChange = { customRepository = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("https://example.org/index.json") },
+                    label = { Text("Add trusted repository URL") },
+                    singleLine = true
+                )
+                OutlinedButton(
+                    onClick = {
+                        val url = customRepository.trim()
+                        if (url.startsWith("https://")) {
+                            PluginManager.addRepository(context, url)
+                            repositories = PluginManager.getRepositories(context)
+                            customRepository = ""
+                            refreshGeneration += 1
+                            status = "Repository added. Review its publisher before installing code."
+                        } else {
+                            error = "Repository URL must begin with https://"
+                        }
+                    },
+                    enabled = pluginsEnabled && customRepository.trim().startsWith("https://")
+                ) {
+                    Text("Add repository")
+                }
+            }
+        }
+
+        if (loading) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text("  Loading plugin catalogues…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        if (error != null) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(error!!, color = MaterialTheme.colorScheme.onErrorContainer)
+                        OutlinedButton(onClick = { refreshGeneration += 1 }, enabled = pluginsEnabled) {
+                            Text("Retry catalogues")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!pluginsEnabled) {
+            item {
+                Text(
+                    "Turn on Allow plugins to browse and install additional native services. YouTube, Bilibili and NicoNico continue to work without plugins.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (installed.isNotEmpty()) {
+            item {
+                Text("Installed providers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            items(installed, key = { it.pluginId }) { plugin ->
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(plugin.name, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "v${plugin.versionName}" + if (plugin.author.isNotBlank()) " · ${plugin.author}" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButtonCompat(
+                            label = "Remove",
+                            onClick = {
+                                runCatching { PluginManager.uninstall(context, plugin.pluginId) }
+                                    .onSuccess {
+                                        installed = PluginManager.getInstalled(context)
+                                        status = "Provider removed. Restart Muzik to unload its service."
+                                    }
+                                    .onFailure { error = it.message ?: "Could not remove plugin." }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (pluginsEnabled) {
+            item {
+                Text("Available native services", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            if (available.isEmpty() && !loading && error == null) {
+                item {
+                    Text("No compatible plugin entries were found in configured repositories.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            items(available, key = { "${it.entry.pluginId}:${it.repositoryUrl}" }) { plugin ->
+                val entry = plugin.entry
+                val isInstalled = entry.pluginId in installedIds
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
+                                )
+                            ),
+                            RoundedCornerShape(20.dp)
+                        ),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xF9FFFFFF))
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(entry.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            if (isInstalled) {
+                                Text("Installed", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            } else if (!entry.isApiCompatible) {
+                                Text("Incompatible", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text(
+                            entry.description ?: "Native extractor service · ${plugin.repositoryName}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "v${entry.versionName}" + (entry.author?.let { " · $it" } ?: "") + " · API ${entry.apiVersion}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    busyPluginId = entry.pluginId
+                                    error = null
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            PluginManager.install(context, plugin.repositoryUrl, entry)
+                                        }
+                                        installed = PluginManager.getInstalled(context)
+                                        status = "${entry.name} installed. Fully close Muzik from Recents and reopen it to load the provider."
+                                    } catch (cancel: CancellationException) {
+                                        throw cancel
+                                    } catch (failure: Throwable) {
+                                        error = failure.message ?: "Plugin installation failed."
+                                    } finally {
+                                        busyPluginId = null
+                                    }
+                                }
+                            },
+                            enabled = !isInstalled && entry.isApiCompatible && busyPluginId == null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (busyPluginId == entry.pluginId) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text(if (isInstalled) "Installed" else if (!entry.isApiCompatible) "Incompatible version" else "Install provider")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Web-only destinations (TikTok, Facebook, Instagram, X, Reddit and Vimeo) open public search pages inside Muzik. They are not native media extractors, and provider login walls and regional restrictions still apply.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun SettingsPage(
     modifier: Modifier,
@@ -2298,6 +2739,7 @@ private fun SettingsPage(
                 )
             }
         }
+        item { LibraryAction("Platforms & connectors", "Add native services such as SoundCloud, Bandcamp, PeerTube and more", Icons.Default.VideoLibrary) { onOpenSection("platforms") } }
         item { LibraryAction("Playback", "Background playback, player behaviour and queue", Icons.Default.PlayArrow) { onOpenSection("playback") } }
         item { LibraryAction("Search & discovery", "Search history, result layout and recommendations", Icons.Default.Search) { onOpenSection("search") } }
         item { LibraryAction("Appearance", "Muzik colours, cards and visual experience", Icons.Default.Info) { onOpenSection("appearance") } }
@@ -2313,6 +2755,10 @@ private fun SettingsSectionPage(
     section: String,
     onBack: () -> Unit
 ) {
+    if (section == "platforms") {
+        PlatformsAndPluginsPage(modifier = modifier, onBack = onBack)
+        return
+    }
     val context = LocalContext.current
     val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     var pauseVideoOnExit by remember { mutableStateOf(prefs.getBoolean("muzik_pause_video_on_exit", true)) }
@@ -2325,6 +2771,7 @@ private fun SettingsSectionPage(
         "appearance" -> "Appearance"
         "downloads" -> "Downloads & storage"
         "privacy" -> "Privacy"
+        "platforms" -> "Platforms & connectors"
         else -> "About Muzik"
     }
     BackHandler(enabled = true, onBack = onBack)
