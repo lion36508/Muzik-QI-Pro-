@@ -36,6 +36,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -314,12 +315,29 @@ class MuzikMainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
         }
+        val themePreferences = PreferenceManager.getDefaultSharedPreferences(this)
         setContent {
-            var darkMode by rememberSaveable { mutableStateOf(false) }
+            var themeMode by rememberSaveable {
+                mutableStateOf(themePreferences.getString("muzik_theme_mode", "light") ?: "light")
+            }
+            val darkMode = when (themeMode) {
+                "dark" -> true
+                "system" -> isSystemInDarkTheme()
+                else -> false
+            }
             MuzikTheme(darkMode) {
                 MuzikApplication(
                     darkMode = darkMode,
-                    onToggleTheme = { darkMode = !darkMode }
+                    themeMode = themeMode,
+                    onToggleTheme = {
+                        val nextMode = if (darkMode) "light" else "dark"
+                        themePreferences.edit().putString("muzik_theme_mode", nextMode).apply()
+                        themeMode = nextMode
+                    },
+                    onThemeModeChange = { mode ->
+                        themePreferences.edit().putString("muzik_theme_mode", mode).apply()
+                        themeMode = mode
+                    }
                 )
             }
         }
@@ -538,7 +556,12 @@ private fun MuzikFloatingDock(
 }
 
 @Composable
-private fun MuzikApplication(darkMode: Boolean, onToggleTheme: () -> Unit) {
+private fun MuzikApplication(
+    darkMode: Boolean,
+    themeMode: String,
+    onToggleTheme: () -> Unit,
+    onThemeModeChange: (String) -> Unit
+) {
     val context = LocalContext.current
     val launcherActivity = remember(context) { context.findMuzikActivity() }
     val incomingUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_OPEN_URL).orEmpty() }
@@ -886,6 +909,8 @@ private fun MuzikApplication(darkMode: Boolean, onToggleTheme: () -> Unit) {
                 SettingsSectionPage(
                     modifier = Modifier.padding(padding),
                     section = settingsSection!!,
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
                     onBack = { settingsSection = null }
                 )
             }
@@ -2822,6 +2847,8 @@ private fun SettingsPage(
 private fun SettingsSectionPage(
     modifier: Modifier,
     section: String,
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
     onBack: () -> Unit
 ) {
     if (section == "platforms") {
@@ -2834,6 +2861,10 @@ private fun SettingsSectionPage(
     }
     val context = LocalContext.current
     val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    val scope = rememberCoroutineScope()
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<GitHubLatestBuildChecker.LatestBuild?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
     var pauseVideoOnExit by remember { mutableStateOf(prefs.getBoolean("muzik_pause_video_on_exit", true)) }
     var saveSearchHistory by remember { mutableStateOf(prefs.getBoolean("muzik_save_search_history", true)) }
     var rememberLastPlatform by remember { mutableStateOf(prefs.getBoolean("muzik_remember_last_platform", true)) }
@@ -2892,13 +2923,33 @@ private fun SettingsSectionPage(
             }
             "appearance" -> {
                 item {
+                    Text("Theme mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = themeMode == "light",
+                            onClick = { onThemeModeChange("light") },
+                            label = { Text("Classical Light") }
+                        )
+                        FilterChip(
+                            selected = themeMode == "dark",
+                            onClick = { onThemeModeChange("dark") },
+                            label = { Text("Dark Glass") }
+                        )
+                    }
+                    FilterChip(
+                        selected = themeMode == "system",
+                        onClick = { onThemeModeChange("system") },
+                        label = { Text("Follow System") }
+                    )
+                }
+                item {
                     SettingSwitchRow("Reduce motion", "Prefer calmer transitions and fewer animated effects.", reduceMotion) {
                         reduceMotion = it
                         prefs.edit().putBoolean("muzik_reduce_motion", it).apply()
                     }
                 }
                 item {
-                    Text("Muzik uses its own Compose components, typography, spacing, icons and colour system. Provider interfaces are not embedded in the app shell.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Theme choice is saved on this device and restored after app restarts. Follow System tracks Android's current light/dark appearance.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             "privacy" -> {
@@ -2916,8 +2967,81 @@ private fun SettingsSectionPage(
             else -> {
                 item {
                     Text("Muzik QI Pro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("A unified video discovery and playback app with a custom-designed interface.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Open-source extraction and playback components remain engine-only dependencies; their original application screens are not part of the Muzik navigation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                item {
+                    Button(
+                        onClick = {
+                            checkingUpdate = true
+                            updateError = null
+                            updateInfo = null
+                            scope.launch {
+                                try {
+                                    updateInfo = withContext(Dispatchers.IO) {
+                                        GitHubLatestBuildChecker.fetch()
+                                    }
+                                } catch (failure: Throwable) {
+                                    updateError = failure.localizedMessage ?: "Could not check GitHub Releases."
+                                } finally {
+                                    checkingUpdate = false
+                                }
+                            }
+                        },
+                        enabled = !checkingUpdate,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (checkingUpdate) CircularProgressIndicator(Modifier.size(18.dp))
+                        else Text("Check for latest APK")
+                    }
+                }
+                if (updateInfo != null) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Latest GitHub build found", fontWeight = FontWeight.Bold)
+                                Text(updateInfo!!.apkName, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (updateInfo!!.apkSizeBytes > 0L) {
+                                    Text(formatBytes(updateInfo!!.apkSizeBytes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Button(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, updateInfo!!.apkDownloadUrl.toUri())
+                                            )
+                                        }.onFailure {
+                                            updateError = it.localizedMessage ?: "Could not open the APK download."
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Download latest APK") }
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, updateInfo!!.releasePage.toUri())
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Open GitHub Release") }
+                            }
+                        }
+                    }
+                }
+                if (updateError != null) {
+                    item {
+                        Text(updateError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
