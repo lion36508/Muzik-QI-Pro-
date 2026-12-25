@@ -17,6 +17,10 @@ public class BilibiliFilters extends SearchFiltersBase {
         build();
     }
 
+    public FilterItem getDefaultContentFilterItem() {
+        return builder.getFilterForId(defaultContentFilterId);
+    }
+
     public String evaluateSelectedContentFilters() {
         StringBuilder sortQuery = new StringBuilder();
 
