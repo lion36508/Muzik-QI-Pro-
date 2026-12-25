@@ -1454,7 +1454,13 @@ private fun SearchPage(
             } catch (t: Throwable) {
                 Log.e("MuzikSearch", "Search request failed for service id $searchServiceId (${t.javaClass.simpleName})", t)
                 if (generation == searchGeneration && searchServiceId == serviceId) {
-                    error = userFacingError(context, t, R.string.muzik_search_error)
+                    if (searchServiceId == ServiceList.YouTube.serviceId) {
+                        val url = "https://www.youtube.com/results?search_query=" +
+                            android.net.Uri.encode(term)
+                        onOpenWebSearch("YouTube web results", url)
+                    } else {
+                        error = userFacingError(context, t, R.string.muzik_search_error)
+                    }
                 }
             } finally {
                 if (generation == searchGeneration && currentCoroutineContext().isActive) {
@@ -1796,6 +1802,7 @@ private fun EmbeddedWebSearchPage(
     onBack: () -> Unit
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val latestWebView = rememberUpdatedState(webView)
 
     BackHandler(enabled = true) {
         val current = webView
@@ -1804,7 +1811,7 @@ private fun EmbeddedWebSearchPage(
 
     DisposableEffect(Unit) {
         onDispose {
-            webView?.let { browser ->
+            latestWebView.value?.let { browser ->
                 browser.stopLoading()
                 (browser.parent as? ViewGroup)?.removeView(browser)
                 browser.destroy()
