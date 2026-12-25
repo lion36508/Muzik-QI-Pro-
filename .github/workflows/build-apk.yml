@@ -225,14 +225,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease testReleaseUnitTest -x lint --no-daemon --no-configuration-cache --stacktrace
+          ./gradlew assembleRelease testReleaseUnitTest :PipePipeExtractor:extractor:test -x lint --no-daemon --no-configuration-cache --stacktrace
 
       - name: Build installable debug APK
         if: steps.signing.outputs.enabled != 'true'
         working-directory: PipePipeClient
         shell: bash
         run: |
-          ./gradlew assembleDebug testDebugUnitTest -x lint --no-daemon --no-configuration-cache --stacktrace
+          ./gradlew assembleDebug testDebugUnitTest :PipePipeExtractor:extractor:test -x lint --no-daemon --no-configuration-cache --stacktrace
 
       - name: Verify APK package, SDK range and signing certificate
         shell: bash

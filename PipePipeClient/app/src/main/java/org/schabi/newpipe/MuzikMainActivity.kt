@@ -241,7 +241,8 @@ private tailrec fun Context.findMuzikActivity(): MuzikMainActivity? = when (this
 private data class LoadedSearch(
     val handler: SearchQueryHandler?,
     val items: List<InfoItem>,
-    val nextPage: Page?
+    val nextPage: Page?,
+    val warning: String? = null
 )
 
 private class SearchScreenState {
@@ -831,12 +832,6 @@ private fun MuzikApplication() {
                 imageLoader = imageLoader,
                 homeState = homeState,
                 serviceId = serviceId,
-                onServiceChanged = {
-                    serviceId = it
-                    if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
-                        shellPreferences.edit().putInt("muzik_last_service_id", it).apply()
-                    }
-                },
                 onSearch = { selectedId, query ->
                     serviceId = selectedId
                     pendingQuery = query
@@ -858,7 +853,12 @@ private fun MuzikApplication() {
                 imageLoader = imageLoader,
                 searchState = searchState,
                 serviceId = serviceId,
-                onServiceChanged = { serviceId = it },
+                onServiceChanged = {
+                    serviceId = it
+                    if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
+                        shellPreferences.edit().putInt("muzik_last_service_id", it).apply()
+                    }
+                },
                 initialQuery = pendingQuery,
                 onQueryConsumed = { pendingQuery = "" },
                 onOpenDetail = { url ->
@@ -1405,14 +1405,15 @@ private fun HomePage(
     imageLoader: ImageLoader,
     homeState: HomeScreenState,
     serviceId: Int,
-    onServiceChanged: (Int) -> Unit,
     onSearch: (Int, String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenPlatforms: () -> Unit
 ) {
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
+    var quickSearchServiceId by rememberSaveable { mutableStateOf(serviceId) }
     val homeScope = rememberCoroutineScope()
+    val searchEngines = remember(context) { availableSearchEngines(context) }
     var feed by homeState.feed
     var loading by homeState.loading
     var loadingMore by homeState.loadingMore
@@ -1430,7 +1431,7 @@ private fun HomePage(
 
     fun submitQuickSearch() {
         val term = quickQuery.trim()
-        if (term.isNotEmpty()) onSearch(serviceId, term)
+        if (term.isNotEmpty()) onSearch(quickSearchServiceId, term)
     }
 
     fun loadMoreFeed() {
@@ -1578,12 +1579,17 @@ private fun HomePage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = false,
-                        onClick = { onSearch(-1, "Music") },
-                        label = { Text("Music") }
+                        selected = quickSearchServiceId == -1,
+                        onClick = { quickSearchServiceId = -1 },
+                        label = { Text("All sources") }
                     )
-                    FilterChip(selected = serviceId == ServiceList.YouTube.serviceId, onClick = { onServiceChanged(ServiceList.YouTube.serviceId) }, label = { Text("YouTube") })
-                    FilterChip(selected = serviceId == ServiceList.BiliBili.serviceId, onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) }, label = { Text("Bilibili") })
+                    searchEngines.forEach { service ->
+                        FilterChip(
+                            selected = quickSearchServiceId == service.serviceId,
+                            onClick = { quickSearchServiceId = service.serviceId },
+                            label = { Text(service.serviceInfo.name, maxLines = 1) }
+                        )
+                    }
                 }
                 AssistChip(
                     onClick = onOpenPlatforms,
@@ -1601,7 +1607,7 @@ private fun HomePage(
                     AssistChip(
                         onClick = {
                             quickQuery = topic
-                            onSearch(serviceId, topic)
+                            onSearch(quickSearchServiceId, topic)
                         },
                         label = { Text(topic) }
                     )
@@ -1710,6 +1716,35 @@ private fun ServiceCard(
     }
 }
 
+private fun availableSearchEngines(context: Context): List<StreamingService> {
+    val builtInIds = ServiceList.builtIn().map { it.serviceId }.toSet()
+    val installedPlugins = PluginManager.getInstalled(context)
+    val approvedPluginNames = setOf("SoundCloud", "Bandcamp", "PeerTube", "media.ccc.de", "Twitch")
+    val approvedRepositories = setOf(
+        PluginManager.BUILTIN_REPOSITORY,
+        PluginManager.AWESOME_REPOSITORY
+    )
+
+    return ServiceList.all().filter { service ->
+        val approvedProvider = if (service.serviceId in builtInIds) {
+            true
+        } else {
+            val manifest = PluginManager.getLoadedManifest(service.serviceId)
+            val installed = manifest?.let { loaded ->
+                installedPlugins.firstOrNull { it.pluginId == loaded.pluginId }
+            }
+            installed != null
+                && installed.repositoryUrl in approvedRepositories
+                && service.serviceInfo.name in approvedPluginNames
+        }
+        approvedProvider && runCatching {
+            service.searchQHFactory?.availableContentFilter
+                ?.filterGroups
+                ?.any { group -> group.filterItems.isNotEmpty() } == true
+        }.getOrDefault(false)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SearchPage(
@@ -1726,6 +1761,7 @@ private fun SearchPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    val searchEngines = remember(context) { availableSearchEngines(context) }
     var recentSearches by rememberSaveable {
         mutableStateOf(
             if (preferences.getBoolean("muzik_save_search_history", true)) {
@@ -1756,16 +1792,15 @@ private fun SearchPage(
     }
 
     fun createSearchHandler(selected: StreamingService, term: String): SearchQueryHandler {
-        val defaultFilter = selected.searchQHFactory.availableContentFilter
+        val factory = selected.searchQHFactory
+            ?: throw IllegalStateException(selected.serviceInfo.name + " does not provide search.")
+        val defaultFilter = factory.availableContentFilter
             ?.filterGroups
             ?.firstOrNull { group -> group.filterItems.isNotEmpty() }
             ?.filterItems
             ?.firstOrNull()
-        return if (defaultFilter != null) {
-            selected.searchQHFactory.fromQuery(term, listOf(defaultFilter), null)
-        } else {
-            selected.searchQHFactory.fromQuery(term)
-        }
+            ?: throw IllegalStateException(selected.serviceInfo.name + " does not expose a default search category.")
+        return factory.fromQuery(term, listOf(defaultFilter), null)
     }
 
     DisposableEffect(searchState) {
@@ -1818,25 +1853,34 @@ private fun SearchPage(
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     if (searchServiceId == -1) {
-                        // "Music" is the combined native feed for the two supported built-in
-                        // providers shown in the search picker, not every installed plugin.
-                        val services = listOf(ServiceList.YouTube, ServiceList.BiliBili)
-                        val serviceResults = coroutineScope {
+                        val services = searchEngines
+                        val attempts = coroutineScope {
                             services.map { selected ->
                                 async {
                                     try {
                                         val searchHandler = createSearchHandler(selected, term)
-                                        SearchInfo.getInfo(selected, searchHandler).relatedItems
+                                        SearchInfo.getInfo(selected, searchHandler).relatedItems to null
                                     } catch (cancel: CancellationException) {
                                         throw cancel
                                     } catch (failure: Throwable) {
-                                        Log.w("MuzikSearch", "Skipping ${selected.serviceInfo.name} in Music search", failure)
-                                        emptyList()
+                                        Log.w("MuzikSearch", "All sources search failed for ${selected.serviceInfo.name}", failure)
+                                        emptyList<InfoItem>() to selected.serviceInfo.name
                                     }
                                 }
                             }.awaitAll()
                         }
-                        LoadedSearch(null, serviceResults.flatten(), null)
+                        val items = attempts.flatMap { it.first }
+                        val failedProviders = attempts.mapNotNull { it.second }
+                        val warning = when {
+                            services.isEmpty() ->
+                                "No approved search providers are currently available. Enable a supported provider in Platforms."
+                            items.isEmpty() && failedProviders.isNotEmpty() ->
+                                "No provider could complete this search: ${failedProviders.joinToString()}. Check the platforms and retry."
+                            failedProviders.isNotEmpty() ->
+                                "Some providers were unavailable: ${failedProviders.joinToString()}."
+                            else -> null
+                        }
+                        LoadedSearch(null, items, null, warning)
                     } else {
                         val selected = ServiceList.getById(searchServiceId) ?: ServiceList.YouTube
                         val searchHandler = createSearchHandler(selected, term)
@@ -1849,7 +1893,8 @@ private fun SearchPage(
                     results = loaded.items
                     nextPage = loaded.nextPage
                     resultsServiceId = searchServiceId
-                    if (loaded.items.isEmpty()) error = context.getString(R.string.muzik_search_no_results)
+                    error = loaded.warning
+                        ?: if (loaded.items.isEmpty()) context.getString(R.string.muzik_search_no_results) else null
                     onQueryConsumed()
                 }
             } catch (cancel: CancellationException) {
@@ -1967,10 +2012,19 @@ private fun SearchPage(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(selected = serviceId == -1, onClick = { onServiceChanged(-1) }, label = { Text("Music") })
-                FilterChip(selected = serviceId == ServiceList.YouTube.serviceId, onClick = { onServiceChanged(ServiceList.YouTube.serviceId) }, label = { Text("YouTube") })
-                FilterChip(selected = serviceId == ServiceList.BiliBili.serviceId, onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) }, label = { Text("Bilibili") })
-                AssistChip(onClick = onOpenPlatforms, label = { Text("＋ Platforms") })
+                FilterChip(
+                    selected = serviceId == -1,
+                    onClick = { onServiceChanged(-1) },
+                    label = { Text("All sources") }
+                )
+                searchEngines.forEach { service ->
+                    FilterChip(
+                        selected = serviceId == service.serviceId,
+                        onClick = { onServiceChanged(service.serviceId) },
+                        label = { Text(service.serviceInfo.name, maxLines = 1) }
+                    )
+                }
+                AssistChip(onClick = onOpenPlatforms, label = { Text("＋ Add platforms") })
             }
         }
 
@@ -2480,7 +2534,7 @@ private fun userFacingError(context: Context, error: Throwable, fallbackResource
         if (rootMessage == null && message != null) rootMessage = message
         when (cause) {
             is UnknownHostException ->
-                return "The server could not be found. Check your internet or DNS connection, then retry."
+                return "The server could not be found. Check your internet connection, then retry."
             is SocketTimeoutException ->
                 return "The connection timed out. Check your network and try again."
             is ConnectException ->
@@ -2494,16 +2548,17 @@ private fun userFacingError(context: Context, error: Throwable, fallbackResource
     }
 
     val detail = rootMessage.orEmpty()
-    when {
-        if (detail.contains("contentFilters", ignoreCase = true)) {
-            return "This platform did not provide its default search category. Muzik uses the default category; tap Retry to search again."
-        }
-        Regex("\\b429\\b").containsMatchIn(detail) ->
-            return "The platform is temporarily rate-limiting requests. Wait a moment, then retry."
-        Regex("\\b403\\b").containsMatchIn(detail) ->
-            return "The platform refused this search request. Try again later or switch platforms."
-        Regex("\\b400\\b").containsMatchIn(detail) ->
-            return "The platform rejected this search request. Try a shorter search phrase."
+    if (detail.contains("contentFilters", ignoreCase = true)) {
+        return "The search provider did not supply its default category. Muzik applies the provider default; tap Retry."
+    }
+    if (detail.contains("429")) {
+        return "The platform is temporarily rate-limiting requests. Wait a moment, then retry."
+    }
+    if (detail.contains("403")) {
+        return "The platform refused this search request. Try again later or switch platforms."
+    }
+    if (detail.contains("400")) {
+        return "The platform rejected this search request. Try a shorter search phrase."
     }
     return detail.ifBlank { context.getString(fallbackResource) }
 }

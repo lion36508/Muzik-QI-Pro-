@@ -21,6 +21,10 @@ public final class NiconicoFilters extends SearchFiltersBase {
         build();
     }
 
+    public FilterItem getDefaultContentFilterItem() {
+        return builder.getFilterForId(defaultContentFilterId);
+    }
+
     @Override
     public String evaluateSelectedFilters(final String searchString) {
         if (selectedSortFilter != null) {
