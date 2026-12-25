@@ -2,6 +2,8 @@ package org.schabi.newpipe
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.Uri
@@ -250,6 +252,16 @@ private fun startGigaMission(
     audioStreams: List<AudioStream>,
     videoStreams: List<VideoStream>
 ) {
+    val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+    if (preferences.getBoolean("muzik_download_wifi_only", false)) {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val activeNetwork = connectivity.activeNetwork
+        val capabilities = activeNetwork?.let(connectivity::getNetworkCapabilities)
+        if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) {
+            throw IOException("Wi-Fi-only downloads are enabled. Connect to Wi-Fi before starting this transfer.")
+        }
+    }
+    val transferThreads = preferences.getInt("muzik_download_threads", 3).coerceIn(1, 3)
     val isAudio = quality == "Music Best Audio"
     val selected: Stream
     var secondary: Stream? = null
@@ -343,7 +355,7 @@ private fun startGigaMission(
         urls,
         storage,
         kind,
-        3,
+        transferThreads,
         info.url,
         postProcessing,
         postProcessingArgs,
