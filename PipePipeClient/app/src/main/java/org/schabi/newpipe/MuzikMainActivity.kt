@@ -848,6 +848,9 @@ private fun MuzikApplication() {
                 serviceId = serviceId,
                 onSearch = { selectedId, query ->
                     serviceId = selectedId
+                    if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
+                        shellPreferences.edit().putInt("muzik_last_service_id", selectedId).apply()
+                    }
                     pendingQuery = query
                     tab = MuzikTab.SEARCH
                 },
@@ -1784,6 +1787,25 @@ private fun SearchPage(
                 emptyList()
             }
         )
+    }
+
+    val recentSearchPreferencesListener = remember(preferences) {
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
+            if (key == "muzik_save_search_history" || key == "muzik_recent_searches") {
+                recentSearches = if (sharedPreferences.getBoolean("muzik_save_search_history", true)) {
+                    sharedPreferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList()
+                } else {
+                    emptyList()
+                }
+            }
+        }
+    }
+
+    DisposableEffect(preferences, recentSearchPreferencesListener) {
+        preferences.registerOnSharedPreferenceChangeListener(recentSearchPreferencesListener)
+        onDispose {
+            preferences.unregisterOnSharedPreferenceChangeListener(recentSearchPreferencesListener)
+        }
     }
     var query by searchState.query
     var results by searchState.results
