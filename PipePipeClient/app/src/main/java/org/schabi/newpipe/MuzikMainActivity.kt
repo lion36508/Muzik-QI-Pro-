@@ -41,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -343,6 +344,10 @@ class MuzikMainActivity : AppCompatActivity() {
                 .putBoolean("muzik_ui_migration_v2", true)
                 .apply()
         }
+        uiPreferences.edit()
+            .putString(getString(R.string.theme_key), getString(R.string.light_theme_key))
+            .putString("muzik_theme_mode", "light")
+            .apply()
         ThemeHelper.setDayNightMode(this)
         ThemeHelper.setTheme(this)
         super.onCreate(savedInstanceState)
@@ -352,25 +357,9 @@ class MuzikMainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
         }
-        val themePreferences = PreferenceManager.getDefaultSharedPreferences(this)
         setContent {
-            var themeMode by rememberSaveable {
-                mutableStateOf(themePreferences.getString("muzik_theme_mode", "light") ?: "light")
-            }
-            val darkMode = when (themeMode) {
-                "dark" -> true
-                "system" -> isSystemInDarkTheme()
-                else -> false
-            }
-            MuzikTheme(darkMode) {
-                MuzikApplication(
-                    darkMode = darkMode,
-                    themeMode = themeMode,
-                    onThemeModeChange = { mode ->
-                        themePreferences.edit().putString("muzik_theme_mode", mode).apply()
-                        themeMode = mode
-                    }
-                )
+            MuzikTheme {
+                MuzikApplication()
             }
         }
 
@@ -391,77 +380,49 @@ class MuzikMainActivity : AppCompatActivity() {
 }
 
 @Composable
-private fun MuzikTheme(darkMode: Boolean, content: @Composable () -> Unit) {
-    val lightScheme = lightColorScheme(
-        primary = Color(0xFFCC1028), onPrimary = Color.White,
-        primaryContainer = Color(0xFFFFDAD9), onPrimaryContainer = Color(0xFF41000B),
-        secondary = Color(0xFF5F6368), onSecondary = Color.White,
-        secondaryContainer = Color(0xFFE8E8E8), onSecondaryContainer = Color(0xFF202124),
-        tertiary = Color(0xFF365F91), onTertiary = Color.White,
-        tertiaryContainer = Color(0xFFD7E3F7), onTertiaryContainer = Color(0xFF102D4F),
-        background = Color(0xFFFAFAFA), onBackground = Color(0xFF202124),
-        surface = Color.White, onSurface = Color(0xFF202124),
-        surfaceVariant = Color(0xFFF1F1F1), onSurfaceVariant = Color(0xFF5F6368),
-        outline = Color(0xFF777777), outlineVariant = Color(0xFFDADCE0),
-        error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC),
-        onErrorContainer = Color(0xFF410E0B)
+private fun MuzikTheme(content: @Composable () -> Unit) {
+    val scheme = lightColorScheme(
+        primary = Color(0xFFFF0033),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFFFE5EA),
+        onPrimaryContainer = Color(0xFF4A0010),
+        secondary = Color(0xFF606060),
+        onSecondary = Color.White,
+        secondaryContainer = Color(0xFFF7F7F7),
+        onSecondaryContainer = Color(0xFF242424),
+        tertiary = Color(0xFF315F8F),
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFF2F6FB),
+        onTertiaryContainer = Color(0xFF17334F),
+        background = Color.White,
+        onBackground = Color(0xFF0F0F0F),
+        surface = Color.White,
+        onSurface = Color(0xFF0F0F0F),
+        surfaceVariant = Color(0xFFFAFAFA),
+        onSurfaceVariant = Color(0xFF606060),
+        outline = Color(0xFFBDBDBD),
+        outlineVariant = Color(0xFFE5E5E5),
+        error = Color(0xFFCC2027),
+        errorContainer = Color.White,
+        onErrorContainer = Color(0xFFCC2027)
     )
-    val darkScheme = darkColorScheme(
-        primary = Color(0xFFFF3B4F), onPrimary = Color.White,
-        primaryContainer = Color(0xFF5C1420), onPrimaryContainer = Color(0xFFFFDADF),
-        secondary = Color(0xFFBDBDBD), onSecondary = Color(0xFF202124),
-        secondaryContainer = Color(0xFF303030), onSecondaryContainer = Color(0xFFE6E6E6),
-        tertiary = Color(0xFF9CC7F5), onTertiary = Color(0xFF102D4F),
-        tertiaryContainer = Color(0xFF233B55), onTertiaryContainer = Color(0xFFD7E8FF),
-        background = Color(0xFF0F0F0F), onBackground = Color(0xFFF1F1F1),
-        surface = Color(0xFF0F0F0F), onSurface = Color(0xFFF1F1F1),
-        surfaceVariant = Color(0xFF272727), onSurfaceVariant = Color(0xFFAAAAAA),
-        outline = Color(0xFF5A5A5A), outlineVariant = Color(0xFF3A3A3A),
-        error = Color(0xFFFF8A80), errorContainer = Color(0xFF3B1B1B),
-        onErrorContainer = Color(0xFFFFDAD6)
-    )
-    MaterialTheme(colorScheme = if (darkMode) darkScheme else lightScheme, content = content)
-}
-
-private fun Modifier.waterFlowBackground(darkMode: Boolean): Modifier = drawWithCache {
-    val background = if (darkMode) Color(0xFF0F0F0F) else Color(0xFFFAFAFA)
-    onDrawBehind { drawRect(background) }
-}
-
-private fun Modifier.waterFlowBackground(darkMode: Boolean): Modifier = drawWithCache {
-    val mint = Brush.radialGradient(
-        colors = listOf(Color(0x1410B981), Color.Transparent),
-        center = Offset(size.width * 0.10f, size.height * 0.08f),
-        radius = size.maxDimension * 0.62f
-    )
-    val sky = Brush.radialGradient(
-        colors = listOf(Color(0x1238BDF8), Color.Transparent),
-        center = Offset(size.width * 0.92f, size.height * 0.26f),
-        radius = size.maxDimension * 0.68f
-    )
-    val pink = Brush.radialGradient(
-        colors = listOf(Color(0x0FF472B6), Color.Transparent),
-        center = Offset(size.width * 0.90f, size.height * 0.94f),
-        radius = size.maxDimension * 0.62f
-    )
-    onDrawBehind {
-        drawRect(if (darkMode) Color(0xFF0F172A) else Color(0xFFF8FAFC))
-        drawRect(mint)
-        drawRect(sky)
-        drawRect(pink)
-    }
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 @Composable
 private fun MuzikMark(modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.size(36.dp),
+        modifier = modifier.size(38.dp),
         shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFFF0033)
+        color = MaterialTheme.colorScheme.primary
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text("Q", color = Color.White, fontWeight = FontWeight.ExtraBold,
-                style = MaterialTheme.typography.titleMedium)
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = "Muzik",
+                tint = Color.White,
+                modifier = Modifier.size(28.dp)
+            )
         }
     }
 }
@@ -478,8 +439,7 @@ private fun MuzikTopBar(
     onOpenEqualizer: () -> Unit,
     onOpenSettings: () -> Unit,
     showPlaybackPill: Boolean,
-    showSearchAction: Boolean,
-    darkMode: Boolean
+    showSearchAction: Boolean
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -561,41 +521,8 @@ private fun MuzikTopBar(
 }
 
 @Composable
-private fun PlayerWaveform() {
-    val transition = rememberInfiniteTransition(label = "muzik-island-wave")
-    val first by transition.animateFloat(
-        initialValue = 0.30f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(430), RepeatMode.Reverse),
-        label = "wave-a"
-    )
-    val second by transition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(tween(510), RepeatMode.Reverse),
-        label = "wave-b"
-    )
-    val third by transition.animateFloat(
-        initialValue = 0.40f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(tween(470), RepeatMode.Reverse),
-        label = "wave-c"
-    )
-    Row(
-        modifier = Modifier.height(22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Box(Modifier.width(2.dp).height(18.dp * first).clip(RoundedCornerShape(2.dp)).background(Color(0xFF10B981)))
-        Box(Modifier.width(2.dp).height(18.dp * second).clip(RoundedCornerShape(2.dp)).background(Color(0xFF38BDF8)))
-        Box(Modifier.width(2.dp).height(18.dp * third).clip(RoundedCornerShape(2.dp)).background(Color(0xFFF472B6)))
-    }
-}
-
-@Composable
 private fun MuzikFloatingDock(
     tab: MuzikTab,
-    darkMode: Boolean,
     onDiscover: () -> Unit,
     onPlayer: () -> Unit,
     onLibrary: () -> Unit
@@ -634,11 +561,7 @@ private fun MuzikFloatingDock(
 }
 
 @Composable
-private fun MuzikApplication(
-    darkMode: Boolean,
-    themeMode: String,
-    onThemeModeChange: (String) -> Unit
-) {
+private fun MuzikApplication() {
     val context = LocalContext.current
     val launcherActivity = remember(context) { context.findMuzikActivity() }
     val incomingUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_OPEN_URL).orEmpty() }
@@ -680,8 +603,8 @@ private fun MuzikApplication(
             }
             .build()
     }
-    val playerSnapshot by MuzikPlaybackHub.state.collectAsState()
-    val downloadSnapshot by MuzikDownloadBridge.activeDownloads.collectAsState()
+    val playerSnapshot by MuzikPlaybackHub.state.collectAsStateWithLifecycle()
+    val downloadSnapshot by MuzikDownloadBridge.activeDownloads.collectAsStateWithLifecycle()
     var detailUrl by rememberSaveable { mutableStateOf(incomingUrl) }
     var detailReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
     var tab by rememberSaveable {
@@ -748,13 +671,13 @@ private fun MuzikApplication(
         }
     }
 
-    LaunchedEffect(tab, playerFullscreen, launcherActivity, darkMode) {
+    LaunchedEffect(tab, playerFullscreen, launcherActivity) {
         val activity = launcherActivity ?: return@LaunchedEffect
-        activity.window.statusBarColor = if (darkMode) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-        activity.window.navigationBarColor = if (darkMode) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        activity.window.statusBarColor = android.graphics.Color.WHITE
+        activity.window.navigationBarColor = android.graphics.Color.WHITE
         val controller = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
-        controller.isAppearanceLightStatusBars = !darkMode
-        controller.isAppearanceLightNavigationBars = !darkMode
+        controller.isAppearanceLightStatusBars = true
+        controller.isAppearanceLightNavigationBars = true
         if (tab == MuzikTab.PLAYER && playerFullscreen) {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -849,13 +772,13 @@ private fun MuzikApplication(
                     }
                 MuzikPlaybackHub.publish(snapshot)
             }
-            delay(250)
+            delay(500)
         }
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().waterFlowBackground(darkMode),
-        containerColor = Color.Transparent,
+        modifier = Modifier.fillMaxSize().background(Color.White),
+        containerColor = Color.White,
         topBar = {
             if (!MuzikPipState.isInPictureInPicture
                 && !(tab == MuzikTab.PLAYER && playerFullscreen)
@@ -885,8 +808,7 @@ private fun MuzikApplication(
                         tab = MuzikTab.SETTINGS
                     },
                     showPlaybackPill = tab != MuzikTab.PLAYER,
-                    showSearchAction = tab != MuzikTab.SEARCH,
-                    darkMode = darkMode
+                    showSearchAction = tab != MuzikTab.SEARCH
                 )
             }
         },
@@ -896,7 +818,6 @@ private fun MuzikApplication(
             ) {
                 MuzikFloatingDock(
                     tab = tab,
-                    darkMode = darkMode,
                     onDiscover = { tab = MuzikTab.HOME },
                     onPlayer = { tab = MuzikTab.PLAYER },
                     onLibrary = { librarySection = null; tab = MuzikTab.LIBRARY }
@@ -1007,8 +928,6 @@ private fun MuzikApplication(
                 SettingsSectionPage(
                     modifier = Modifier.padding(padding),
                     section = settingsSection!!,
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
                     onBack = { settingsSection = null }
                 )
             }
@@ -1080,13 +999,7 @@ private fun PlayerMiniBar(
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .border(
                 1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        Color.White,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-                    )
-                ),
+                MaterialTheme.colorScheme.outlineVariant,
                 RoundedCornerShape(28.dp)
             )
             .clickable(onClick = onExpand),
@@ -1350,7 +1263,7 @@ private fun ExternalDetailPage(
                         .fillMaxWidth()
                         .height(236.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF102337))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable(enabled = detailItem.playableStream != null) {
                             detailItem.playableStream?.let { onPlayQueue(SinglePlayQueue(it)) }
                         },
@@ -1367,7 +1280,7 @@ private fun ExternalDetailPage(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color(0x240A2233))
+                                .background(Color.Black.copy(alpha = 0.12f))
                         )
                         androidx.compose.material3.FilledIconButton(
                             onClick = { onPlayQueue(SinglePlayQueue(detailItem.playableStream)) },
@@ -1618,17 +1531,11 @@ private fun HomePage(
                     .fillMaxWidth()
                     .border(
                         1.dp,
-                        Brush.linearGradient(
-                            listOf(
-                                Color.White,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.17f)
-                            )
-                        ),
+                        MaterialTheme.colorScheme.outlineVariant,
                         RoundedCornerShape(28.dp)
                     ),
                 shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xEFFFFFFF)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
             ) {
                 OutlinedTextField(
@@ -1713,7 +1620,7 @@ private fun HomePage(
                         "Recommended for you",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1A3550)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         feed?.title ?: "Fresh picks from your selected platform",
@@ -2305,14 +2212,7 @@ private fun SearchResultItemCard(
                 .fillMaxWidth()
                 .border(
                     1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f)
-                        )
-                    ),
+                    MaterialTheme.colorScheme.outlineVariant,
                     RoundedCornerShape(20.dp)
                 )
                 .clickable(onClick = onClick),
@@ -2357,14 +2257,7 @@ private fun StreamResultCard(
             .fillMaxWidth()
             .border(
                 1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.95f),
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
-                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f)
-                    )
-                ),
+                MaterialTheme.colorScheme.outlineVariant,
                 RoundedCornerShape(22.dp)
             )
             .clickable(onClick = onClick),
@@ -2809,13 +2702,7 @@ private fun PlatformsAndPluginsPage(
                     .fillMaxWidth()
                     .border(
                         1.dp,
-                        Brush.linearGradient(
-                            listOf(
-                                Color.White,
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-                            )
-                        ),
+                        MaterialTheme.colorScheme.outlineVariant,
                         RoundedCornerShape(24.dp)
                     ),
                 shape = RoundedCornerShape(24.dp),
@@ -3011,17 +2898,11 @@ private fun PlatformsAndPluginsPage(
                         .fillMaxWidth()
                         .border(
                             1.dp,
-                            Brush.linearGradient(
-                                listOf(
-                                    Color.White,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
-                                )
-                            ),
+                            MaterialTheme.colorScheme.outlineVariant,
                             RoundedCornerShape(20.dp)
                         ),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xF9FFFFFF))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -3122,8 +3003,6 @@ private fun SettingsPage(
 private fun SettingsSectionPage(
     modifier: Modifier,
     section: String,
-    themeMode: String,
-    onThemeModeChange: (String) -> Unit,
     onBack: () -> Unit
 ) {
     if (section == "platforms") {
@@ -3147,7 +3026,6 @@ private fun SettingsSectionPage(
     var clearingHistory by remember { mutableStateOf(false) }
     var historyActionMessage by remember { mutableStateOf<String?>(null) }
     var rememberLastPlatform by remember { mutableStateOf(prefs.getBoolean("muzik_remember_last_platform", true)) }
-    var reduceMotion by remember { mutableStateOf(prefs.getBoolean("muzik_reduce_motion", false)) }
     val title = when (section) {
         "playback" -> "Playback"
         "search" -> "Search & discovery"
@@ -3202,33 +3080,14 @@ private fun SettingsSectionPage(
             }
             "appearance" -> {
                 item {
-                    Text("Theme mode", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = themeMode == "light",
-                            onClick = { onThemeModeChange("light") },
-                            label = { Text("Classical Light") }
-                        )
-                        FilterChip(
-                            selected = themeMode == "dark",
-                            onClick = { onThemeModeChange("dark") },
-                            label = { Text("Dark Glass") }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("White theme active", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Muzik uses a consistent white Material 3 interface with clear contrast, simple controls and subtle motion.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    FilterChip(
-                        selected = themeMode == "system",
-                        onClick = { onThemeModeChange("system") },
-                        label = { Text("Follow System") }
-                    )
-                }
-                item {
-                    SettingSwitchRow("Reduce motion", "Prefer calmer transitions and fewer animated effects.", reduceMotion) {
-                        reduceMotion = it
-                        prefs.edit().putBoolean("muzik_reduce_motion", it).apply()
-                    }
-                }
-                item {
-                    Text("Theme choice is saved on this device and restored after app restarts. Follow System tracks Android's current light/dark appearance.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             "privacy" -> {
