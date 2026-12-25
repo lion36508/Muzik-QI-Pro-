@@ -1,6 +1,7 @@
 package org.schabi.newpipe.player
 
 import android.os.Build
+import android.view.TextureView
 import org.schabi.newpipe.player.playback.SurfaceHolderCallback
 
 /**
@@ -13,37 +14,70 @@ import org.schabi.newpipe.player.playback.SurfaceHolderCallback
 class PlayerSurfaceController(private val player: Player) {
 
     private var surfaceHolderCallback: SurfaceHolderCallback? = null
+    private var composeTextureView: TextureView? = null
+    private var composeTextureAttached = false
+
+    /** Attach the Compose output to the existing ExoPlayer instance. */
+    fun attachTextureView(textureView: TextureView) {
+        if (composeTextureView !== textureView) {
+            clearComposeTextureOutput()
+            removeSurfaceHolderCallback()
+            composeTextureView = textureView
+        }
+        if (!player.exoPlayerIsNull() && !composeTextureAttached) {
+            removeSurfaceHolderCallback()
+            player.simpleExoPlayer.setVideoTextureView(textureView)
+            composeTextureAttached = true
+        }
+    }
+
+    /** Restore PipePipe's native SurfaceView after AndroidView releases the texture. */
+    fun detachTextureView(textureView: TextureView) {
+        if (composeTextureView !== textureView) return
+        clearComposeTextureOutput()
+        composeTextureView = null
+        setupVideoSurface()
+    }
 
     fun setupVideoSurface() {
-        // make sure there is nothing left over from previous calls
         cleanupVideoSurface()
+        val textureView = composeTextureView
+        if (textureView != null) {
+            attachTextureView(textureView)
+            return
+        }
 
         val simpleExoPlayer = player.simpleExoPlayer
         val binding = player.binding
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) { // >=API23
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val callback = SurfaceHolderCallback(simpleExoPlayer)
             surfaceHolderCallback = callback
             binding.surfaceView.holder.addCallback(callback)
             val surface = binding.surfaceView.holder.surface
-            // ensure player is using an unreleased surface, which the surfaceView might not be
-            // when starting playback on background or during player switching
-            if (surface.isValid) {
-                // initially set the surface manually otherwise
-                // onRenderedFirstFrame() will not be called
-                simpleExoPlayer.setVideoSurface(surface)
-            }
+            if (surface.isValid) simpleExoPlayer.setVideoSurface(surface)
         } else {
             simpleExoPlayer.setVideoSurfaceView(binding.surfaceView)
         }
     }
 
     fun cleanupVideoSurface() {
-        // Only for API >= 23
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            surfaceHolderCallback?.let { callback ->
-                player.binding?.surfaceView?.holder?.removeCallback(callback)
-            }
-            surfaceHolderCallback = null
-        }
+        removeSurfaceHolderCallback()
+        clearComposeTextureOutput()
     }
+
+    private fun removeSurfaceHolderCallback() {
+        surfaceHolderCallback?.let { callback ->
+            player.binding?.surfaceView?.holder?.removeCallback(callback)
+        }
+        surfaceHolderCallback = null
+    }
+
+    private fun clearComposeTextureOutput() {
+        val textureView = composeTextureView
+        if (textureView != null && composeTextureAttached && !player.exoPlayerIsNull()) {
+            player.simpleExoPlayer.clearVideoTextureView(textureView)
+        }
+        composeTextureAttached = false
+    }
+}
 }
