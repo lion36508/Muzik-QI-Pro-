@@ -123,6 +123,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -289,15 +290,6 @@ private data class DownloadMissionRow(
     val errorCode: Int
 )
 
-private data class PlayerSnapshot(
-    val title: String,
-    val uploader: String,
-    val thumbnailUrl: String?,
-    val isPlaying: Boolean,
-    val currentProgress: Int,
-    val duration: Int
-)
-
 class MuzikMainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_URL = "com.muzikqi.pro.OPEN_URL"
@@ -456,10 +448,16 @@ private fun MuzikMark(modifier: Modifier = Modifier) {
 
 @Composable
 private fun MuzikTopBar(
-    snapshot: PlayerSnapshot?, imageLoader: ImageLoader,
-    onOpenPlayer: () -> Unit, onTogglePlayback: () -> Unit,
-    onOpenSearch: () -> Unit, onOpenEqualizer: () -> Unit,
-    onToggleTheme: () -> Unit, onOpenSettings: () -> Unit,
+    snapshot: PlayerSnapshot?,
+    downloadSnapshot: MuzikDownloadSnapshot?,
+    imageLoader: ImageLoader,
+    onOpenPlayer: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onTogglePlayback: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onOpenSettings: () -> Unit,
     darkMode: Boolean
 ) {
     val toolbarContent = if (darkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
@@ -472,7 +470,9 @@ private fun MuzikTopBar(
     ) {
         MuzikMark()
         Surface(
-            modifier = Modifier.weight(1f).height(48.dp).clickable(onClick = onOpenPlayer),
+            modifier = Modifier.weight(1f).height(48.dp).clickable(
+                onClick = { if (downloadSnapshot != null) onOpenDownloads() else onOpenPlayer() }
+            ),
             color = Color(0xFF0D0F17), shape = RoundedCornerShape(28.dp), shadowElevation = 2.dp
         ) {
             Row(
@@ -480,38 +480,71 @@ private fun MuzikTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (snapshot?.thumbnailUrl != null) {
-                    AsyncImage(
-                        model = snapshot.thumbnailUrl, imageLoader = imageLoader,
-                        contentDescription = null,
-                        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
-                        contentScale = ContentScale.Crop
+                if (downloadSnapshot != null) {
+                    Icon(
+                        Icons.Default.Download,
+                        contentDescription = "Active download",
+                        tint = Color(0xFF38BDF8),
+                        modifier = Modifier.size(25.dp)
                     )
-                } else {
-                    Box(
-                        modifier = Modifier.size(25.dp).clip(RoundedCornerShape(50.dp)).background(Color(0xFF1F2937)),
-                        contentAlignment = Alignment.Center
-                    ) { Text("Q", color = Color(0xFF6EE7B7), fontWeight = FontWeight.Bold) }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            downloadSnapshot.title,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            if (downloadSnapshot.isRunning) "Downloading · ${downloadSnapshot.progressPercent}%"
+                            else "Queued · ${downloadSnapshot.progressPercent}%",
+                            color = Color(0xFF6EE7B7),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
                     Text(
-                        snapshot?.title?.takeIf { it.isNotBlank() } ?: "MUZIK  ·  READY",
-                        color = Color.White, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        "${downloadSnapshot.progressPercent}%",
+                        color = Color(0xFF6EE7B7),
+                        fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelMedium
                     )
-                    Text(
-                        snapshot?.uploader?.takeIf { it.isNotBlank() } ?: "Discover · Player · Library",
-                        color = Color(0xFFCBD5E1), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-                IconButton(onClick = onTogglePlayback, enabled = snapshot != null) {
-                    Icon(
-                        if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (snapshot?.isPlaying == true) "Pause playback" else "Resume playback",
-                        tint = Color.White
-                    )
+                } else {
+                    if (snapshot?.thumbnailUrl != null) {
+                        AsyncImage(
+                            model = snapshot.thumbnailUrl, imageLoader = imageLoader,
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.size(25.dp).clip(RoundedCornerShape(50.dp)).background(Color(0xFF1F2937)),
+                            contentAlignment = Alignment.Center
+                        ) { Text("Q", color = Color(0xFF6EE7B7), fontWeight = FontWeight.Bold) }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            snapshot?.title?.takeIf { it.isNotBlank() } ?: "MUZIK  ·  READY",
+                            color = Color.White, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            snapshot?.uploader?.takeIf { it.isNotBlank() } ?: "Discover · Player · Library",
+                            color = Color(0xFFCBD5E1), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    IconButton(onClick = onTogglePlayback, enabled = snapshot != null) {
+                        Icon(
+                            if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (snapshot?.isPlaying == true) "Pause playback" else "Resume playback",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
         }
@@ -627,7 +660,8 @@ private fun MuzikApplication(
             }
             .build()
     }
-    var playerSnapshot by remember { mutableStateOf<PlayerSnapshot?>(null) }
+    val playerSnapshot by MuzikPlaybackHub.state.collectAsState()
+    val downloadSnapshot by MuzikDownloadBridge.activeDownloads.collectAsState()
     var detailUrl by rememberSaveable { mutableStateOf(incomingUrl) }
     var detailReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
     var tab by rememberSaveable {
@@ -735,7 +769,7 @@ private fun MuzikApplication(
 
     LaunchedEffect(isResumed, observedPlayer) {
         if (!isResumed) {
-            playerSnapshot = null
+            // Keep the process-wide snapshot while an Activity pauses or rotates.
             return@LaunchedEffect
         }
 
@@ -748,7 +782,7 @@ private fun MuzikApplication(
                 // The app shell may have resumed before playback started. Retry binding
                 // without creating a service until an existing PlayerService appears.
                 playerObserver.bind()
-                playerSnapshot = null
+                MuzikPlaybackHub.publish(null)
             } else {
                 val metadata = player.currentMetadata
                 val snapshot: PlayerSnapshot? =
@@ -772,7 +806,7 @@ private fun MuzikApplication(
                     } else {
                         null
                     }
-                playerSnapshot = snapshot
+                MuzikPlaybackHub.publish(snapshot)
             }
             delay(500)
         }
@@ -787,8 +821,13 @@ private fun MuzikApplication(
             ) {
                 MuzikTopBar(
                     snapshot = playerSnapshot,
+                    downloadSnapshot = downloadSnapshot,
                     imageLoader = imageLoader,
                     onOpenPlayer = { tab = MuzikTab.PLAYER },
+                    onOpenDownloads = {
+                        librarySection = "downloads"
+                        tab = MuzikTab.LIBRARY
+                    },
                     onTogglePlayback = { observedPlayer?.playPause() },
                     onOpenSearch = { tab = MuzikTab.SEARCH },
                     onOpenEqualizer = {
@@ -3793,6 +3832,24 @@ private fun DownloadsPage(
                             errorCode = download?.errCode ?: DownloadMission.ERROR_NOTHING
                         )
                     }
+                    val activeMission = rows.firstOrNull { it.isRunning || it.isEnqueued }
+                    MuzikDownloadBridge.publish(
+                        activeMission?.let { active ->
+                            val percent = if (active.totalBytes > 0L) {
+                                ((active.downloadedBytes * 100L) / active.totalBytes).toInt().coerceIn(0, 100)
+                            } else {
+                                0
+                            }
+                            MuzikDownloadSnapshot(
+                                title = active.title,
+                                downloadedBytes = active.downloadedBytes,
+                                totalBytes = active.totalBytes,
+                                progressPercent = percent,
+                                isRunning = active.isRunning,
+                                isQueued = active.isEnqueued
+                            )
+                        }
+                    )
                     connectionError = null
                     loading = false
                 } catch (cancel: CancellationException) {
