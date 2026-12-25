@@ -2,6 +2,7 @@ package org.schabi.newpipe.settings;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.MenuItem;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -23,6 +24,16 @@ public class SettingsActivity extends AppCompatActivity {
         return serviceId == ServiceList.YouTube.getServiceId()
                 || serviceId == ServiceList.BiliBili.getServiceId()
                 || serviceId == ServiceList.NicoNico.getServiceId();
+    }
+
+    // Legacy preference fragments are retained for engine compatibility but the app shell
+    // redirects settings to Compose before any of these screens can be displayed.
+    public void setMenuSearchItem(final MenuItem item) {
+        // Intentionally no legacy toolbar UI.
+    }
+
+    public void setSearchActive(final boolean active) {
+        // Search is owned by MuzikMainActivity.
     }
 
     @Override
