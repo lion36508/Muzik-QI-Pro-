@@ -1,6 +1,7 @@
 package org.schabi.newpipe
 
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,9 @@ import android.media.audiofx.AudioEffect
 import android.widget.Toast
 import android.util.Log
 import android.os.Bundle
+import android.os.Build
+import android.content.res.Configuration
+import android.util.Rational
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -187,6 +191,10 @@ import us.shandian.giga.service.DownloadManagerService
 
 private enum class MuzikTab { HOME, SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
 
+private object MuzikPipState {
+    var isInPictureInPicture by mutableStateOf(false)
+}
+
 private data class AvailablePluginEntry(
     val repositoryUrl: String,
     val repositoryName: String,
@@ -292,6 +300,14 @@ class MuzikMainActivity : AppCompatActivity() {
         const val EXTRA_SETTINGS_SECTION = "com.muzikqi.pro.SETTINGS_SECTION"
         const val EXTRA_OPEN_PLAYER = "com.muzikqi.pro.OPEN_PLAYER"
         const val EXTRA_OPEN_SETTINGS = "com.muzikqi.pro.OPEN_SETTINGS"
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        MuzikPipState.isInPictureInPicture = isInPictureInPictureMode
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -758,7 +774,9 @@ private fun MuzikApplication(
         modifier = Modifier.fillMaxSize().waterFlowBackground(darkMode),
         containerColor = Color.Transparent,
         topBar = {
-            if (!(tab == MuzikTab.PLAYER && playerFullscreen)) {
+            if (!MuzikPipState.isInPictureInPicture
+                && !(tab == MuzikTab.PLAYER && playerFullscreen)
+            ) {
                 MuzikTopBar(
                     snapshot = playerSnapshot,
                     imageLoader = imageLoader,
@@ -795,7 +813,9 @@ private fun MuzikApplication(
             }
         },
         bottomBar = {
-            if (!(tab == MuzikTab.PLAYER && playerFullscreen)) {
+            if (!MuzikPipState.isInPictureInPicture
+                && !(tab == MuzikTab.PLAYER && playerFullscreen)
+            ) {
                 MuzikFloatingDock(
                     tab = tab,
                     darkMode = darkMode,
@@ -936,6 +956,7 @@ private fun MuzikApplication(
                     snapshot = playerSnapshot,
                     imageLoader = imageLoader,
                     isFullscreen = playerFullscreen,
+                    isPictureInPicture = MuzikPipState.isInPictureInPicture,
                     onFullscreenChange = { playerFullscreen = it },
                     onBack = {
                         playerFullscreen = false
@@ -3532,9 +3553,11 @@ private fun NowPlayingPage(
     snapshot: PlayerSnapshot?,
     imageLoader: ImageLoader,
     isFullscreen: Boolean,
+    isPictureInPicture: Boolean,
     onFullscreenChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     var seekFraction by remember(player) { mutableStateOf<Float?>(null) }
     BackHandler(enabled = true) {
         if (isFullscreen) onFullscreenChange(false) else onBack()
@@ -3572,14 +3595,14 @@ private fun NowPlayingPage(
         val isPlaying = snapshot?.isPlaying ?: player.isPlaying
 
         Column(
-            modifier = if (isFullscreen) {
+            modifier = if (isFullscreen || isPictureInPicture) {
                 modifier.fillMaxSize()
             } else {
                 modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)
             },
-            verticalArrangement = Arrangement.spacedBy(if (isFullscreen) 6.dp else 14.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isFullscreen || isPictureInPicture) 0.dp else 14.dp)
         ) {
-            if (!isFullscreen) {
+            if (!isFullscreen && !isPictureInPicture) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -3598,14 +3621,14 @@ private fun NowPlayingPage(
                 }
             }
 
-            val videoModifier = if (isFullscreen) {
+            val videoModifier = if (isFullscreen || isPictureInPicture) {
                 Modifier.fillMaxWidth().weight(1f)
             } else {
                 Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             }
             Box(
                 modifier = videoModifier
-                    .clip(if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(24.dp))
+                    .clip(if (isFullscreen || isPictureInPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(24.dp))
                     .background(Color(0xFF061827))
             ) {
                 AndroidView(
@@ -3639,22 +3662,45 @@ private fun NowPlayingPage(
                         }
                     }
                 )
-                IconButton(
-                    onClick = { onFullscreenChange(!isFullscreen) },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .background(Color(0x990A1E30), RoundedCornerShape(14.dp))
-                ) {
-                    Icon(
-                        if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                        contentDescription = if (isFullscreen) "Exit fullscreen" else "Enter fullscreen",
-                        tint = Color.White
-                    )
+                if (!isPictureInPicture) {
+                    IconButton(
+                        onClick = { onFullscreenChange(!isFullscreen) },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .background(Color(0x990A1E30), RoundedCornerShape(14.dp))
+                    ) {
+                        Icon(
+                            if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = if (isFullscreen) "Exit fullscreen" else "Enter fullscreen",
+                            tint = Color.White
+                        )
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        IconButton(
+                            onClick = {
+                                val activity = context.findMuzikActivity()
+                                if (activity != null) {
+                                    val params = PictureInPictureParams.Builder()
+                                        .setAspectRatio(Rational(16, 9))
+                                        .build()
+                                    activity.enterPictureInPictureMode(params)
+                                } else {
+                                    Toast.makeText(context, "Picture-in-picture is unavailable.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp)
+                                .background(Color(0x990A1E30), RoundedCornerShape(14.dp))
+                        ) {
+                            Text("PiP", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 
-            if (!isFullscreen) {
+            if (!isFullscreen && !isPictureInPicture) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         title,
@@ -3672,6 +3718,7 @@ private fun NowPlayingPage(
             } else {
                 0f
             }
+            if (!isPictureInPicture) {
             Slider(
                 value = fraction.coerceIn(0f, 1f),
                 onValueChange = { seekFraction = it },
@@ -3722,8 +3769,9 @@ private fun NowPlayingPage(
                 IconButton(onClick = { player.fastForward() }) { Text("+10") }
             }
 
+            }
             val queueItems = player.playQueue?.streams.orEmpty()
-            if (!isFullscreen && queueItems.isNotEmpty()) {
+            if (!isFullscreen && !isPictureInPicture && queueItems.isNotEmpty()) {
                 Text(
                     "Up next · " + queueItems.size + " items",
                     style = MaterialTheme.typography.titleMedium,
