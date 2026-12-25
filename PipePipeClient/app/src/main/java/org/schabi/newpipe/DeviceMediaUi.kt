@@ -288,10 +288,26 @@ fun LocalDeviceMediaPlayerPage(
         onDispose { exoPlayer.release() }
     }
     LaunchedEffect(exoPlayer) {
+        var historyRecorded = false
         while (isActive) {
             currentPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
             totalDuration = exoPlayer.duration.takeIf { it > 0L } ?: 0L
             isPlaying = exoPlayer.isPlaying
+            if (isPlaying && !historyRecorded) {
+                DeviceMediaHistoryStore.record(
+                    context,
+                    DeviceMediaItem(
+                        uri = Uri.parse(uri),
+                        title = title,
+                        subtitle = subtitle,
+                        durationMs = totalDuration,
+                        sizeBytes = 0L,
+                        dateAddedSeconds = System.currentTimeMillis() / 1000L,
+                        isVideo = isVideo
+                    )
+                )
+                historyRecorded = true
+            }
             delay(400)
         }
     }
