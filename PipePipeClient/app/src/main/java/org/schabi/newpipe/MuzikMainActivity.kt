@@ -592,6 +592,10 @@ private fun MuzikApplication(darkMode: Boolean, onToggleTheme: () -> Unit) {
     var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
     var playerFullscreen by rememberSaveable { mutableStateOf(false) }
     var playerReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
+    var deviceMediaUri by rememberSaveable { mutableStateOf("") }
+    var deviceMediaTitle by rememberSaveable { mutableStateOf("") }
+    var deviceMediaSubtitle by rememberSaveable { mutableStateOf("") }
+    var deviceMediaIsVideo by rememberSaveable { mutableStateOf(false) }
     var librarySection by rememberSaveable {
         mutableStateOf(incomingLibrarySection.takeIf { it.isNotBlank() })
     }
@@ -819,7 +823,17 @@ private fun MuzikApplication(darkMode: Boolean, onToggleTheme: () -> Unit) {
                         detailReturnTab = MuzikTab.LIBRARY
                         tab = MuzikTab.DETAIL
                     },
-                    onOpenPlaylist = { id -> librarySection = "playlist:$id" }
+                    onOpenPlaylist = { id -> librarySection = "playlist:$id" },
+                    onOpenDeviceMedia = { item ->
+                        observedPlayer?.pause()
+                        deviceMediaUri = item.uri.toString()
+                        deviceMediaTitle = item.title
+                        deviceMediaSubtitle = item.subtitle
+                        deviceMediaIsVideo = item.isVideo
+                        playerReturnTab = MuzikTab.LIBRARY
+                        playerFullscreen = false
+                        tab = MuzikTab.PLAYER
+                    }
                 )
             }
             MuzikTab.SETTINGS -> if (settingsSection == null) {
@@ -834,18 +848,35 @@ private fun MuzikApplication(darkMode: Boolean, onToggleTheme: () -> Unit) {
                     onBack = { settingsSection = null }
                 )
             }
-            MuzikTab.PLAYER -> NowPlayingPage(
-                modifier = Modifier.padding(padding),
-                player = observedPlayer,
-                snapshot = playerSnapshot,
-                imageLoader = imageLoader,
-                isFullscreen = playerFullscreen,
-                onFullscreenChange = { playerFullscreen = it },
-                onBack = {
-                    playerFullscreen = false
-                    tab = playerReturnTab
-                }
-            )
+            MuzikTab.PLAYER -> if (deviceMediaUri.isNotBlank()) {
+                LocalDeviceMediaPlayerPage(
+                    modifier = Modifier.padding(padding),
+                    uri = deviceMediaUri,
+                    title = deviceMediaTitle,
+                    subtitle = deviceMediaSubtitle,
+                    isVideo = deviceMediaIsVideo,
+                    isFullscreen = playerFullscreen,
+                    onFullscreenChange = { playerFullscreen = it },
+                    onBack = {
+                        playerFullscreen = false
+                        deviceMediaUri = ""
+                        tab = playerReturnTab
+                    }
+                )
+            } else {
+                NowPlayingPage(
+                    modifier = Modifier.padding(padding),
+                    player = observedPlayer,
+                    snapshot = playerSnapshot,
+                    imageLoader = imageLoader,
+                    isFullscreen = playerFullscreen,
+                    onFullscreenChange = { playerFullscreen = it },
+                    onBack = {
+                        playerFullscreen = false
+                        tab = playerReturnTab
+                    }
+                )
+            }
         }
     }
 }
@@ -2297,6 +2328,20 @@ private fun LibraryPage(
         }
         item {
             LibraryAction(
+                "Music on this device",
+                "Scan local songs on phone storage and removable SD cards",
+                Icons.Default.LibraryMusic
+            ) { onOpenSection("device-audio") }
+        }
+        item {
+            LibraryAction(
+                "Videos on this device",
+                "Scan and play local videos from phone storage and SD cards",
+                Icons.Default.VideoLibrary
+            ) { onOpenSection("device-video") }
+        }
+        item {
+            LibraryAction(
                 stringResource(R.string.muzik_library_bookmarks),
                 stringResource(R.string.muzik_library_bookmarks_summary),
                 Icons.Default.LibraryMusic
@@ -2859,8 +2904,18 @@ private fun LibrarySectionPage(
     imageLoader: ImageLoader,
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onOpenPlaylist: (Long) -> Unit
+    onOpenPlaylist: (Long) -> Unit,
+    onOpenDeviceMedia: (DeviceMediaItem) -> Unit
 ) {
+    if (section == "device-audio" || section == "device-video") {
+        DeviceMediaSectionPage(
+            modifier = modifier,
+            section = section,
+            onBack = onBack,
+            onPlay = onOpenDeviceMedia
+        )
+        return
+    }
     if (section == "downloads") {
         DownloadsPage(modifier = modifier, onBack = onBack)
         return
