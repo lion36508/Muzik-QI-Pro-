@@ -1850,7 +1850,9 @@ private fun SearchPage(
 
     fun submitSearch(rawQuery: String = query) {
         val term = rawQuery.trim()
-        if (term.isEmpty() || loading) return
+        if (term.isEmpty()) return
+        // Latest query wins: cancel the previous request instead of silently ignoring
+        // a new search while an older provider request is still running.
         rememberSearch(term)
         activeSearchJob?.cancel()
         activeSearchMoreJob?.cancel()
@@ -2127,7 +2129,7 @@ private fun SearchPage(
                     }
                     Button(
                         onClick = { submitSearch() },
-                        enabled = query.isNotBlank() && !loading,
+                        enabled = query.isNotBlank(),
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                     ) {
