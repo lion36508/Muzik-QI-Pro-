@@ -160,6 +160,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -351,30 +353,17 @@ class MuzikMainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // One-time migration: align legacy NewPipe screens with the new Muzik shell.
-        // The preference remains user-editable after this migration.
+        // Preserve user display preferences. The Compose shell owns its Light/Dark/System theme.
         val uiPreferences = PreferenceManager.getDefaultSharedPreferences(this)
-        if (!uiPreferences.getBoolean("muzik_ui_migration_v2", false)) {
+        if (!uiPreferences.getBoolean("muzik_ui_migration_v3", false)) {
             uiPreferences.edit()
-                .putString(getString(R.string.theme_key), getString(R.string.light_theme_key))
-                .putBoolean(getString(R.string.grid_layout_enabled_key), false)
-                .putBoolean(getString(R.string.card_mode_enabled_key), false)
-                .putBoolean("muzik_ui_migration_v2", true)
+                .putBoolean("muzik_ui_migration_v3", true)
+                .putString("muzik_theme_mode", "system")
                 .apply()
         }
-        uiPreferences.edit()
-            .putString(getString(R.string.theme_key), getString(R.string.light_theme_key))
-            .putString("muzik_theme_mode", "light")
-            .apply()
         ThemeHelper.setDayNightMode(this)
         ThemeHelper.setTheme(this)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.WHITE
-        window.navigationBarColor = android.graphics.Color.WHITE
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
-        }
         setContent {
             MuzikTheme {
                 MuzikApplication()
@@ -417,31 +406,80 @@ class MuzikMainActivity : AppCompatActivity() {
 
 @Composable
 private fun MuzikTheme(content: @Composable () -> Unit) {
-    val scheme = lightColorScheme(
-        primary = Color(0xFFFF0033),
-        onPrimary = Color.White,
-        primaryContainer = Color(0xFFFFE5EA),
-        onPrimaryContainer = Color(0xFF4A0010),
-        secondary = Color(0xFF606060),
-        onSecondary = Color.White,
-        secondaryContainer = Color(0xFFF7F7F7),
-        onSecondaryContainer = Color(0xFF242424),
-        tertiary = Color(0xFF315F8F),
-        onTertiary = Color.White,
-        tertiaryContainer = Color(0xFFF2F6FB),
-        onTertiaryContainer = Color(0xFF17334F),
-        background = Color.White,
-        onBackground = Color(0xFF0F0F0F),
-        surface = Color.White,
-        onSurface = Color(0xFF0F0F0F),
-        surfaceVariant = Color(0xFFFAFAFA),
-        onSurfaceVariant = Color(0xFF606060),
-        outline = Color(0xFFBDBDBD),
-        outlineVariant = Color(0xFFE5E5E5),
-        error = Color(0xFFCC2027),
-        errorContainer = Color.White,
-        onErrorContainer = Color(0xFFCC2027)
-    )
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+    }
+    var themeMode by remember(preferences) {
+        mutableStateOf(preferences.getString("muzik_theme_mode", "system") ?: "system")
+    }
+    DisposableEffect(preferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { store, key ->
+            if (key == "muzik_theme_mode") {
+                themeMode = store.getString("muzik_theme_mode", "system") ?: "system"
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val useDarkTheme = when (themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val scheme = if (useDarkTheme) {
+        darkColorScheme(
+            primary = Color(0xFFFF6B91),
+            onPrimary = Color(0xFF2A0612),
+            primaryContainer = Color(0xFF5A1A31),
+            onPrimaryContainer = Color(0xFFFFD9E3),
+            secondary = Color(0xFFB8C5D8),
+            onSecondary = Color(0xFF17202D),
+            secondaryContainer = Color(0xFF263447),
+            onSecondaryContainer = Color(0xFFDCE7F7),
+            tertiary = Color(0xFF78D6C6),
+            onTertiary = Color(0xFF062C27),
+            tertiaryContainer = Color(0xFF16483F),
+            onTertiaryContainer = Color(0xFFC4F4E9),
+            background = Color(0xFF0C111B),
+            onBackground = Color(0xFFEAF0FA),
+            surface = Color(0xFF121A27),
+            onSurface = Color(0xFFEAF0FA),
+            surfaceVariant = Color(0xFF1C2737),
+            onSurfaceVariant = Color(0xFFB1BDCD),
+            outline = Color(0xFF64748B),
+            outlineVariant = Color(0xFF303D50),
+            error = Color(0xFFFF8B8B),
+            errorContainer = Color(0xFF4A1B25),
+            onErrorContainer = Color(0xFFFFDADA)
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFFD52E62),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFFFE1EA),
+            onPrimaryContainer = Color(0xFF4B1025),
+            secondary = Color(0xFF526174),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE9EEF5),
+            onSecondaryContainer = Color(0xFF1E2B3B),
+            tertiary = Color(0xFF007F73),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFD0F2EC),
+            onTertiaryContainer = Color(0xFF003B35),
+            background = Color(0xFFF5F7FB),
+            onBackground = Color(0xFF17202D),
+            surface = Color.White,
+            onSurface = Color(0xFF17202D),
+            surfaceVariant = Color(0xFFEDF1F7),
+            onSurfaceVariant = Color(0xFF596678),
+            outline = Color(0xFF9AA6B6),
+            outlineVariant = Color(0xFFDCE2EB),
+            error = Color(0xFFB42336),
+            errorContainer = Color(0xFFFFE7E8),
+            onErrorContainer = Color(0xFF7F1727)
+        )
+    }
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
@@ -488,8 +526,12 @@ private fun MuzikTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MuzikMark()
-            Text("Muzik", color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text("MUZIK", color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                Text("QI PRO", color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            }
             if (showPlaybackPill && (downloadSnapshot != null || snapshot != null)) {
                 Surface(
                     modifier = Modifier.weight(1f).height(44.dp).clickable {
@@ -721,13 +763,15 @@ private fun MuzikApplication() {
         }
     }
 
-    LaunchedEffect(tab, playerFullscreen, launcherActivity) {
+    LaunchedEffect(tab, playerFullscreen, launcherActivity, MaterialTheme.colorScheme.background) {
         val activity = launcherActivity ?: return@LaunchedEffect
-        activity.window.statusBarColor = android.graphics.Color.WHITE
-        activity.window.navigationBarColor = android.graphics.Color.WHITE
+        val windowColor = MaterialTheme.colorScheme.background
+        val useLightSystemBars = windowColor.luminance() > 0.5f
+        activity.window.statusBarColor = windowColor.toArgb()
+        activity.window.navigationBarColor = windowColor.toArgb()
         val controller = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
-        controller.isAppearanceLightStatusBars = true
-        controller.isAppearanceLightNavigationBars = true
+        controller.isAppearanceLightStatusBars = useLightSystemBars
+        controller.isAppearanceLightNavigationBars = useLightSystemBars
         if (tab == MuzikTab.PLAYER && playerFullscreen) {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -827,8 +871,8 @@ private fun MuzikApplication() {
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().background(Color.White),
-        containerColor = Color.White,
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (!MuzikPipState.isInPictureInPicture
                 && !(tab == MuzikTab.PLAYER && playerFullscreen)
@@ -1472,6 +1516,40 @@ private fun HomePage(
     var activeHomeMoreJob by homeState.activeHomeMoreJob
     var feedError by homeState.feedError
     var retryGeneration by homeState.retryGeneration
+    var quickSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var suggestionsLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(quickQuery, quickSearchServiceId) {
+        val term = quickQuery.trim()
+        if (term.length < 2) {
+            quickSuggestions = emptyList()
+            suggestionsLoading = false
+            return@LaunchedEffect
+        }
+        delay(320)
+        suggestionsLoading = true
+        try {
+            val selected = if (quickSearchServiceId == -1) {
+                searchEngines.firstOrNull() ?: ServiceList.YouTube
+            } else {
+                ServiceList.getById(quickSearchServiceId) ?: ServiceList.YouTube
+            }
+            val suggestions = withContext(Dispatchers.IO) {
+                selected.getSuggestionExtractor().suggestionList(term)
+            }
+            quickSuggestions = suggestions
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.equals(term, ignoreCase = true) }
+                .distinctBy { it.lowercase(Locale.ROOT) }
+                .take(6)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            quickSuggestions = emptyList()
+        } finally {
+            suggestionsLoading = false
+        }
+    }
 
     DisposableEffect(homeState) {
         onDispose {
@@ -1532,7 +1610,7 @@ private fun HomePage(
                 extractor.fetchPage()
                 val info = KioskInfo.getInfo(extractor)
                 DiscoverFeed(
-                    title = "${selected.serviceInfo.name} picks",
+                    title = "${selected.serviceInfo.name} discovery",
                     items = info.relatedItems,
                     url = extractor.url,
                     serviceId = serviceId,
@@ -1556,24 +1634,78 @@ private fun HomePage(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MuzikMark(Modifier.size(34.dp))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Discover",
+                        "YOUR MEDIA, ONE PLACE",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        letterSpacing = 1.6.sp
+                    )
+                    Text(
+                        "Discover more.\nWatch your way.",
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "A calmer way to discover videos",
+                        "Explore videos, music and creators across the sources you choose.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF24172F)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFF201A38),
+                                        Color(0xFF512342),
+                                        Color(0xFF8F315B)
+                                    )
+                                )
+                            )
+                            .padding(18.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "A WORLD OF SOUND & STORIES",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFFC5D5),
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp
+                            )
+                            Text(
+                                "One search.\nMore to explore.",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                "Bring your favourite video and music sources together.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFF4DCE6)
+                            )
+                            OutlinedButton(
+                                onClick = onOpenPlatforms,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFC5D5)),
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(Icons.Default.VideoLibrary, contentDescription = null)
+                                Text("  Explore platforms")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1624,6 +1756,49 @@ private fun HomePage(
             }
         }
 
+        if (quickQuery.trim().length >= 2 && (quickSuggestions.isNotEmpty() || suggestionsLoading)) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Live suggestions", style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            if (suggestionsLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        }
+                        quickSuggestions.forEach { suggestion ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        quickQuery = suggestion
+                                        onSearch(quickSearchServiceId, suggestion)
+                                    }.padding(vertical = 9.dp, horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp))
+                                Text(suggestion, style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -1655,7 +1830,10 @@ private fun HomePage(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("Live", "Music", "Movies").forEach { topic ->
+                listOf(
+                    "Music", "Gaming", "Technology", "Science", "Education",
+                    "Sports", "Podcasts", "Live", "Movies", "Documentaries", "News", "Travel"
+                ).forEach { topic ->
                     AssistChip(
                         onClick = {
                             quickQuery = topic
@@ -1675,7 +1853,7 @@ private fun HomePage(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Recommended for you",
+                        "Discover",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -1823,6 +2001,9 @@ private fun SearchPage(
             }
         )
     }
+    var submittedQuery by rememberSaveable { mutableStateOf("") }
+    var liveSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var suggestionsLoading by remember { mutableStateOf(false) }
 
     val recentSearchPreferencesListener = remember(preferences) {
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
@@ -1908,6 +2089,8 @@ private fun SearchPage(
     fun submitSearch(rawQuery: String = query) {
         val term = rawQuery.trim()
         if (term.isEmpty()) return
+        submittedQuery = term
+        liveSuggestions = emptyList()
         // Latest query wins: cancel the previous request instead of silently ignoring
         // a new search while an older provider request is still running.
         rememberSearch(term)
@@ -2098,6 +2281,41 @@ private fun SearchPage(
         }
     }
 
+    LaunchedEffect(query, serviceId, submittedQuery) {
+        val term = query.trim()
+        if (term.length < 2 || term == submittedQuery) {
+            liveSuggestions = emptyList()
+            suggestionsLoading = false
+            return@LaunchedEffect
+        }
+        delay(320)
+        suggestionsLoading = true
+        try {
+            val selected = if (serviceId == -1) {
+                searchEngines.firstOrNull() ?: ServiceList.YouTube
+            } else {
+                ServiceList.getById(serviceId) ?: ServiceList.YouTube
+            }
+            val remote = withContext(Dispatchers.IO) {
+                selected.getSuggestionExtractor().suggestionList(term)
+            }
+            val local = recentSearches.filter { it.contains(term, ignoreCase = true) }
+            liveSuggestions = (remote + local)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.equals(term, ignoreCase = true) }
+                .distinctBy { it.lowercase(Locale.ROOT) }
+                .take(7)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            liveSuggestions = recentSearches
+                .filter { it.contains(term, ignoreCase = true) }
+                .take(7)
+        } finally {
+            suggestionsLoading = false
+        }
+    }
+
     val visibleResults = results.filter { item ->
         when (resultFilter) {
             "Videos" -> item.infoType == InfoItem.InfoType.STREAM
@@ -2160,7 +2378,10 @@ private fun SearchPage(
         ) {
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = {
+                query = it
+                submittedQuery = ""
+            },
             modifier = Modifier.fillMaxWidth().padding(4.dp),
             placeholder = { Text(stringResource(R.string.muzik_search_hint)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -2199,6 +2420,49 @@ private fun SearchPage(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submitSearch() })
         )
+        }
+
+        if (query.trim().length >= 2 && query.trim() != submittedQuery
+            && (liveSuggestions.isNotEmpty() || suggestionsLoading)
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Search suggestions", style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        if (suggestionsLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    }
+                    liveSuggestions.forEach { suggestion ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    query = suggestion
+                                    submitSearch(suggestion)
+                                }.padding(vertical = 9.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp))
+                            Text(suggestion, style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
         }
 
         Row(
@@ -3249,6 +3513,9 @@ private fun SettingsSectionPage(
     var clearingHistory by remember { mutableStateOf(false) }
     var historyActionMessage by remember { mutableStateOf<String?>(null) }
     var rememberLastPlatform by remember { mutableStateOf(prefs.getBoolean("muzik_remember_last_platform", true)) }
+    var themeMode by remember {
+        mutableStateOf(prefs.getString("muzik_theme_mode", "system") ?: "system")
+    }
     val title = when (section) {
         "playback" -> "Playback"
         "search" -> "Search & discovery"
@@ -3303,13 +3570,66 @@ private fun SettingsSectionPage(
             }
             "appearance" -> {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("White theme active", style = MaterialTheme.typography.titleMedium,
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Choose your appearance", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Muzik uses a consistent white Material 3 interface with clear contrast, simple controls and subtle motion.",
+                            "Use the system setting, a bright interface, or a low-glare dark interface.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "system" to "System",
+                                "light" to "Light",
+                                "dark" to "Dark"
+                            ).forEach { (value, label) ->
+                                FilterChip(
+                                    selected = themeMode == value,
+                                    onClick = {
+                                        themeMode = value
+                                        prefs.edit().putString("muzik_theme_mode", value).apply()
+                                    },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    if (themeMode == "dark") Icons.Default.Settings
+                                    else Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        when (themeMode) {
+                                            "dark" -> "Dark appearance"
+                                            "light" -> "Light appearance"
+                                            else -> "Follow device appearance"
+                                        },
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        "The change applies across Discover, Search, Library and Settings.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
