@@ -58,6 +58,14 @@ public final class ShareUtils {
     public static boolean openIntentInApp(@NonNull final Context context,
                                           @NonNull final Intent intent,
                                           final boolean showToast) {
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+            final String scheme = intent.getData().getScheme();
+            if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                copyToClipboard(context, intent.getData().toString());
+                return true;
+            }
+        }
+
         final String defaultPackageName = getDefaultAppPackageName(context, intent);
 
         if (defaultPackageName.isEmpty()) {
