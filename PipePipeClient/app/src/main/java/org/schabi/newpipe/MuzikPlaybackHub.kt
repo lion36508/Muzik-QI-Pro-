@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * It is intentionally in-memory: PipePipe PlayerService remains the source of truth and
  * this hub only mirrors the latest observable metadata/control state.
  */
-internal data class PlayerSnapshot(
+data class PlayerSnapshot(
     val title: String,
     val uploader: String,
     val thumbnailUrl: String?,
