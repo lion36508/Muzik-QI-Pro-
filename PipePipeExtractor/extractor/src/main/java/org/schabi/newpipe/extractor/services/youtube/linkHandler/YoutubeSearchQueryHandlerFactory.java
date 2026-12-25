@@ -56,6 +56,24 @@ public final class YoutubeSearchQueryHandlerFactory extends SearchQueryHandlerFa
                 Collections.singletonList(searchFilters.getDefaultContentFilterItem()), null);
     }
 
+    /**
+     * Normalizes a handler created by older callers or URL-based code paths. YouTube
+     * requires an explicit content filter even when the intended category is "All".
+     */
+    public SearchQueryHandler ensureDefaultContentFilter(final SearchQueryHandler query) {
+        if (query == null) {
+            throw new IllegalArgumentException("Search query must not be null.");
+        }
+        if (query.getContentFilters() != null && !query.getContentFilters().isEmpty()) {
+            return query;
+        }
+        try {
+            return fromQuery(query.getSearchString());
+        } catch (final ParsingException e) {
+            throw new IllegalArgumentException("Could not attach YouTube's default All search filter.", e);
+        }
+    }
+
     @Override
     public String getUrl(final String searchString,
                          @Nonnull final List<FilterItem> selectedContentFilter,
