@@ -1,0 +1,414 @@
+package org.schabi.newpipe
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.exoplayer2.ExoPlayer as MediaStoreExoPlayer
+import com.google.android.exoplayer2.MediaItem as MediaStoreMediaItem
+import com.google.android.exoplayer2.ui.PlayerView as MediaStorePlayerView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+@Composable
+fun DeviceMediaSectionPage(
+    modifier: Modifier,
+    section: String,
+    onBack: () -> Unit,
+    onPlay: (DeviceMediaItem) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isVideo = section == "device-video"
+    val title = if (isVideo) "Videos on this device" else "Music on this device"
+    var hasPermission by remember { mutableStateOf(DeviceMediaStore.hasReadPermissions(context)) }
+    var rows by remember(section) { mutableStateOf<List<DeviceMediaItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun scanNow() {
+        if (!DeviceMediaStore.hasReadPermissions(context)) {
+            hasPermission = false
+            return
+        }
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                rows = withContext(Dispatchers.IO) {
+                    DeviceMediaStore.scan(context, isVideo)
+                }
+                hasPermission = true
+            } catch (failure: SecurityException) {
+                hasPermission = false
+                error = "Android did not grant media access. Allow the requested permission and scan again."
+            } catch (failure: Throwable) {
+                error = failure.localizedMessage ?: "The device media library could not be read."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        hasPermission = DeviceMediaStore.hasReadPermissions(context)
+        if (hasPermission) {
+            scanNow()
+        } else if (results.values.any { it }) {
+            error = "Both audio and video permissions are needed to scan the complete device library."
+        } else {
+            error = "Media access was not granted. You can retry or open Android app settings."
+        }
+    }
+
+    LaunchedEffect(section) {
+        hasPermission = DeviceMediaStore.hasReadPermissions(context)
+        if (hasPermission) scanNow()
+    }
+
+    BackHandler(enabled = true, onBack = onBack)
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "${rows.size} indexed files · phone and removable storage",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { scanNow() }, enabled = hasPermission && !loading) {
+                Icon(Icons.Default.Refresh, contentDescription = "Rescan device media")
+            }
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+        if (!hasPermission) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        if (isVideo) Icons.Default.VideoLibrary else Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(34.dp)
+                    )
+                    Text("Allow access to your media", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Muzik reads Android's MediaStore index. It does not upload files. On Android 10 and newer, removable SD-card media volumes are included when Android exposes them.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = { permissionLauncher.launch(DeviceMediaStore.requestPermissions()) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Allow media access")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null)
+                            )
+                            runCatching { context.startActivity(intent) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Android app settings")
+                    }
+                }
+            }
+        } else if (error != null && rows.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = { scanNow() }) { Text("Retry scan") }
+            }
+        } else if (rows.isEmpty() && !loading) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.secondary)
+                Text("No indexed files found", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "Files appear here after Android indexes them. Copy or download media to a Music or Movies folder, then tap Rescan.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                items(rows, key = { it.uri.toString() }) { item ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { onPlay(item) },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(14.dp))
+                                    .background(Brush.linearGradient(listOf(Color(0xFFD1FAE5), Color(0xFFDCEBFF)))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    if (item.isVideo) Icons.Default.VideoLibrary else Icons.Default.MusicNote,
+                                    contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                Text(
+                                    listOf(
+                                        if (item.durationMs > 0L) formatDeviceTime(item.durationMs) else null,
+                                        formatDeviceBytes(item.sizeBytes)
+                                    ).filterNotNull().joinToString(" · "),
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LocalDeviceMediaPlayerPage(
+    modifier: Modifier,
+    uri: String,
+    title: String,
+    subtitle: String,
+    isVideo: Boolean,
+    isFullscreen: Boolean,
+    onFullscreenChange: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val exoPlayer = remember(uri) {
+        MediaStoreExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaStoreMediaItem.fromUri(Uri.parse(uri)))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    var currentPosition by remember(uri) { mutableStateOf(0L) }
+    var totalDuration by remember(uri) { mutableStateOf(0L) }
+    var isPlaying by remember(uri) { mutableStateOf(false) }
+    var scrubbing by remember(uri) { mutableStateOf<Float?>(null) }
+
+    DisposableEffect(exoPlayer) {
+        onDispose { exoPlayer.release() }
+    }
+    LaunchedEffect(exoPlayer) {
+        while (isActive) {
+            currentPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
+            totalDuration = exoPlayer.duration.takeIf { it > 0L } ?: 0L
+            isPlaying = exoPlayer.isPlaying
+            delay(400)
+        }
+    }
+    BackHandler(enabled = true) {
+        if (isFullscreen) onFullscreenChange(false) else onBack()
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = if (isFullscreen) 0.dp else 14.dp, vertical = if (isFullscreen) 0.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isFullscreen) 0.dp else 12.dp)
+    ) {
+        if (!isFullscreen) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Library")
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = { onFullscreenChange(true) }, enabled = isVideo) {
+                    Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen")
+                }
+            }
+        }
+
+        if (isVideo) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().then(
+                    if (isFullscreen) Modifier.weight(1f) else Modifier.aspectRatio(16f / 9f)
+                ).clip(RoundedCornerShape(if (isFullscreen) 0.dp else 22.dp)).background(Color.Black),
+                factory = { viewContext ->
+                    MediaStorePlayerView(viewContext).apply {
+                        useController = false
+                        player = exoPlayer
+                    }
+                },
+                update = { it.player = exoPlayer }
+            )
+        } else if (!isFullscreen) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFD1FAE5), Color(0xFFDCEBFF), Color(0xFFFFEDD5)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.MusicNote, contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(100.dp))
+            }
+        }
+
+        if (!isVideo || !isFullscreen) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val progress = if (totalDuration > 0L) {
+            (scrubbing ?: (currentPosition.toFloat() / totalDuration.toFloat())).coerceIn(0f, 1f)
+        } else 0f
+        if (!isVideo || !isFullscreen) {
+            Slider(
+                value = progress,
+                onValueChange = { scrubbing = it },
+                onValueChangeFinished = {
+                    scrubbing?.let { exoPlayer.seekTo((it * totalDuration).toLong()) }
+                    scrubbing = null
+                },
+                enabled = totalDuration > 0L
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatDeviceTime(currentPosition), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDeviceTime(totalDuration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Text("−10") }
+                androidx.compose.material3.FilledIconButton(
+                    onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                    modifier = Modifier.size(62.dp)
+                ) {
+                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play", modifier = Modifier.size(30.dp))
+                }
+                IconButton(onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }) { Text("+10") }
+            }
+        }
+        if (isFullscreen && isVideo) {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(Color(0xCC0D0F17)).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                IconButton(onClick = { onFullscreenChange(false) }) {
+                    Icon(Icons.Default.FullscreenExit, contentDescription = "Exit fullscreen", tint = Color.White)
+                }
+                IconButton(onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }) {
+                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Play or pause", tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+private fun formatDeviceTime(milliseconds: Long): String {
+    if (milliseconds <= 0L) return "0:00"
+    val totalSeconds = milliseconds / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, seconds)
+    else "%d:%02d".format(Locale.ROOT, minutes, seconds)
+}
+
+private fun formatDeviceBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var index = -1
+    while (value >= 1024.0 && index < units.lastIndex) {
+        value /= 1024.0
+        index++
+    }
+    return "%.1f %s".format(Locale.ROOT, value, units[index.coerceAtLeast(0)])
+}
