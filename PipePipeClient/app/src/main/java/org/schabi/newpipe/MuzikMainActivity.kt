@@ -645,6 +645,7 @@ private fun MuzikFloatingDock(
     tab: MuzikTab,
     librarySection: String?,
     settingsSection: String?,
+    detailReturnTab: MuzikTab,
     onHome: () -> Unit,
     onExplore: () -> Unit,
     onPlatforms: () -> Unit,
@@ -985,6 +986,7 @@ private fun MuzikApplication() {
                     tab = tab,
                     librarySection = librarySection,
                     settingsSection = settingsSection,
+                    detailReturnTab = detailReturnTab,
                     onHome = { tab = MuzikTab.HOME },
                     onExplore = { tab = MuzikTab.SEARCH },
                     onPlatforms = {
