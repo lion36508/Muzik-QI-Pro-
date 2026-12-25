@@ -1569,8 +1569,10 @@ private fun HomePage(
     val moreItems = feed?.items.orEmpty().drop(3)
     val sourceName = ServiceList.getById(feed?.serviceId ?: serviceId)?.serviceInfo?.name ?: "your source"
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize().imePadding(),
+    Box(modifier = modifier.fillMaxSize()) {
+        MuzikHomeBackdrop(Modifier.fillMaxSize())
+        LazyColumn(
+        modifier = Modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -1823,6 +1825,47 @@ private fun HomePage(
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun MuzikHomeBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        val skyWave = Path().apply {
+            moveTo(-w * 0.16f, h * 0.27f)
+            cubicTo(w * 0.13f, h * 0.19f, w * 0.18f, h * 0.49f, w * 0.49f, h * 0.43f)
+            cubicTo(w * 0.76f, h * 0.38f, w * 0.91f, h * 0.26f, w * 1.16f, h * 0.34f)
+        }
+        val coralWave = Path().apply {
+            moveTo(-w * 0.14f, h * 0.65f)
+            cubicTo(w * 0.18f, h * 0.56f, w * 0.34f, h * 0.78f, w * 0.61f, h * 0.69f)
+            cubicTo(w * 0.83f, h * 0.62f, w * 0.96f, h * 0.56f, w * 1.15f, h * 0.64f)
+        }
+        val mintWave = Path().apply {
+            moveTo(-w * 0.12f, h * 0.86f)
+            cubicTo(w * 0.17f, h * 0.78f, w * 0.38f, h * 0.94f, w * 0.63f, h * 0.85f)
+            cubicTo(w * 0.87f, h * 0.78f, w * 0.98f, h * 0.81f, w * 1.15f, h * 0.88f)
+        }
+
+        drawPath(
+            skyWave,
+            Color(0xFF83BDE8).copy(alpha = 0.20f),
+            style = Stroke(width = 24f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            coralWave,
+            Color(0xFFFFB29A).copy(alpha = 0.18f),
+            style = Stroke(width = 22f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            mintWave,
+            Color(0xFF7DD7BD).copy(alpha = 0.18f),
+            style = Stroke(width = 24f, cap = StrokeCap.Round)
+        )
     }
 }
 
