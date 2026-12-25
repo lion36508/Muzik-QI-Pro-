@@ -553,7 +553,7 @@ private fun MuzikApplication() {
             ),
         containerColor = Color.Transparent,
         topBar = {
-            if (!(tab == MuzikTab.PLAYER && playerFullscreen)) {
+            if (tab != MuzikTab.PLAYER) {
                 playerSnapshot?.let { snapshot ->
                     PlayerMiniBar(
                         snapshot = snapshot,
@@ -1278,7 +1278,7 @@ private fun HomePage(
                     color = MaterialTheme.colorScheme.tertiaryContainer
                 ) {
                     Text(
-                        "M+",
+                        "M",
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                         fontWeight = FontWeight.ExtraBold
