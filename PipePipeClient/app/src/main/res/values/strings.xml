@@ -844,10 +844,6 @@
 <string name="settings_category_youtube_account_title">YouTube Account</string>
 <string name="login_warning">Tokens will only be used when necessary</string>
 <string name="login_title">Login</string>
-<string name="browser_free_login_unavailable">Interactive sign-in is disabled in this browser-free build.</string>
-<string name="clear_account_cookies">Clear saved account cookies</string>
-<string name="clear_account_cookies_summary">Remove provider cookies stored by Muzik QI Pro.</string>
-<string name="account_cookies_cleared">Saved account cookies cleared</string>
 <string name="logout_title">Log out</string>
 <string name="bullet_comments_font_title">Font of danmaku</string>
 <string name="auto_background_play_title">Music Player Mode</string>
@@ -1014,6 +1010,7 @@
 <string name="pull_to_refresh_title">Pull to refresh</string>
 <string name="pull_to_refresh_summary">Enable pull-to-refresh gesture in feed</string>
 <string name="select_groups">Select Groups</string>
+<string name="remove_from_playlist_confirmation">Remove this item from playlist?</string>
 <string name="local_playlist_swipe_action_title">Right swipe action in local playlists</string>
 <string name="filter">Filter</string>
 <string name="search_type">Search type</string>
@@ -1067,6 +1064,7 @@
 <string name="export_data_to_newpipe_summary">Export a backup in a compatible format.</string>
 <string name="settings_category_other_platforms_title">Other platforms</string>
 <string name="youtube_player_client_title">YouTube extraction endpoint</string>
+<string name="sabr_backoff_notification_channel_name">YouTube playback waiting</string>
 <string name="sabr_backoff_notification_channel_description">Notifications when YouTube requires a playback request to wait</string>
 <string name="sabr_backoff_notification_title">Waiting for YouTube</string>
 <string name="sabr_backoff_notification_content">YouTube forces us to wait %1$d seconds before continuing playback</string>
@@ -1095,6 +1093,12 @@
 <string name="rotate_fullscreen_to_video_orientation_summary">Rotate the screen to portrait or landscape based on the video while in fullscreen</string>
 <string name="rotation_controls_fullscreen_title">Automatically switch fullscreen on rotation</string>
 <string name="rotation_controls_fullscreen_summary">When system auto-rotate is enabled, rotating to landscape enters fullscreen and rotating to portrait exits fullscreen</string>
+<string name="niconico_login_summary">Interactive sign-in is unavailable in browser-free mode.</string>
+<string name="browser_free_login_unavailable">Interactive sign-in is disabled in this browser-free build.</string>
+<string name="clear_account_cookies">Clear saved account cookies</string>
+<string name="clear_account_cookies_summary">Remove provider cookies stored by Muzik QI Pro.</string>
+<string name="account_cookies_cleared">Saved account cookies cleared</string>
+<string name="minimize_gesture_control_title">Swipe down to minimize</string>
 <string name="minimize_gesture_control_summary">Swipe down on the player to collapse it into the mini player — %s</string>
 <string name="minimize_gesture_none_description">Disabled</string>
 <string name="minimize_gesture_non_fullscreen_description">Outside fullscreen only</string>
@@ -1310,6 +1314,7 @@ Only add repositories you trust.</string>
 <string name="service_instances_unavailable">Instance settings are unavailable for this service.</string>
 <string name="access_restricted">Access to this content is restricted.</string>
 <string name="paid_access_required">This content requires a purchase or a paid membership.</string>
+<string name="sponsor_block_vote_failed">Could not submit your SponsorBlock vote.</string>
 <string name="ui_operation_failed">Could not complete this action.</string>
 <string name="player_decoder_hint">The decoder could not start. Try a different video format or an external player.</string>
 <string name="player_media_parsing_failure">Could not read the media format or stream manifest.</string>
