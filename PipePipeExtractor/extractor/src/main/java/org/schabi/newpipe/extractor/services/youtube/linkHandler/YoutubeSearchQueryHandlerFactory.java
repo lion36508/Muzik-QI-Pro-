@@ -9,6 +9,7 @@ import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandlerFactory;
 
 import javax.annotation.Nonnull;
 
+import java.util.Collections;
 import java.util.List;
 
 public final class YoutubeSearchQueryHandlerFactory extends SearchQueryHandlerFactory {
@@ -41,6 +42,17 @@ public final class YoutubeSearchQueryHandlerFactory extends SearchQueryHandlerFa
             instance = new YoutubeSearchQueryHandlerFactory();
         }
         return instance;
+    }
+
+    /**
+     * Plain YouTube searches must carry the default "All" filter in their handler.
+     * This keeps the downstream request and any consumer of the handler from seeing
+     * an empty contentFilters list.
+     */
+    @Override
+    public SearchQueryHandler fromQuery(final String query) throws ParsingException {
+        return fromQuery(query,
+                Collections.singletonList(searchFilters.getDefaultContentFilterItem()), null);
     }
 
     @Override
