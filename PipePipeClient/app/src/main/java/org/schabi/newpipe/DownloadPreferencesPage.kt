@@ -87,7 +87,7 @@ fun DownloadPreferencesPage(modifier: Modifier, onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text("Download over Wi-Fi only", fontWeight = FontWeight.Medium)
                         Text(
-                            "New Giga missions are blocked on mobile data while this is enabled.",
+                            "New downloads require Wi-Fi. Active downloads pause when the connection leaves Wi-Fi and resume when Wi-Fi returns.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
                         )
