@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fix the TextureView initialization crash by removing the unsupported background drawable assignment.
+- Replace the three-destination dock with Home, Explore, Platforms, Bookmarks and Settings; keep Player reachable from the playback pill.
+- Reorganize Home into a featured video, compact recommendations and a paginated source feed with real provider metadata.
+- Allow supported social provider names to be surfaced only after a compatible signed plugin is installed and loaded. TikTok, Instagram and Facebook extractors are not bundled by this change.
+
 ## v1.0.0 (initial public build)
 
 - One Android application package: `com.muzikqi.pro`.
