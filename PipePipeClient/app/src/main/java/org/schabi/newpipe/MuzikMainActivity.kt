@@ -43,6 +43,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,6 +101,8 @@ import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -152,6 +155,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.viewinterop.AndroidView
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -187,6 +191,7 @@ import org.schabi.newpipe.extractor.plugin.PluginRepository
 import org.schabi.newpipe.player.Player
 import org.schabi.newpipe.player.PlayerService
 import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
+import org.schabi.newpipe.sleep.SleepTimerService
 import org.schabi.newpipe.plugin.PluginManager
 import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
@@ -4016,6 +4021,8 @@ private fun NowPlayingPage(
 ) {
     val context = LocalContext.current
     var seekFraction by remember(player) { mutableStateOf<Float?>(null) }
+    var speedMenuExpanded by remember(player) { mutableStateOf(false) }
+    var sleepMenuExpanded by remember(player) { mutableStateOf(false) }
     BackHandler(enabled = true) {
         if (isFullscreen) onFullscreenChange(false) else onBack()
     }
@@ -4087,6 +4094,14 @@ private fun NowPlayingPage(
                 modifier = videoModifier
                     .clip(if (isFullscreen || isPictureInPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(24.dp))
                     .background(Color(0xFF061827))
+                    .pointerInput(player) {
+                        detectTapGestures(
+                            onDoubleTap = { offset ->
+                                if (offset.x < size.width / 2f) player.fastRewind()
+                                else player.fastForward()
+                            }
+                        )
+                    }
             ) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
@@ -4175,6 +4190,66 @@ private fun NowPlayingPage(
             } else {
                 0f
             }
+            if (!isFullscreen && !isPictureInPicture) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box {
+                        OutlinedButton(onClick = { speedMenuExpanded = true }) {
+                            Text("Speed · ${"%.2f".format(player.playbackSpeed)}×")
+                        }
+                        DropdownMenu(
+                            expanded = speedMenuExpanded,
+                            onDismissRequest = { speedMenuExpanded = false }
+                        ) {
+                            listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                                DropdownMenuItem(
+                                    text = { Text("${speed}×") },
+                                    onClick = {
+                                        player.setPlaybackSpeed(speed)
+                                        speedMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        OutlinedButton(onClick = { sleepMenuExpanded = true }) {
+                            Text("Sleep timer")
+                        }
+                        DropdownMenu(
+                            expanded = sleepMenuExpanded,
+                            onDismissRequest = { sleepMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Off") },
+                                onClick = {
+                                    context.startService(
+                                        Intent(context, SleepTimerService::class.java)
+                                            .setAction(SleepTimerService.ACTION_STOP_TIMER)
+                                    )
+                                    sleepMenuExpanded = false
+                                }
+                            )
+                            listOf(15, 30, 45, 60).forEach { minutes ->
+                                DropdownMenuItem(
+                                    text = { Text("${minutes} minutes") },
+                                    onClick = {
+                                        val timerIntent = Intent(context, SleepTimerService::class.java)
+                                            .setAction(SleepTimerService.ACTION_START_TIMER)
+                                            .putExtra("timeInMillis", minutes * 60_000)
+                                        ContextCompat.startForegroundService(context, timerIntent)
+                                        sleepMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (!isPictureInPicture) {
             Slider(
                 value = fraction.coerceIn(0f, 1f),
