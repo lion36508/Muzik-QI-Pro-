@@ -1541,7 +1541,7 @@ private fun Modifier.flowRibbonBackdrop(dark: Boolean): Modifier = drawWithCache
         )
     } else {
         Brush.verticalGradient(
-            listOf(Color(0xFFFCFEFF), Color(0xFFF5F9FF), Color(0FFFF9F6), Color(0FFF4FBF8)),
+            listOf(Color(0xFFFCFEFF), Color(0xFFF5F9FF), Color(0xFFFFF9F6), Color(0xFFF4FBF8)),
             startY = 0f,
             endY = size.height.coerceAtLeast(1f)
         )
