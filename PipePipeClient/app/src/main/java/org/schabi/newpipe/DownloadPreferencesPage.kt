@@ -1,9 +1,5 @@
 package org.schabi.newpipe
 
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
 import java.io.File
@@ -35,34 +30,12 @@ import java.util.Locale
 fun DownloadPreferencesPage(modifier: Modifier, onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
-    val audioKey = remember(context) { context.getString(R.string.download_path_audio_key) }
-    val videoKey = remember(context) { context.getString(R.string.download_path_video_key) }
     var wifiOnly by remember { mutableStateOf(preferences.getBoolean("muzik_download_wifi_only", false)) }
     var threads by remember { mutableStateOf(preferences.getInt("muzik_download_threads", 3).coerceIn(1, 3)) }
-    var audioFolder by remember { mutableStateOf(preferences.getString(audioKey, null)) }
-    var videoFolder by remember { mutableStateOf(preferences.getString(videoKey, null)) }
-    var folderTarget by remember { mutableStateOf("audio") }
     var cacheBytes by remember { mutableStateOf(cacheSize(context.cacheDir)) }
     var clearedBytes by remember { mutableStateOf<Long?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
-
-    val folderPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                context.contentResolver.takePersistableUriPermission(uri, flags)
-                val key = if (folderTarget == "audio") audioKey else videoKey
-                preferences.edit().putString(key, uri.toString()).apply()
-                if (folderTarget == "audio") audioFolder = uri.toString() else videoFolder = uri.toString()
-                error = null
-            }.onFailure {
-                error = it.localizedMessage ?: "Could not save this storage folder."
-            }
-        }
-    }
 
     Column(
         modifier = modifier.fillMaxWidth().padding(16.dp),
@@ -136,40 +109,21 @@ fun DownloadPreferencesPage(modifier: Modifier, onBack: () -> Unit) {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Storage folders", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Audio destination", fontWeight = FontWeight.Medium)
+                Text("App-managed storage", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Audio downloads", fontWeight = FontWeight.Medium)
                 Text(
-                    audioFolder ?: "Giga default audio folder",
+                    "Saved automatically in Muzik's private Music folder.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.bodySmall
                 )
-                OutlinedButton(
-                    onClick = {
-                        folderTarget = "audio"
-                        folderPicker.launch(audioFolder?.let(Uri::parse))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Choose audio folder") }
-
-                Text("Video destination", fontWeight = FontWeight.Medium)
+                Text("Video downloads", fontWeight = FontWeight.Medium)
                 Text(
-                    videoFolder ?: "Giga default video folder",
+                    "Saved automatically in Muzik's private Movies folder.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.bodySmall
                 )
-                OutlinedButton(
-                    onClick = {
-                        folderTarget = "video"
-                        folderPicker.launch(videoFolder?.let(Uri::parse))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Choose video folder") }
                 Text(
-                    "The selected folder is saved as a persistent Android Storage Access Framework grant.",
+                    "No folder selection is required. Existing completed downloads remain listed in Library → Downloads.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
