@@ -83,16 +83,6 @@
                 app:singleLineTitle="false"
                 app:iconSpaceReserved="false" />
 
-        <ListPreference
-                android:defaultValue="visionos"
-                android:entries="@array/youtube_player_client_entries"
-                android:entryValues="@array/youtube_player_client_values"
-                android:key="@string/youtube_player_client_key"
-                android:summary="%s"
-                android:title="@string/youtube_player_client_title"
-                app:singleLineTitle="false"
-                app:iconSpaceReserved="false" />
-
         <PreferenceScreen
                 android:fragment="org.schabi.newpipe.settings.ExoPlayerSettingsFragment"
                 android:key="@string/exoplayer_settings_key"
@@ -286,14 +276,6 @@
             android:key="@string/cast_receiver_enabled_key"
             android:summary="@string/cast_receiver_summary"
             android:title="@string/cast_receiver_title"
-            app:singleLineTitle="false"
-            app:iconSpaceReserved="false" />
-
-    <SwitchPreferenceCompat
-            android:defaultValue="false"
-            android:key="@string/logout_keep_webview_session_key"
-            android:summary="@string/logout_keep_webview_session_summary"
-            android:title="@string/logout_keep_webview_session_title"
             app:singleLineTitle="false"
             app:iconSpaceReserved="false" />
 
