@@ -831,12 +831,6 @@ private fun MuzikApplication() {
                 imageLoader = imageLoader,
                 homeState = homeState,
                 serviceId = serviceId,
-                onServiceChanged = {
-                    serviceId = it
-                    if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
-                        shellPreferences.edit().putInt("muzik_last_service_id", it).apply()
-                    }
-                },
                 onSearch = { selectedId, query ->
                     serviceId = selectedId
                     pendingQuery = query
@@ -1410,13 +1404,13 @@ private fun HomePage(
     imageLoader: ImageLoader,
     homeState: HomeScreenState,
     serviceId: Int,
-    onServiceChanged: (Int) -> Unit,
     onSearch: (Int, String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenPlatforms: () -> Unit
 ) {
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
+    var quickSearchServiceId by rememberSaveable { mutableStateOf(serviceId) }
     val homeScope = rememberCoroutineScope()
     val searchEngines = remember(context) { availableSearchEngines(context) }
     var feed by homeState.feed
@@ -1436,7 +1430,7 @@ private fun HomePage(
 
     fun submitQuickSearch() {
         val term = quickQuery.trim()
-        if (term.isNotEmpty()) onSearch(serviceId, term)
+        if (term.isNotEmpty()) onSearch(quickSearchServiceId, term)
     }
 
     fun loadMoreFeed() {
@@ -1584,14 +1578,14 @@ private fun HomePage(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = false,
-                        onClick = { onSearch(-1, "Music") },
-                        label = { Text("Music") }
+                        selected = quickSearchServiceId == -1,
+                        onClick = { quickSearchServiceId = -1 },
+                        label = { Text("All sources") }
                     )
                     searchEngines.forEach { service ->
                         FilterChip(
-                            selected = serviceId == service.serviceId,
-                            onClick = { onServiceChanged(service.serviceId) },
+                            selected = quickSearchServiceId == service.serviceId,
+                            onClick = { quickSearchServiceId = service.serviceId },
                             label = { Text(service.serviceInfo.name, maxLines = 1) }
                         )
                     }
@@ -1612,7 +1606,7 @@ private fun HomePage(
                     AssistChip(
                         onClick = {
                             quickQuery = topic
-                            onSearch(serviceId, topic)
+                            onSearch(quickSearchServiceId, topic)
                         },
                         label = { Text(topic) }
                     )
