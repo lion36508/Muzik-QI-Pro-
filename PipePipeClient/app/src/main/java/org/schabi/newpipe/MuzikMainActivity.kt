@@ -252,7 +252,9 @@ private data class LibraryEntry(
     val thumbnailUrl: String?,
     val url: String? = null,
     val playlistId: Long? = null,
-    val serviceId: Int = ServiceList.YouTube.serviceId
+    val serviceId: Int = ServiceList.YouTube.serviceId,
+    val localDeviceMedia: Boolean = false,
+    val localIsVideo: Boolean = false
 )
 
 private data class DownloadMissionRow(
@@ -2974,15 +2976,31 @@ private fun LibrarySectionPage(
                             serviceId = it.serviceId
                         )
                     }
-                    section == "history" -> db.streamHistoryDAO().getHistory().firstOrError().blockingGet().map {
-                        val item = it.toStreamInfoItem()
-                        LibraryEntry(
-                            title = item.name,
-                            subtitle = item.uploaderName.orEmpty(),
-                            thumbnailUrl = item.thumbnailUrl,
-                            url = item.url,
-                            serviceId = item.serviceId
-                        )
+                    section == "history" -> {
+                        val remoteHistory = db.streamHistoryDAO().getHistory()
+                            .firstOrError().blockingGet().map { record ->
+                                val item = record.toStreamInfoItem()
+                                LibraryEntry(
+                                    title = item.name,
+                                    subtitle = item.uploaderName.orEmpty(),
+                                    thumbnailUrl = item.thumbnailUrl,
+                                    url = item.url,
+                                    serviceId = item.serviceId
+                                )
+                            }
+                        val localHistory = DeviceMediaHistoryStore.read(context).map { record ->
+                            LibraryEntry(
+                                title = record.title,
+                                subtitle = if (record.subtitle.isBlank()) {
+                                    if (record.isVideo) "Local video" else "Local audio"
+                                } else record.subtitle,
+                                thumbnailUrl = null,
+                                url = record.uri,
+                                localDeviceMedia = true,
+                                localIsVideo = record.isVideo
+                            )
+                        }
+                        localHistory + remoteHistory
                     }
                     section == "bookmarks" -> db.playlistStreamDAO().getPlaylistMetadata().firstOrError().blockingGet().map {
                         LibraryEntry(
@@ -3065,6 +3083,17 @@ private fun LibrarySectionPage(
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable {
                         when {
+                            item.localDeviceMedia && item.url != null -> onOpenDeviceMedia(
+                                DeviceMediaItem(
+                                    uri = android.net.Uri.parse(item.url),
+                                    title = item.title,
+                                    subtitle = item.subtitle,
+                                    durationMs = 0L,
+                                    sizeBytes = 0L,
+                                    dateAddedSeconds = 0L,
+                                    isVideo = item.localIsVideo
+                                )
+                            )
                             item.url != null -> onOpenUrl(item.url)
                             item.playlistId != null -> onOpenPlaylist(item.playlistId)
                         }
