@@ -3,6 +3,7 @@ package org.schabi.newpipe.extractor.services.niconico.linkHandler;
 import static org.schabi.newpipe.extractor.utils.Utils.UTF_8;
 
 import org.schabi.newpipe.extractor.exceptions.ParsingException;
+import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler;
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandlerFactory;
 import org.schabi.newpipe.extractor.search.filter.Filter;
 import org.schabi.newpipe.extractor.search.filter.FilterItem;
@@ -11,6 +12,7 @@ import org.schabi.newpipe.extractor.services.niconico.search.filter.NiconicoFilt
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
+import java.util.Collections;
 import java.util.List;
 
 public class NiconicoSearchQueryHandlerFactory extends SearchQueryHandlerFactory {
@@ -19,6 +21,16 @@ public class NiconicoSearchQueryHandlerFactory extends SearchQueryHandlerFactory
             = "https://api.search.nicovideo.jp/api/v2/snapshot/video/contents/search";
 
     private final NiconicoFilters searchFilters = new NiconicoFilters();
+
+    /**
+     * NicoNico's default search category is All. A non-empty category is required
+     * by its query builder, so plain searches must carry the default explicitly.
+     */
+    @Override
+    public SearchQueryHandler fromQuery(final String query) throws ParsingException {
+        return fromQuery(query,
+                Collections.singletonList(searchFilters.getDefaultContentFilterItem()), null);
+    }
 
     @Override
     public String getUrl(final String id,
