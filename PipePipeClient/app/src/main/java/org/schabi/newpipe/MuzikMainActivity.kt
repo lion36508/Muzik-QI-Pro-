@@ -11,6 +11,7 @@ import kotlinx.coroutines.coroutineScope
 import java.util.Locale
 import androidx.compose.material.icons.filled.Mic
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
@@ -28,6 +29,8 @@ import androidx.activity.compose.setContent
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import androidx.preference.PreferenceManager
 import androidx.lifecycle.Lifecycle
@@ -56,6 +59,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredGridItems
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +70,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -89,6 +98,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -163,6 +173,12 @@ import us.shandian.giga.get.Mission
 import us.shandian.giga.service.DownloadManagerService
 
 private enum class MuzikTab { HOME, SEARCH, WEB_SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
+
+private tailrec fun Context.findMuzikActivity(): MuzikMainActivity? = when (this) {
+    is MuzikMainActivity -> this
+    is ContextWrapper -> baseContext.findMuzikActivity()
+    else -> null
+}
 
 private data class LoadedSearch(
     val handler: SearchQueryHandler?,
@@ -332,7 +348,7 @@ private fun MuzikTheme(content: @Composable () -> Unit) {
 @Composable
 private fun MuzikApplication() {
     val context = LocalContext.current
-    val launcherActivity = context as? MuzikMainActivity
+    val launcherActivity = remember(context) { context.findMuzikActivity() }
     val incomingUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_OPEN_URL).orEmpty() }
     val incomingQuery = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY).orEmpty() }
     val incomingAutoPlay = remember { launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false) ?: false }
@@ -402,6 +418,7 @@ private fun MuzikApplication() {
         )
     }
     var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
+    var playerFullscreen by rememberSaveable { mutableStateOf(false) }
     var webSearchTitle by rememberSaveable { mutableStateOf("") }
     var webSearchUrl by rememberSaveable { mutableStateOf("") }
     var librarySection by rememberSaveable {
@@ -431,6 +448,24 @@ private fun MuzikApplication() {
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
+    }
+
+    LaunchedEffect(tab, playerFullscreen, launcherActivity) {
+        val activity = launcherActivity ?: return@LaunchedEffect
+        val controller = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+        if (tab == MuzikTab.PLAYER && playerFullscreen) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    val playMainQueue: (org.schabi.newpipe.extractor.playlist.PlayQueue) -> Unit = { queue ->
+        NavigationHelper.playOnMainPlayer(launcherActivity ?: context, queue, false)
+        playerFullscreen = false
+        tab = MuzikTab.PLAYER
     }
 
     // Keep a passive binding for the lifetime of this shell. The process lifecycle, rather
@@ -506,27 +541,30 @@ private fun MuzikApplication() {
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFFF2F8FF),
-                        Color(0xFFF2FAF8),
-                        Color(0xFFFFF8F0)
+                        Color(0xFFEAF4FF),
+                        Color(0xFFE8F6F0),
+                        Color(0xFFFFF1E3)
                     )
                 )
             ),
         containerColor = Color.Transparent,
         topBar = {
-            playerSnapshot?.let { snapshot ->
-                PlayerMiniBar(
-                    snapshot = snapshot,
-                    imageLoader = imageLoader,
-                    onExpand = { tab = MuzikTab.PLAYER },
-                    onToggle = { observedPlayer?.playPause() },
-                    onNext = { observedPlayer?.playNext() }
-                )
+            if (!(tab == MuzikTab.PLAYER && playerFullscreen)) {
+                playerSnapshot?.let { snapshot ->
+                    PlayerMiniBar(
+                        snapshot = snapshot,
+                        imageLoader = imageLoader,
+                        onExpand = { tab = MuzikTab.PLAYER },
+                        onToggle = { observedPlayer?.playPause() },
+                        onNext = { observedPlayer?.playNext() }
+                    )
+                }
             }
         },
         bottomBar = {
+            if (!(tab == MuzikTab.PLAYER && playerFullscreen)) {
             NavigationBar(
-                containerColor = Color(0xEFFFFFFF),
+                containerColor = Color(0xF2FFFFFF),
                 tonalElevation = 0.dp
             ) {
                 NavigationBarItem(
@@ -534,20 +572,35 @@ private fun MuzikApplication() {
                         || (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.HOME),
                     onClick = { tab = MuzikTab.HOME },
                     icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                    label = { Text(stringResource(R.string.muzik_nav_home)) }
+                    label = { Text(stringResource(R.string.muzik_nav_home)) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.secondary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
                 )
                 NavigationBarItem(
                     selected = tab == MuzikTab.SEARCH || tab == MuzikTab.WEB_SEARCH
                         || (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH),
                     onClick = { tab = MuzikTab.SEARCH },
                     icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    label = { Text(stringResource(R.string.search)) }
+                    label = { Text(stringResource(R.string.search)) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.secondary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
                 )
                 NavigationBarItem(
                     selected = tab == MuzikTab.LIBRARY,
                     onClick = { tab = MuzikTab.LIBRARY },
                     icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
-                    label = { Text(stringResource(R.string.muzik_nav_library)) }
+                    label = { Text(stringResource(R.string.muzik_nav_library)) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.secondary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
                 )
                 NavigationBarItem(
                     selected = tab == MuzikTab.SETTINGS,
@@ -556,8 +609,14 @@ private fun MuzikApplication() {
                         tab = MuzikTab.SETTINGS
                     },
                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text(stringResource(R.string.settings)) }
+                    label = { Text(stringResource(R.string.settings)) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.secondary,
+                        indicatorColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
                 )
+            }
             }
         }
         ) { padding ->
@@ -620,7 +679,8 @@ private fun MuzikApplication() {
                 onBack = {
                     detailUrl = ""
                     tab = detailReturnTab
-                }
+                },
+                onPlayQueue = playMainQueue
             )
             MuzikTab.LIBRARY -> if (librarySection == null) {
                 LibraryPage(
@@ -664,7 +724,12 @@ private fun MuzikApplication() {
                 player = observedPlayer,
                 snapshot = playerSnapshot,
                 imageLoader = imageLoader,
-                onBack = { tab = MuzikTab.HOME }
+                isFullscreen = playerFullscreen,
+                onFullscreenChange = { playerFullscreen = it },
+                onBack = {
+                    playerFullscreen = false
+                    tab = MuzikTab.HOME
+                }
             )
         }
     }
@@ -776,7 +841,8 @@ private fun ExternalDetailPage(
     imageLoader: ImageLoader,
     autoPlay: Boolean,
     onAutoPlayConsumed: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onPlayQueue: (org.schabi.newpipe.extractor.playlist.PlayQueue) -> Unit
 ) {
     val context = LocalContext.current
     val detailScope = rememberCoroutineScope()
@@ -897,11 +963,7 @@ private fun ExternalDetailPage(
             val shouldAutoPlay = autoPlay && loaded.playableStream != null
             onAutoPlayConsumed()
             if (shouldAutoPlay) {
-                NavigationHelper.playOnMainPlayer(
-                    context,
-                    SinglePlayQueue(loaded.playableStream!!),
-                    false
-                )
+                onPlayQueue(SinglePlayQueue(loaded.playableStream!!))
             }
         } catch (cancel: CancellationException) {
             throw cancel
@@ -954,13 +1016,42 @@ private fun ExternalDetailPage(
         }
         detail?.let { detailItem ->
             item {
-                AsyncImage(
-                    model = detailItem.thumbnailUrl,
-                    imageLoader = imageLoader,
-                    contentDescription = detailItem.title,
-                    modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)),
-                    contentScale = ContentScale.Crop
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(236.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xFF102337))
+                        .clickable(enabled = detailItem.playableStream != null) {
+                            detailItem.playableStream?.let { onPlayQueue(SinglePlayQueue(it)) }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AsyncImage(
+                        model = detailItem.thumbnailUrl,
+                        imageLoader = imageLoader,
+                        contentDescription = detailItem.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                    if (detailItem.playableStream != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0x240A2233))
+                        )
+                        androidx.compose.material3.FilledIconButton(
+                            onClick = { onPlayQueue(SinglePlayQueue(detailItem.playableStream)) },
+                            modifier = Modifier.size(76.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.PlayArrow,
+                                contentDescription = "Play video",
+                                modifier = Modifier.size(40.dp)
+                            )
+                        }
+                    }
+                }
             }
             item {
                 Text(
@@ -987,11 +1078,7 @@ private fun ExternalDetailPage(
                     Button(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
-                            NavigationHelper.playOnMainPlayer(
-                                context,
-                                SinglePlayQueue(detailItem.playableStream),
-                                false
-                            )
+                            onPlayQueue(SinglePlayQueue(detailItem.playableStream))
                         }
                     ) {
                         Text(stringResource(R.string.muzik_play_now))
@@ -1026,11 +1113,7 @@ private fun ExternalDetailPage(
                 }
                 items(detailItem.contentItems, key = { it.url }) { streamItem ->
                     StreamResultCard(streamItem, imageLoader) {
-                        NavigationHelper.playOnMainPlayer(
-                            context,
-                            SinglePlayQueue(streamItem),
-                            false
-                        )
+                        onPlayQueue(SinglePlayQueue(streamItem))
                     }
                 }
             }
@@ -1158,60 +1241,100 @@ private fun HomePage(
         }
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 164.dp),
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Fixed(2),
         modifier = modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalItemSpacing = 12.dp
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("✦", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.headlineSmall)
+        item(span = StaggeredGridItemSpan.FullLine) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("✦", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.headlineMedium)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        stringResource(R.string.muzik_home_discover),
+                        "Discover",
                         style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF1A3550)
+                    )
+                    Text(
+                        "A calmer way to discover videos",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer
+                ) {
+                    Text(
+                        "M+",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Text("✧", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.titleLarge)
                 }
-                Text(
-                    "A calmer way to discover videos",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        }
+
+        item(span = StaggeredGridItemSpan.FullLine) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.17f)
+                            )
+                        ),
+                        RoundedCornerShape(28.dp)
+                    ),
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xEFFFFFFF)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            ) {
+                OutlinedTextField(
+                    value = quickQuery,
+                    onValueChange = { quickQuery = it },
+                    modifier = Modifier.fillMaxWidth().padding(3.dp),
+                    placeholder = { Text("Search videos, music or channels…") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (quickQuery.isNotBlank()) {
+                                IconButton(onClick = { quickQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                }
+                            }
+                            IconButton(
+                                onClick = { submitQuickSearch() },
+                                enabled = quickQuery.isNotBlank()
+                            ) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = stringResource(R.string.search),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(24.dp),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submitQuickSearch() })
                 )
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            OutlinedTextField(
-                value = quickQuery,
-                onValueChange = { quickQuery = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.muzik_home_search_hint)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (quickQuery.isNotBlank()) {
-                            IconButton(onClick = { quickQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search")
-                            }
-                        }
-                        IconButton(onClick = { submitQuickSearch() }, enabled = quickQuery.isNotBlank()) {
-                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search), tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(24.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submitQuickSearch() })
-            )
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
+
+        item(span = StaggeredGridItemSpan.FullLine) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1228,56 +1351,88 @@ private fun HomePage(
                 )
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            feed?.title ?: stringResource(R.string.muzik_home_featured),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Fresh picks from your selected platform",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                }
-                if (feedError != null) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(feedError!!, color = MaterialTheme.colorScheme.onErrorContainer)
-                            Button(
-                                onClick = {
-                                    if (feed?.nextPage != null) loadMoreFeed() else retryGeneration += 1
-                                },
-                                enabled = !loading && !loadingMore
-                            ) { Text(stringResource(R.string.retry)) }
-                        }
-                    }
-                } else if (loading) {
-                    Text(
-                        stringResource(R.string.muzik_home_loading),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
+
+        item(span = StaggeredGridItemSpan.FullLine) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Live", "Music", "Movies").forEach { topic ->
+                    AssistChip(
+                        onClick = {
+                            quickQuery = topic
+                            onSearch(serviceId, topic)
+                        },
+                        label = { Text(topic) }
                     )
                 }
             }
         }
-        gridItems(feed?.items.orEmpty(), key = { it.url }) { item ->
-            StreamResultCard(item = item, imageLoader = imageLoader, onClick = { onOpenDetail(item.url) })
+
+        item(span = StaggeredGridItemSpan.FullLine) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Recommended for you",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1A3550)
+                    )
+                    Text(
+                        feed?.title ?: "Fresh picks from your selected platform",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            }
         }
+
+        if (feedError != null) {
+            item(span = StaggeredGridItemSpan.FullLine) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(feedError!!, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Button(
+                            onClick = {
+                                if (feed?.nextPage != null) loadMoreFeed() else retryGeneration += 1
+                            },
+                            enabled = !loading && !loadingMore
+                        ) { Text(stringResource(R.string.retry)) }
+                    }
+                }
+            }
+        } else if (loading && feed.isNullOrEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Text("  Finding fresh videos…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        staggeredGridItems(feed?.items.orEmpty(), key = { it.url }) { item ->
+            StreamResultCard(
+                item = item,
+                imageLoader = imageLoader,
+                onClick = { onOpenDetail(item.url) }
+            )
+        }
+
         if (feed?.nextPage != null) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item(span = StaggeredGridItemSpan.FullLine) {
                 Button(
                     onClick = { loadMoreFeed() },
                     modifier = Modifier.fillMaxWidth(),
@@ -1927,6 +2082,7 @@ private fun StreamResultCard(
     imageLoader: ImageLoader,
     onClick: () -> Unit
 ) {
+    val thumbnailRatio = if (item.duration <= 0L) 1.32f else 1.62f
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1954,7 +2110,7 @@ private fun StreamResultCard(
                 imageLoader = imageLoader,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
+                    .aspectRatio(thumbnailRatio),
                 contentScale = ContentScale.Crop
             )
             Column(
@@ -2682,59 +2838,130 @@ private fun NowPlayingPage(
     player: Player?,
     snapshot: PlayerSnapshot?,
     imageLoader: ImageLoader,
+    isFullscreen: Boolean,
+    onFullscreenChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     var seekFraction by remember(player) { mutableStateOf<Float?>(null) }
-    BackHandler(enabled = true, onBack = onBack)
+    BackHandler(enabled = true) {
+        if (isFullscreen) onFullscreenChange(false) else onBack()
+    }
+
     if (player == null || snapshot == null) {
         Column(
             modifier = modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(Icons.Default.LibraryMusic, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("Nothing is playing", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Choose a video from Discover or Search to start playback.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = onBack) { Text("Back to Muzik") }
+            CircularProgressIndicator(Modifier.size(30.dp))
+            Text(
+                "Connecting to the video player…",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "The video surface will appear here.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(onClick = onBack) { Text("Back to Discover") }
         }
     } else {
         Column(
-            modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = if (isFullscreen) {
+                modifier.fillMaxSize()
+            } else {
+                modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)
+            },
+            verticalArrangement = Arrangement.spacedBy(if (isFullscreen) 6.dp else 14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                Text("Now Playing", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(22.dp)),
-                factory = { viewContext ->
-                    FrameLayout(viewContext).apply {
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        val surface = player.surfaceView
-                        (surface.parent as? ViewGroup)?.removeView(surface)
-                        addView(surface, FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        ))
+            if (!isFullscreen) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
-                },
-                update = { container ->
-                    val surface = player.surfaceView
-                    if (surface.parent !== container) {
-                        (surface.parent as? ViewGroup)?.removeView(surface)
-                        container.removeAllViews()
-                        container.addView(surface, FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        ))
+                    Column(Modifier.weight(1f)) {
+                        Text("Now Playing", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Muzik video player",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(snapshot.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(snapshot.uploader, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+
+            val videoModifier = if (isFullscreen) {
+                Modifier.fillMaxWidth().weight(1f)
+            } else {
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            }
+            Box(
+                modifier = videoModifier
+                    .clip(if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(24.dp))
+                    .background(Color(0xFF061827))
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { viewContext ->
+                        FrameLayout(viewContext).apply {
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            val surface = player.surfaceView
+                            (surface.parent as? ViewGroup)?.removeView(surface)
+                            addView(
+                                surface,
+                                FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                            )
+                        }
+                    },
+                    update = { container ->
+                        val surface = player.surfaceView
+                        if (surface.parent !== container) {
+                            (surface.parent as? ViewGroup)?.removeView(surface)
+                            container.removeAllViews()
+                            container.addView(
+                                surface,
+                                FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                            )
+                        }
+                    }
+                )
+                IconButton(
+                    onClick = { onFullscreenChange(!isFullscreen) },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .background(Color(0x990A1E30), RoundedCornerShape(14.dp))
+                ) {
+                    Icon(
+                        if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                        contentDescription = if (isFullscreen) "Exit fullscreen" else "Enter fullscreen",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            if (!isFullscreen) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        snapshot.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(snapshot.uploader, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
             val duration = snapshot.duration.coerceAtLeast(0)
             val progress = snapshot.currentProgress.coerceIn(0, duration.coerceAtLeast(0))
             val fraction = seekFraction ?: if (duration > 0) progress.toFloat() / duration.toFloat() else 0f
@@ -2745,22 +2972,36 @@ private fun NowPlayingPage(
                     seekFraction?.let { player.seekTo((it * duration).toLong()) }
                     seekFraction = null
                 },
-                enabled = duration > 0
+                enabled = duration > 0,
+                modifier = Modifier.padding(horizontal = if (isFullscreen) 12.dp else 0.dp)
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime((fraction * duration / 1000f).toLong()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(formatTime(duration / 1000L), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (isFullscreen) 12.dp else 0.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    formatTime((fraction * duration / 1000f).toLong()),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    formatTime(duration / 1000L),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (isFullscreen) 12.dp else 0.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { player.fastRewind() }) { Text("−10") }
-                IconButton(onClick = { player.playPrevious() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous") }
+                IconButton(onClick = { player.playPrevious() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous")
+                }
                 androidx.compose.material3.FilledIconButton(
                     onClick = { player.playPause() },
-                    modifier = Modifier.size(64.dp)
+                    modifier = Modifier.size(62.dp)
                 ) {
                     Icon(
                         if (snapshot.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -2768,20 +3009,35 @@ private fun NowPlayingPage(
                         modifier = Modifier.size(30.dp)
                     )
                 }
-                IconButton(onClick = { player.playNext() }) { Icon(Icons.Default.SkipNext, contentDescription = "Next") }
+                IconButton(onClick = { player.playNext() }) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "Next")
+                }
                 IconButton(onClick = { player.fastForward() }) { Text("+10") }
             }
+
             val queueItems = player.playQueue?.streams.orEmpty()
-            if (queueItems.isNotEmpty()) {
-                Text("Up next · ${queueItems.size} items", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!isFullscreen && queueItems.isNotEmpty()) {
+                Text(
+                    "Up next · " + queueItems.size + " items",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     items(queueItems, key = { it.uuid }) { item ->
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AsyncImage(model = item.thumbnailUrl, imageLoader = imageLoader, contentDescription = null, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(9.dp)))
+                            AsyncImage(
+                                model = item.thumbnailUrl,
+                                imageLoader = imageLoader,
+                                contentDescription = null,
+                                modifier = Modifier.size(54.dp).clip(RoundedCornerShape(9.dp))
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                                 Text(item.uploader, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
