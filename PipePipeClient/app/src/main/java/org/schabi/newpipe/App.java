@@ -6,7 +6,6 @@ import android.content.*;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.Bundle;
-import android.text.TextUtils;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -24,7 +23,6 @@ import org.acra.config.CoreConfigurationBuilder;
 import org.schabi.newpipe.error.ChallengeCookies;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.downloader.Downloader;
-import org.schabi.newpipe.extractor.services.youtube.YoutubeApiDecoder;
 import org.schabi.newpipe.ktx.ExceptionUtils;
 import org.schabi.newpipe.plugin.PluginManager;
 import org.schabi.newpipe.settings.NewPipeSettings;
@@ -32,7 +30,6 @@ import org.schabi.newpipe.settings.ScheduledBackupWorker;
 import org.schabi.newpipe.sync.DebugSync;
 import org.schabi.newpipe.util.*;
 import org.schabi.newpipe.util.dearrow.DeArrowImages;
-import org.schabi.newpipe.youtube.LocalDomPoTokenProvider;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -132,13 +129,6 @@ public class App extends MultiDexApplication {
         NewPipe.init(getDownloader(),
             Localization.getPreferredLocalization(this),
             Localization.getPreferredContentCountry(this));
-        final AndroidWebViewAvailabilityChecker webViewAvailabilityChecker =
-                new AndroidWebViewAvailabilityChecker(this);
-        NewPipe.setWebViewAvailabilityChecker(webViewAvailabilityChecker);
-        webViewAvailabilityChecker.warmUp();
-        final WebViewJavaScriptDecoder decoder = new WebViewJavaScriptDecoder(this);
-        YoutubeApiDecoder.setLocalDecoder(decoder);
-        scheduleYoutubeDecoderPrewarm(decoder);
 
         Localization.initPrettyTime(Localization.resolvePrettyTime(getApplicationContext()));
 
@@ -148,8 +138,6 @@ public class App extends MultiDexApplication {
         // register plugin services before anything reads the service list
         PluginManager.loadInstalledPlugins(this);
         ServiceHelper.initServices(this);
-        LocalDomPoTokenProvider.initialize(this);
-        NewPipe.setYoutubePoTokenResolver(LocalDomPoTokenProvider.INSTANCE::getPlayerPoToken);
 
         // Initialize image loader
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
@@ -166,72 +154,21 @@ public class App extends MultiDexApplication {
         configureRxJavaErrorHandler();
 
         ScheduledBackupWorker.schedule(this);
-        LoginSessions.scheduleRefresh(this);
         // not gated on DEBUG: only the settings entry is debug-only
         DebugSync.schedule(this, false);
     }
 
+    /**
+     * Browser-free playback uses VISIONOS only. MWEB requires browser-backed PoToken attestation.
+     */
     public static void reconcileYoutubePlayerClient(@NonNull final Context context) {
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         final String playerClientKey = context.getString(R.string.youtube_player_client_key);
-        final boolean loggedIn = !TextUtils.isEmpty(prefs.getString(
-                context.getString(R.string.youtube_cookies_key), null));
-        final String defaultClient = loggedIn ? "mweb" : "visionos";
-        final String selectedClient = prefs.getString(playerClientKey, defaultClient);
-        final boolean allowed = loggedIn
-                ? "mweb".equals(selectedClient)
-                : "mweb".equals(selectedClient)
-                        || "visionos".equals(selectedClient)
-                        || "tv_samsung".equals(selectedClient);
-        final String reconciledClient = allowed ? selectedClient : defaultClient;
-
-        if (!reconciledClient.equals(selectedClient)) {
-            prefs.edit().putString(playerClientKey, reconciledClient).apply();
+        final String selectedClient = prefs.getString(playerClientKey, "visionos");
+        if (!"visionos".equals(selectedClient)) {
+            prefs.edit().putString(playerClientKey, "visionos").apply();
         }
-        NewPipe.setYoutubePlayerClient(reconciledClient);
-    }
-
-    private void scheduleYoutubeDecoderPrewarm(final WebViewJavaScriptDecoder decoder) {
-        registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            private boolean scheduled;
-
-            @Override
-            public void onActivityResumed(@NonNull final Activity activity) {
-                if (scheduled) {
-                    return;
-                }
-                scheduled = true;
-                unregisterActivityLifecycleCallbacks(this);
-                activity.getWindow().getDecorView().postDelayed(
-                        () -> Schedulers.io().scheduleDirect(decoder::prewarm), 1_000);
-            }
-
-            @Override
-            public void onActivityCreated(@NonNull final Activity activity,
-                                          final Bundle savedInstanceState) {
-            }
-
-            @Override
-            public void onActivityStarted(@NonNull final Activity activity) {
-            }
-
-            @Override
-            public void onActivityPaused(@NonNull final Activity activity) {
-            }
-
-            @Override
-            public void onActivityStopped(@NonNull final Activity activity) {
-            }
-
-            @Override
-            public void onActivitySaveInstanceState(@NonNull final Activity activity,
-                                                    @NonNull final Bundle outState) {
-            }
-
-            @Override
-            public void onActivityDestroyed(@NonNull final Activity activity) {
-            }
-        });
+        NewPipe.setYoutubePlayerClient("visionos");
     }
 
     @Override
