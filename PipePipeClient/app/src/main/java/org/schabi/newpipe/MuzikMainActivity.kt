@@ -2852,7 +2852,7 @@ private fun NowPlayingPage(
         if (isFullscreen) onFullscreenChange(false) else onBack()
     }
 
-    if (player == null || snapshot == null) {
+    if (player == null) {
         Column(
             modifier = modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.Center,
@@ -2871,6 +2871,18 @@ private fun NowPlayingPage(
             Button(onClick = onBack) { Text("Back to Discover") }
         }
     } else {
+        // Attach the real video surface as soon as the Player exists. Stream metadata can arrive
+        // later (especially on some providers), and must never gate the visible video surface.
+        val metadata = player.currentMetadata
+        val title = snapshot?.title
+            ?: metadata?.title?.takeIf { it.isNotBlank() }
+            ?: "Loading video…"
+        val uploader = snapshot?.uploader ?: metadata?.uploader.orEmpty()
+        val durationMs = (snapshot?.duration?.toLong() ?: player.duration).coerceAtLeast(0L)
+        val positionMs = (snapshot?.currentProgress?.toLong() ?: player.currentPosition)
+            .coerceIn(0L, durationMs.coerceAtLeast(0L))
+        val isPlaying = snapshot?.isPlaying ?: player.isPlaying
+
         Column(
             modifier = if (isFullscreen) {
                 modifier.fillMaxSize()
@@ -2957,27 +2969,29 @@ private fun NowPlayingPage(
             if (!isFullscreen) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        snapshot.title,
+                        title,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(snapshot.uploader, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(uploader, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
-            val duration = snapshot.duration.coerceAtLeast(0)
-            val progress = snapshot.currentProgress.coerceIn(0, duration.coerceAtLeast(0))
-            val fraction = seekFraction ?: if (duration > 0) progress.toFloat() / duration.toFloat() else 0f
+            val fraction = seekFraction ?: if (durationMs > 0L) {
+                positionMs.toFloat() / durationMs.toFloat()
+            } else {
+                0f
+            }
             Slider(
                 value = fraction.coerceIn(0f, 1f),
                 onValueChange = { seekFraction = it },
                 onValueChangeFinished = {
-                    seekFraction?.let { player.seekTo((it * duration).toLong()) }
+                    seekFraction?.let { player.seekTo((it * durationMs).toLong()) }
                     seekFraction = null
                 },
-                enabled = duration > 0,
+                enabled = durationMs > 0L,
                 modifier = Modifier.padding(horizontal = if (isFullscreen) 12.dp else 0.dp)
             )
             Row(
@@ -2985,12 +2999,12 @@ private fun NowPlayingPage(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    formatTime((fraction * duration / 1000f).toLong()),
+                    formatTime((fraction * durationMs / 1000f).toLong()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    formatTime(duration / 1000L),
+                    formatTime(durationMs / 1000L),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3009,8 +3023,8 @@ private fun NowPlayingPage(
                     modifier = Modifier.size(62.dp)
                 ) {
                     Icon(
-                        if (snapshot.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (snapshot.isPlaying) "Pause" else "Play",
+                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
                         modifier = Modifier.size(30.dp)
                     )
                 }
