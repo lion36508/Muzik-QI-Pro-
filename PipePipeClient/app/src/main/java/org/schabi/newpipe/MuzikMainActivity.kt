@@ -3356,9 +3356,18 @@ private fun LibrarySectionPage(
         return
     }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var entries by remember(section) { mutableStateOf<List<LibraryEntry>>(emptyList()) }
     var loading by remember(section) { mutableStateOf(true) }
     var error by remember(section) { mutableStateOf<String?>(null) }
+    var refreshPlaylists by remember(section) { mutableStateOf(0) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var renamePlaylistId by remember { mutableStateOf<Long?>(null) }
+    var renamePlaylistName by remember { mutableStateOf("") }
+    var deletePlaylistId by remember { mutableStateOf<Long?>(null) }
+    var createPlaylistName by remember { mutableStateOf("") }
+    var savingPlaylist by remember { mutableStateOf(false) }
+    var playlistActionError by remember { mutableStateOf<String?>(null) }
     val sectionTitle = when {
         section == "subscriptions" -> "Subscriptions"
         section == "history" -> "Watch history"
@@ -3370,7 +3379,7 @@ private fun LibrarySectionPage(
     }
     BackHandler(enabled = true, onBack = onBack)
 
-    LaunchedEffect(section) {
+    LaunchedEffect(section, refreshPlaylists) {
         loading = true
         error = null
         try {
@@ -3480,6 +3489,22 @@ private fun LibrarySectionPage(
                 Text(sectionTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${entries.size} items", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (section == "bookmarks") {
+                Button(
+                    onClick = {
+                        createPlaylistName = ""
+                        playlistActionError = null
+                        showCreatePlaylist = true
+                    },
+                    enabled = !savingPlaylist
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Text(" New")
+                }
+            }
+        }
+        if (playlistActionError != null) {
+            Text(playlistActionError.orEmpty(), modifier = Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.error)
         }
         if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -3530,10 +3555,155 @@ private fun LibrarySectionPage(
                             Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
+                        if (section == "bookmarks" && item.playlistId != null) {
+                            IconButton(
+                                onClick = {
+                                    renamePlaylistId = item.playlistId
+                                    renamePlaylistName = item.title
+                                    playlistActionError = null
+                                },
+                                enabled = !savingPlaylist
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = "Rename playlist")
+                            }
+                            IconButton(
+                                onClick = {
+                                    deletePlaylistId = item.playlistId
+                                    playlistActionError = null
+                                },
+                                enabled = !savingPlaylist
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete playlist", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showCreatePlaylist) {
+        AlertDialog(
+            onDismissRequest = { if (!savingPlaylist) showCreatePlaylist = false },
+            title = { Text("Create playlist", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = createPlaylistName,
+                    onValueChange = { createPlaylistName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Playlist name") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (!savingPlaylist && createPlaylistName.isNotBlank()) {
+                            savingPlaylist = true
+                            playlistActionError = null
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        MuzikPlaylistRepository.createPlaylist(context, createPlaylistName)
+                                    }
+                                    createPlaylistName = ""
+                                    showCreatePlaylist = false
+                                    refreshPlaylists += 1
+                                } catch (failure: Throwable) {
+                                    playlistActionError = failure.localizedMessage ?: "Could not create playlist."
+                                } finally {
+                                    savingPlaylist = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !savingPlaylist && createPlaylistName.isNotBlank()
+                ) { Text(if (savingPlaylist) "Saving…" else "Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylist = false }, enabled = !savingPlaylist) { Text("Cancel") }
+            }
+        )
+    }
+
+    val editingId = renamePlaylistId
+    if (editingId != null) {
+        AlertDialog(
+            onDismissRequest = { if (!savingPlaylist) renamePlaylistId = null },
+            title = { Text("Rename playlist", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = renamePlaylistName,
+                    onValueChange = { renamePlaylistName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("New name") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (!savingPlaylist && renamePlaylistName.isNotBlank()) {
+                            savingPlaylist = true
+                            playlistActionError = null
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        MuzikPlaylistRepository.renamePlaylist(context, editingId, renamePlaylistName)
+                                    }
+                                    renamePlaylistId = null
+                                    refreshPlaylists += 1
+                                } catch (failure: Throwable) {
+                                    playlistActionError = failure.localizedMessage ?: "Could not rename playlist."
+                                } finally {
+                                    savingPlaylist = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !savingPlaylist && renamePlaylistName.isNotBlank()
+                ) { Text(if (savingPlaylist) "Saving…" else "Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamePlaylistId = null }, enabled = !savingPlaylist) { Text("Cancel") }
+            }
+        )
+    }
+
+    val deletingId = deletePlaylistId
+    if (deletingId != null) {
+        AlertDialog(
+            onDismissRequest = { if (!savingPlaylist) deletePlaylistId = null },
+            title = { Text("Delete playlist?", fontWeight = FontWeight.Bold) },
+            text = { Text("This removes the playlist and its saved entries. The original streams and watch history are not deleted.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (!savingPlaylist) {
+                            savingPlaylist = true
+                            playlistActionError = null
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        MuzikPlaylistRepository.deletePlaylist(context, deletingId)
+                                    }
+                                    deletePlaylistId = null
+                                    refreshPlaylists += 1
+                                } catch (failure: Throwable) {
+                                    playlistActionError = failure.localizedMessage ?: "Could not delete playlist."
+                                } finally {
+                                    savingPlaylist = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !savingPlaylist
+                ) { Text(if (savingPlaylist) "Deleting…" else "Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletePlaylistId = null }, enabled = !savingPlaylist) { Text("Cancel") }
+            }
+        )
     }
 }
 
