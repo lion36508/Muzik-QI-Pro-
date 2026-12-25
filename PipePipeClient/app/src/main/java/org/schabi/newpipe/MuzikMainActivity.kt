@@ -5457,11 +5457,11 @@ private fun NowPlayingPage(
                                 }
                             },
                             enabled = audioStreamAvailable || audioOnlyMode,
-                            label = { Text("Audio only") },
+                            label = { Text("Background audio") },
                             leadingIcon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) }
                         )
                         Text(
-                            "Uses a separate audio stream when the provider offers one; data savings may be limited otherwise.",
+                            "Continues audio in the background without video when a separate audio stream is available. Data savings may be limited for combined streams.",
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
