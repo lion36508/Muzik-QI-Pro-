@@ -4295,7 +4295,7 @@ private fun PlatformsAndPluginsPage(
 
         item {
             Text(
-                "TikTok, Instagram and Facebook extractors are not bundled in this build. They will appear as searchable native sources only after a compatible service plugin is installed and loaded; external links are not treated as playable streams by a placeholder WebView.",
+                "TikTok, Instagram and Facebook extractors are not bundled in this build. They will appear as searchable native sources only after a compatible service plugin is installed and loaded; external links are not treated as playable streams by a fake browser placeholder.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
