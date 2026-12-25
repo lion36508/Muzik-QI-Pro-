@@ -6,6 +6,7 @@ import org.schabi.newpipe.extractor.services.youtube.search.filter.YoutubeFilter
 
 import org.schabi.newpipe.extractor.exceptions.ParsingException;
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandlerFactory;
+import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler;
 
 import javax.annotation.Nonnull;
 
