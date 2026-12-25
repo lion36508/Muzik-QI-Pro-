@@ -628,8 +628,9 @@ public class DownloadManagerService extends Service {
             baseDirectory = new File(getFilesDir(), mediaDirectory);
         }
         final File managedDirectory = new File(baseDirectory, "Muzik QI Pro");
-        if (!managedDirectory.exists() && !managedDirectory.mkdirs()) {
-            Log.e(TAG, "Could not create the app-managed download directory: "
+        if ((!managedDirectory.isDirectory() && !managedDirectory.mkdirs())
+                || !managedDirectory.isDirectory() || !managedDirectory.canWrite()) {
+            Log.e(TAG, "Could not create or write to the app-managed download directory: "
                     + managedDirectory.getAbsolutePath());
             return null;
         }
