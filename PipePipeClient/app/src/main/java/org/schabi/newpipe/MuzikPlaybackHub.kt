@@ -1,0 +1,51 @@
+package org.schabi.newpipe
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Process-wide playback snapshot shared by the shell, player screen and Dynamic Island.
+ * It is intentionally in-memory: PipePipe PlayerService remains the source of truth and
+ * this hub only mirrors the latest observable metadata/control state.
+ */
+internal data class PlayerSnapshot(
+    val title: String,
+    val uploader: String,
+    val thumbnailUrl: String?,
+    val isPlaying: Boolean,
+    val currentProgress: Int,
+    val duration: Int
+)
+
+object MuzikPlaybackHub {
+    private val mutableState = MutableStateFlow<PlayerSnapshot?>(null)
+    val state: StateFlow<PlayerSnapshot?> = mutableState.asStateFlow()
+
+    internal fun publish(snapshot: PlayerSnapshot?) {
+        mutableState.value = snapshot
+    }
+}
+
+/**
+ * Live transfer summary from the existing Giga mission manager. This does not manage
+ * downloads; it only publishes the most relevant mission for the top-bar island.
+ */
+data class MuzikDownloadSnapshot(
+    val title: String,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val progressPercent: Int,
+    val isRunning: Boolean,
+    val isQueued: Boolean
+)
+
+object MuzikDownloadBridge {
+    private val mutableActiveDownload = MutableStateFlow<MuzikDownloadSnapshot?>(null)
+    val activeDownloads: StateFlow<MuzikDownloadSnapshot?> =
+        mutableActiveDownload.asStateFlow()
+
+    fun publish(snapshot: MuzikDownloadSnapshot?) {
+        mutableActiveDownload.value = snapshot
+    }
+}
