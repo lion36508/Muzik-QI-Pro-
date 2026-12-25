@@ -523,10 +523,22 @@ public class DownloadManager {
                 || mLastNetworkStatus == NetworkState.WifiMeteredOperating;
     }
 
+    static boolean isNetworkRestricted(
+            final NetworkState status,
+            final boolean wifiOnly,
+            final boolean pauseOnMetered) {
+        final boolean wifi = status == NetworkState.WifiOperating
+                || status == NetworkState.WifiMeteredOperating;
+        final boolean metered = status == NetworkState.MeteredOperating
+                || status == NetworkState.WifiMeteredOperating;
+        return status == NetworkState.Unavailable
+                || (wifiOnly && !wifi)
+                || (pauseOnMetered && metered);
+    }
+
     private boolean isNetworkRestricted() {
-        return mLastNetworkStatus == NetworkState.Unavailable
-                || (mPrefWifiOnlyDownloads && !isWifiNetwork())
-                || (mPrefMeteredDownloads && isMeteredNetwork());
+        return isNetworkRestricted(
+                mLastNetworkStatus, mPrefWifiOnlyDownloads, mPrefMeteredDownloads);
     }
 
     private boolean canDownloadInCurrentNetwork() {
