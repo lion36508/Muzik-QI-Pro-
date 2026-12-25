@@ -1703,7 +1703,9 @@ private fun SearchPage(
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     if (searchServiceId == -1) {
-                        val services = ServiceList.all().toList()
+                        // "Music" is the combined native feed for the two supported built-in
+                        // providers shown in the search picker, not every installed plugin.
+                        val services = listOf(ServiceList.YouTube, ServiceList.BiliBili)
                         val serviceResults = coroutineScope {
                             services.map { selected ->
                                 async {
@@ -1713,7 +1715,7 @@ private fun SearchPage(
                                     } catch (cancel: CancellationException) {
                                         throw cancel
                                     } catch (failure: Throwable) {
-                                        Log.w("MuzikSearch", "Skipping ${selected.serviceInfo.name} in all-platform search", failure)
+                                        Log.w("MuzikSearch", "Skipping ${selected.serviceInfo.name} in Music search", failure)
                                         emptyList()
                                     }
                                 }
