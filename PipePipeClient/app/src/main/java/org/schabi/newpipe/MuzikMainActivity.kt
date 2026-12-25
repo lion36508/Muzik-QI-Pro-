@@ -364,7 +364,7 @@ private fun MuzikTheme(darkMode: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (darkMode) darkScheme else lightScheme, content = content)
 }
 
-private fun Modifier.waterFlowBackground(): Modifier = drawWithCache {
+private fun Modifier.waterFlowBackground(darkMode: Boolean): Modifier = drawWithCache {
     val mint = Brush.radialGradient(
         colors = listOf(Color(0x1410B981), Color.Transparent),
         center = Offset(size.width * 0.10f, size.height * 0.08f),
@@ -381,7 +381,7 @@ private fun Modifier.waterFlowBackground(): Modifier = drawWithCache {
         radius = size.maxDimension * 0.62f
     )
     onDrawBehind {
-        drawRect(Color(0xFFF8FAFC))
+        drawRect(if (darkMode) Color(0xFF0F172A) else Color(0xFFF8FAFC))
         drawRect(mint)
         drawRect(sky)
         drawRect(pink)
@@ -420,8 +420,10 @@ private fun MuzikTopBar(
     onToggleTheme: () -> Unit, onOpenSettings: () -> Unit,
     darkMode: Boolean
 ) {
+    val toolbarContent = if (darkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val toolbarSurface = if (darkMode) Color(0xFF111827).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.94f)
     Row(
-        modifier = Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.94f))
+        modifier = Modifier.fillMaxWidth().background(toolbarSurface)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -472,42 +474,51 @@ private fun MuzikTopBar(
             }
         }
         IconButton(onClick = onOpenSearch) {
-            Icon(Icons.Default.Search, contentDescription = "Search", tint = Color(0xFF0F172A))
+            Icon(Icons.Default.Search, contentDescription = "Search", tint = toolbarContent)
         }
         IconButton(onClick = onOpenEqualizer) {
-            Icon(Icons.Default.Equalizer, contentDescription = "Equalizer", tint = Color(0xFF0F172A))
+            Icon(Icons.Default.Equalizer, contentDescription = "Equalizer", tint = toolbarContent)
         }
         IconButton(onClick = onToggleTheme) {
-            Text(if (darkMode) "☀" else "◐", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold)
+            Text(if (darkMode) "☀" else "◐", color = toolbarContent, fontWeight = FontWeight.Bold)
         }
         IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color(0xFF0F172A))
+            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = toolbarContent)
         }
     }
 }
 
 @Composable
-private fun MuzikFloatingDock(tab: MuzikTab, onDiscover: () -> Unit, onPlayer: () -> Unit, onLibrary: () -> Unit) {
+private fun MuzikFloatingDock(
+    tab: MuzikTab,
+    darkMode: Boolean,
+    onDiscover: () -> Unit,
+    onPlayer: () -> Unit,
+    onLibrary: () -> Unit
+) {
+    val dockContent = if (darkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val dockSurface = if (darkMode) Color(0xFF172033).copy(alpha = 0.97f) else Color.White.copy(alpha = 0.96f)
+    val dockBorder = if (darkMode) Color(0xFF334155) else Color(0xFFE2E8F0)
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(28.dp), color = Color.White.copy(alpha = 0.96f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
-        shadowElevation = 5.dp
+        shape = RoundedCornerShape(28.dp), color = dockSurface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, dockBorder),
+        shadowElevation = 2.dp
     ) {
         NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
             NavigationBarItem(
                 selected = tab == MuzikTab.HOME || tab == MuzikTab.DETAIL,
                 onClick = onDiscover, icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                label = { Text("Discover", color = Color(0xFF0F172A)) },
+                label = { Text("Discover", color = dockContent) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Color(0xFF0F172A), selectedTextColor = Color(0xFF0F172A),
+                    selectedIconColor = dockContent, selectedTextColor = dockContent,
                     indicatorColor = Color(0xFFD1FAE5)
                 )
             )
             NavigationBarItem(
                 selected = tab == MuzikTab.PLAYER,
                 onClick = onPlayer, icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
-                label = { Text("Player", color = Color(0xFF0F172A)) },
+                label = { Text("Player", color = dockContent) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = Color(0xFF0F172A), selectedTextColor = Color(0xFF0F172A),
                     indicatorColor = Color(0xFFDCEBFF)
@@ -516,7 +527,7 @@ private fun MuzikFloatingDock(tab: MuzikTab, onDiscover: () -> Unit, onPlayer: (
             NavigationBarItem(
                 selected = tab == MuzikTab.LIBRARY,
                 onClick = onLibrary, icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
-                label = { Text("Library", color = Color(0xFF0F172A)) },
+                label = { Text("Library", color = dockContent) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = Color(0xFF0F172A), selectedTextColor = Color(0xFF0F172A),
                     indicatorColor = Color(0xFFFFEDD5)
@@ -721,7 +732,7 @@ private fun MuzikApplication(darkMode: Boolean, onToggleTheme: () -> Unit) {
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().waterFlowBackground(),
+        modifier = Modifier.fillMaxSize().waterFlowBackground(darkMode),
         containerColor = Color.Transparent,
         topBar = {
             if (!(tab == MuzikTab.PLAYER && playerFullscreen)) {
@@ -764,6 +775,7 @@ private fun MuzikApplication(darkMode: Boolean, onToggleTheme: () -> Unit) {
             if (!(tab == MuzikTab.PLAYER && playerFullscreen)) {
                 MuzikFloatingDock(
                     tab = tab,
+                    darkMode = darkMode,
                     onDiscover = { tab = MuzikTab.HOME },
                     onPlayer = { tab = MuzikTab.PLAYER },
                     onLibrary = { librarySection = null; tab = MuzikTab.LIBRARY }
@@ -1461,7 +1473,7 @@ private fun HomePage(
                         "Discover",
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF1A3550)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         "A calmer way to discover videos",
@@ -1895,7 +1907,7 @@ private fun SearchPage(
             Text(
                 "Search sources",
                 style = MaterialTheme.typography.labelLarge,
-                color = Color(0xFF475569),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold
             )
             Row(
