@@ -355,6 +355,7 @@ public class DownloadManagerService extends Service {
             mManager.updateMaximumAttempts();
         } else if (key.equals(getString(R.string.downloads_cross_network))) {
             mManager.mPrefMeteredDownloads = prefs.getBoolean(key, false);
+            mManager.refreshConnectivityPolicy();
         } else if (key.equals(getString(R.string.download_path_video_key))) {
             mManager.mMainStorageVideo = loadMainVideoStorage();
         } else if (key.equals(getString(R.string.download_path_audio_key))) {

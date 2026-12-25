@@ -253,7 +253,8 @@ private fun startGigaMission(
     videoStreams: List<VideoStream>
 ) {
     val preferences = PreferenceManager.getDefaultSharedPreferences(context)
-    if (preferences.getBoolean("muzik_download_wifi_only", false)) {
+    val crossNetworkKey = context.getString(R.string.downloads_cross_network)
+    if (preferences.getBoolean(crossNetworkKey, false)) {
         val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val activeNetwork = connectivity.activeNetwork
         val capabilities = activeNetwork?.let(connectivity::getNetworkCapabilities)
