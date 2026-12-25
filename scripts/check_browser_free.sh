@@ -23,4 +23,12 @@ if grep -nE 'androidx\.(webkit|browser)' "$ROOT/PipePipeClient/app/build.gradle"
   echo "Browser-free check failed: Android browser dependency remains." >&2
   exit 1
 fi
+
+# Android's TextureView rejects background drawables on Android 11. Keep all
+# letterbox/background painting in the Compose parent, never on the TextureView.
+PLAYER_SHELL="$ROOT/PipePipeClient/app/src/main/java/org/schabi/newpipe/MuzikMainActivity.kt"
+if grep -nE 'TextureView.*\\.apply|setBackgroundColor[[:space:]]*\\(' "$PLAYER_SHELL"; then
+  echo "Player surface check failed: a TextureView background setter may crash video opening." >&2
+  exit 1
+fi
 echo "Browser-free source and launch checks passed."
