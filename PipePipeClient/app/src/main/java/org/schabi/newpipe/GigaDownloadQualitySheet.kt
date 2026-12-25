@@ -355,6 +355,13 @@ private fun startGigaMission(
         requestHeaders,
         DownloadMetadata.from(info)
     )
+
+    // Bilibili's muxer consumes the same temporary companion files created by the
+    // upstream downloader before post-processing; retain that engine contract.
+    if (info.serviceId == ServiceList.BiliBili.serviceId && kind == 'v' && secondary != null) {
+        mainStorage.createFile("$safeName.tmp.mp4", "video/mp4")
+        mainStorage.createFile("$safeName.tmp", MediaFormat.M4A.toString())
+    }
 }
 
 private fun resolutionHeight(resolution: String): Int? =
