@@ -238,11 +238,24 @@ private tailrec fun Context.findMuzikActivity(): MuzikMainActivity? = when (this
     else -> null
 }
 
+private data class SearchProviderPage(
+    val serviceId: Int,
+    val handler: SearchQueryHandler,
+    val page: Page
+)
+
+private data class SearchProviderAttempt(
+    val items: List<InfoItem>,
+    val nextPage: SearchProviderPage?,
+    val failedProvider: String? = null
+)
+
 private data class LoadedSearch(
     val handler: SearchQueryHandler?,
     val items: List<InfoItem>,
     val nextPage: Page?,
-    val warning: String? = null
+    val warning: String? = null,
+    val providerPages: List<SearchProviderPage> = emptyList()
 )
 
 private class SearchScreenState {
@@ -250,6 +263,7 @@ private class SearchScreenState {
     val results = mutableStateOf<List<InfoItem>>(emptyList())
     val handler = mutableStateOf<SearchQueryHandler?>(null)
     val nextPage = mutableStateOf<Page?>(null)
+    val providerPages = mutableStateOf<List<SearchProviderPage>>(emptyList())
     val resultsServiceId = mutableStateOf(ServiceList.YouTube.serviceId)
     val resultFilter = mutableStateOf("All")
     val loading = mutableStateOf(false)
@@ -1775,6 +1789,7 @@ private fun SearchPage(
     var results by searchState.results
     var handler by searchState.handler
     var nextPage by searchState.nextPage
+    var providerPages by searchState.providerPages
     var resultsServiceId by searchState.resultsServiceId
     var resultFilter by searchState.resultFilter
     var loading by searchState.loading
@@ -1825,6 +1840,7 @@ private fun SearchPage(
             results = emptyList()
             handler = null
             nextPage = null
+            providerPages = emptyList()
             error = null
             loading = false
             loadingMore = false
@@ -1834,7 +1850,9 @@ private fun SearchPage(
 
     fun submitSearch(rawQuery: String = query) {
         val term = rawQuery.trim()
-        if (term.isEmpty() || loading) return
+        if (term.isEmpty()) return
+        // Latest query wins: cancel the previous request instead of silently ignoring
+        // a new search while an older provider request is still running.
         rememberSearch(term)
         activeSearchJob?.cancel()
         activeSearchMoreJob?.cancel()
@@ -1848,6 +1866,7 @@ private fun SearchPage(
         results = emptyList()
         handler = null
         nextPage = null
+        providerPages = emptyList()
 
         activeSearchJob = scope.launch {
             try {
@@ -1859,18 +1878,24 @@ private fun SearchPage(
                                 async {
                                     try {
                                         val searchHandler = createSearchHandler(selected, term)
-                                        SearchInfo.getInfo(selected, searchHandler).relatedItems to null
+                                        val info = SearchInfo.getInfo(selected, searchHandler)
+                                        SearchProviderAttempt(
+                                            info.relatedItems,
+                                            info.nextPage?.let { page ->
+                                                SearchProviderPage(selected.serviceId, searchHandler, page)
+                                            }
+                                        )
                                     } catch (cancel: CancellationException) {
                                         throw cancel
                                     } catch (failure: Throwable) {
                                         Log.w("MuzikSearch", "All sources search failed for ${selected.serviceInfo.name}", failure)
-                                        emptyList<InfoItem>() to selected.serviceInfo.name
+                                        SearchProviderAttempt(emptyList(), null, selected.serviceInfo.name)
                                     }
                                 }
                             }.awaitAll()
                         }
-                        val items = attempts.flatMap { it.first }
-                        val failedProviders = attempts.mapNotNull { it.second }
+                        val items = attempts.flatMap { it.items }.distinctBy { it.url }
+                        val failedProviders = attempts.mapNotNull { it.failedProvider }
                         val warning = when {
                             services.isEmpty() ->
                                 "No approved search providers are currently available. Enable a supported provider in Platforms."
@@ -1880,18 +1905,32 @@ private fun SearchPage(
                                 "Some providers were unavailable: ${failedProviders.joinToString()}."
                             else -> null
                         }
-                        LoadedSearch(null, items, null, warning)
+                        LoadedSearch(
+                            null,
+                            items,
+                            null,
+                            warning,
+                            attempts.mapNotNull { it.nextPage }
+                        )
                     } else {
                         val selected = ServiceList.getById(searchServiceId) ?: ServiceList.YouTube
                         val searchHandler = createSearchHandler(selected, term)
                         val info = SearchInfo.getInfo(selected, searchHandler)
-                        LoadedSearch(searchHandler, info.relatedItems, info.nextPage)
+                        LoadedSearch(
+                            searchHandler,
+                            info.relatedItems,
+                            info.nextPage,
+                            providerPages = info.nextPage?.let { page ->
+                                listOf(SearchProviderPage(selected.serviceId, searchHandler, page))
+                            }.orEmpty()
+                        )
                     }
                 }
                 if (generation == searchGeneration && searchServiceId == serviceId) {
                     handler = loaded.handler
-                    results = loaded.items
+                    results = loaded.items.distinctBy { it.url }
                     nextPage = loaded.nextPage
+                    providerPages = loaded.providerPages
                     resultsServiceId = searchServiceId
                     error = loaded.warning
                         ?: if (loaded.items.isEmpty()) context.getString(R.string.muzik_search_no_results) else null
@@ -1940,30 +1979,58 @@ private fun SearchPage(
     }
 
     fun loadMore() {
-        val currentHandler = handler ?: return
-        val currentPage = nextPage ?: return
         val pageServiceId = resultsServiceId
+        val currentPages = providerPages
         val generation = searchGeneration
-        if (loadingMore || pageServiceId != serviceId || loading) return
+        if (currentPages.isEmpty() || loadingMore || pageServiceId != serviceId || loading) return
         activeSearchMoreJob?.cancel()
         loadingMore = true
         error = null
         activeSearchMoreJob = scope.launch {
             try {
-                val pageService = ServiceList.getById(pageServiceId) ?: ServiceList.YouTube
-                val more = withContext(Dispatchers.IO) {
-                    SearchInfo.getMoreItems(pageService, currentHandler, currentPage)
+                val pageResults = withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        currentPages.map { cursor ->
+                            async {
+                                try {
+                                    val pageService = ServiceList.getById(cursor.serviceId)
+                                        ?: throw IllegalStateException("Search provider ${cursor.serviceId} is no longer available.")
+                                    val more = SearchInfo.getMoreItems(pageService, cursor.handler, cursor.page)
+                                    SearchProviderAttempt(
+                                        more.items,
+                                        more.nextPage?.let { page ->
+                                            SearchProviderPage(cursor.serviceId, cursor.handler, page)
+                                        }
+                                    )
+                                } catch (cancel: CancellationException) {
+                                    throw cancel
+                                } catch (failure: Throwable) {
+                                    val name = ServiceList.getById(cursor.serviceId)?.serviceInfo?.name
+                                        ?: "Provider ${cursor.serviceId}"
+                                    Log.w("MuzikSearch", "Loading another page failed for $name", failure)
+                                    // Keep this cursor so that the failed provider can be retried
+                                    // without preventing successful providers from advancing.
+                                    SearchProviderAttempt(emptyList(), cursor, name)
+                                }
+                            }
+                        }.awaitAll()
+                    }
                 }
-                if (generation == searchGeneration && pageServiceId == serviceId && currentHandler === handler) {
-                    results = results + more.items
-                    nextPage = more.nextPage
+                if (generation == searchGeneration && pageServiceId == serviceId) {
+                    results = (results + pageResults.flatMap { it.items }).distinctBy { it.url }
+                    providerPages = pageResults.mapNotNull { it.nextPage }
+                    nextPage = providerPages.firstOrNull()?.page
+                    handler = providerPages.firstOrNull()?.handler
+                    val failedProviders = pageResults.mapNotNull { it.failedProvider }
+                    error = if (failedProviders.isEmpty()) null else
+                        "Some providers could not load another page: ${failedProviders.joinToString()}. Tap Load more to retry."
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (t: Throwable) {
-                Log.e("MuzikSearch", "Loading search continuation failed (${t.javaClass.simpleName})", t)
-                if (generation == searchGeneration && pageServiceId == serviceId && currentHandler === handler) {
-                    error = userFacingError(context, t, R.string.muzik_search_more_error)
+            } catch (failure: Throwable) {
+                Log.e("MuzikSearch", "Loading search continuation failed (${failure.javaClass.simpleName})", failure)
+                if (generation == searchGeneration && pageServiceId == serviceId) {
+                    error = userFacingError(context, failure, R.string.muzik_search_more_error)
                 }
             } finally {
                 if (generation == searchGeneration && currentCoroutineContext().isActive) {
@@ -2062,7 +2129,7 @@ private fun SearchPage(
                     }
                     Button(
                         onClick = { submitSearch() },
-                        enabled = query.isNotBlank() && !loading,
+                        enabled = query.isNotBlank(),
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                     ) {
@@ -2131,11 +2198,21 @@ private fun SearchPage(
                     )
                     if (!noResultsMessage) {
                         Button(
-                            onClick = { submitSearch() },
+                            onClick = {
+                                if (error?.startsWith("Some providers could not load another page") == true) {
+                                    loadMore()
+                                } else {
+                                    submitSearch()
+                                }
+                            },
                             enabled = query.isNotBlank() && !loading && !loadingMore
                         ) {
                             Icon(Icons.Default.Search, contentDescription = null)
-                            Text("Retry", modifier = Modifier.padding(start = 6.dp))
+                            Text(
+                                if (error?.startsWith("Some providers could not load another page") == true) "Retry page"
+                                else "Retry",
+                                modifier = Modifier.padding(start = 6.dp)
+                            )
                         }
                     }
                 }
@@ -2211,7 +2288,11 @@ private fun SearchPage(
                     Text("Results for “$query”", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 items(visibleResults, key = { it.url }) { item ->
-                    SearchResultItemCard(item = item, imageLoader = imageLoader, onClick = {
+                    SearchResultItemCard(
+                        item = item,
+                        imageLoader = imageLoader,
+                        showProvider = resultsServiceId == -1,
+                        onClick = {
                         when (item.infoType) {
                             InfoItem.InfoType.STREAM,
                             InfoItem.InfoType.CHANNEL,
@@ -2220,7 +2301,7 @@ private fun SearchPage(
                         }
                     })
                 }
-                if (nextPage != null && handler != null) {
+                if (providerPages.isNotEmpty()) {
                     item {
                         Button(
                             onClick = { loadMore() },
@@ -2232,6 +2313,15 @@ private fun SearchPage(
                         }
                     }
                 }
+            }
+        } else if (providerPages.isNotEmpty()) {
+            Button(
+                onClick = { loadMore() },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !loadingMore
+            ) {
+                if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
+                else Text(stringResource(R.string.muzik_search_load_more))
             }
         }
     }
@@ -2248,10 +2338,16 @@ private fun TextButtonCompat(label: String, onClick: () -> Unit) {
 private fun SearchResultItemCard(
     item: InfoItem,
     imageLoader: ImageLoader,
+    showProvider: Boolean = false,
     onClick: () -> Unit
 ) {
+    val providerName = if (showProvider) {
+        ServiceList.getById(item.serviceId)?.serviceInfo?.name
+    } else {
+        null
+    }
     if (item is StreamInfoItem) {
-        StreamResultCard(item, imageLoader, onClick)
+        StreamResultCard(item, imageLoader, onClick, providerName)
     } else {
         val kindResource = when (item.infoType) {
             InfoItem.InfoType.CHANNEL -> R.string.muzik_result_channel
@@ -2293,6 +2389,13 @@ private fun SearchResultItemCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (!providerName.isNullOrBlank()) {
+                        Text(
+                            providerName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -2303,7 +2406,8 @@ private fun SearchResultItemCard(
 private fun StreamResultCard(
     item: StreamInfoItem,
     imageLoader: ImageLoader,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    providerName: String? = null
 ) {
     val thumbnailRatio = if (item.duration <= 0L) 1.32f else 1.62f
     Card(
@@ -2349,6 +2453,13 @@ private fun StreamResultCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!providerName.isNullOrBlank()) {
+                    Text(
+                        providerName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (item.duration > 0L) {
                     Text(
                         formatTime(item.duration),
