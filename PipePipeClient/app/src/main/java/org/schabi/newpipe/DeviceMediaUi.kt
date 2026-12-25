@@ -294,19 +294,24 @@ fun LocalDeviceMediaPlayerPage(
             totalDuration = exoPlayer.duration.takeIf { it > 0L } ?: 0L
             isPlaying = exoPlayer.isPlaying
             if (isPlaying && !historyRecorded) {
-                DeviceMediaHistoryStore.record(
-                    context,
-                    DeviceMediaItem(
-                        uri = Uri.parse(uri),
-                        title = title,
-                        subtitle = subtitle,
-                        durationMs = totalDuration,
-                        sizeBytes = 0L,
-                        dateAddedSeconds = System.currentTimeMillis() / 1000L,
-                        isVideo = isVideo
+                val historyEnabled = androidx.preference.PreferenceManager
+                    .getDefaultSharedPreferences(context)
+                    .getBoolean(context.getString(R.string.enable_watch_history_key), true)
+                if (historyEnabled) {
+                    DeviceMediaHistoryStore.record(
+                        context,
+                        DeviceMediaItem(
+                            uri = Uri.parse(uri),
+                            title = title,
+                            subtitle = subtitle,
+                            durationMs = totalDuration,
+                            sizeBytes = 0L,
+                            dateAddedSeconds = System.currentTimeMillis() / 1000L,
+                            isVideo = isVideo
+                        )
                     )
-                )
-                historyRecorded = true
+                    historyRecorded = true
+                }
             }
             delay(400)
         }
