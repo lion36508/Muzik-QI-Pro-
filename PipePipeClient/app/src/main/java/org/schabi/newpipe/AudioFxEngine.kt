@@ -40,8 +40,10 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     }
 
     val hasEqualizer: Boolean get() = equalizer != null && equalizer.hasControl()
-    val hasBassBoost: Boolean get() = bassBoost != null && bassBoost.strengthSupported
-    val hasVirtualizer: Boolean get() = virtualizer != null && virtualizer.strengthSupported
+    val hasBassBoost: Boolean
+        get() = bassBoost?.let { it.hasControl() && it.strengthSupported } == true
+    val hasVirtualizer: Boolean
+        get() = virtualizer?.let { it.hasControl() && it.strengthSupported } == true
     val hasLimiter: Boolean get() = dynamics != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
 
     fun bands(): List<AudioFxBand> {
