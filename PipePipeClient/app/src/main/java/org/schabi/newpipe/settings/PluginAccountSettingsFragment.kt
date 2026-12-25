@@ -1,6 +1,5 @@
 package org.schabi.newpipe.settings
 
-import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.text.InputType
@@ -13,7 +12,6 @@ import org.schabi.newpipe.extractor.plugin.PluginLogin
 import org.schabi.newpipe.plugin.AndroidPluginPreferences
 import org.schabi.newpipe.plugin.PluginManager
 import org.schabi.newpipe.util.LoginSessions
-import org.schabi.newpipe.views.PluginLoginWebViewActivity
 
 class PluginAccountSettingsFragment : BaseAccountSettingsFragment() {
 
@@ -60,11 +58,6 @@ class PluginAccountSettingsFragment : BaseAccountSettingsFragment() {
 
     override fun getPreferenceResource(): Int = R.xml.account_settings_plugin
 
-    override fun getLoginActivityClass(): Class<*> = PluginLoginWebViewActivity::class.java
-
-    override fun createLoginIntent(): Intent = super.createLoginIntent()
-        .putExtra(PluginLoginWebViewActivity.EXTRA_SERVICE_ID, serviceId)
-
     override fun getAccountPreferences(): SharedPreferences =
         requireNotNull(preferenceManager.sharedPreferences)
 
@@ -108,11 +101,6 @@ class PluginAccountSettingsFragment : BaseAccountSettingsFragment() {
         if (loginConfig.type == PluginLogin.Type.TOKEN) {
             login.isEnabled = true
         }
-    }
-
-    override fun handleLoginResult(data: Intent?) {
-        // The login activity already stored the cookies in the plugin's preferences.
-        onLoginSuccess()
     }
 
     override fun performLogout() {

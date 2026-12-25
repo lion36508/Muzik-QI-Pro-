@@ -1260,6 +1260,25 @@ public final class Player {
         sourceResolver.setSelectedStream(stream);
     }
 
+    /**
+     * Select a stream quality from the Muzik Compose player while preserving playback position.
+     * The menu controller uses the same sequence for its native quality menu.
+     */
+    public void selectVideoQuality(@NonNull final VideoStream stream) {
+        saveStreamProgressState();
+        setRecovery();
+        setSelectedStream(stream);
+        reloadPlayQueueManager();
+    }
+
+    /**
+     * Switch the current player between video and audio-only source modes.
+     * Audio-only playback uses the provider's separate audio source when one is available.
+     */
+    public void setVideoSourceEnabled(final boolean videoEnabled) {
+        useVideoSource(videoEnabled);
+    }
+
     void closeAllPopupMenus() {
         if (menuController != null) {
             menuController.closeAllPopupMenus();

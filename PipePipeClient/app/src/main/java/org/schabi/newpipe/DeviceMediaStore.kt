@@ -34,12 +34,11 @@ object DeviceMediaStore {
             arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
         }
 
-    fun requestPermissions(): Array<String> =
-        (readPermissions().toList() + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            listOf(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            emptyList()
-        }).distinct().toTypedArray()
+    /**
+     * Request only the media permissions needed to browse the phone gallery.
+     * Notification permission is handled separately by the playback/download features.
+     */
+    fun requestPermissions(): Array<String> = readPermissions()
 
     fun hasReadPermissions(context: Context): Boolean =
         readPermissions().all { permission ->

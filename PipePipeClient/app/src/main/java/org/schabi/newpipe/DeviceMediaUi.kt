@@ -163,15 +163,24 @@ fun DeviceMediaSectionPage(
                     modifier = Modifier.fillMaxWidth().padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        if (isVideo) Icons.Default.VideoLibrary else Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(34.dp)
-                    )
-                    Text("Allow access to your media", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ) {
+                        Icon(
+                            if (isVideo) Icons.Default.VideoLibrary else Icons.Default.MusicNote,
+                            contentDescription = null,
+                            modifier = Modifier.padding(13.dp).size(38.dp)
+                        )
+                    }
                     Text(
-                        "Muzik reads Android's MediaStore index. It does not upload files. On Android 10 and newer, removable SD-card media volumes are included when Android exposes them.",
+                        "Allow access to your phone ${if (isVideo) "videos" else "music"}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Muzik uses Android's media library permission to list and play files stored on this device. Your files stay on your device and are not uploaded. Removable SD-card media is included when Android exposes it.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(

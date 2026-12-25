@@ -1,11 +1,10 @@
 package org.schabi.newpipe.settings
 
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.preference.Preference
 import org.schabi.newpipe.R
+import org.schabi.newpipe.util.external_communication.ShareUtils
 import org.schabi.newpipe.util.dearrow.DeArrowImages
 import org.schabi.newpipe.util.dearrow.DeArrowRepository
 
@@ -22,9 +21,7 @@ class DeArrowSettingsFragment : BasePreferenceFragment() {
 
         findPreference<Preference>(getString(R.string.dearrow_home_page_key))
             ?.setOnPreferenceClickListener {
-                startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.dearrow_homepage_url)))
-                )
+                ShareUtils.copyToClipboard(requireContext(), getString(R.string.dearrow_homepage_url))
                 true
             }
 

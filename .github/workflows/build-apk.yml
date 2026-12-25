@@ -5,6 +5,9 @@ on:
     branches:
       - main
       - dev
+      - feature/browser-free-native-architecture
+      - feature/muzik-qipro-redesign-2026
+      - feature/player-audio-quality-download-gallery-2026
   pull_request:
     branches:
       - main
@@ -88,6 +91,10 @@ jobs:
           fi
           grep -q 'gradle-9.5.1-' PipePipeClient/gradle/wrapper/gradle-wrapper.properties
           grep -q 'languageVersion = JavaLanguageVersion.of(25)' PipePipeExtractor/build.gradle
+
+      - name: Enforce browser-free architecture
+        shell: bash
+        run: bash scripts/check_browser_free.sh
 
       - name: Flatten PipePipe sources into repository-owned directories
         shell: bash

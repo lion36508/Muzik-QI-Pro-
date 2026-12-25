@@ -1,20 +1,13 @@
 package org.schabi.newpipe.settings;
 
-import android.content.Intent;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.util.LoginSessions;
-import org.schabi.newpipe.views.NicoNicoLoginWebViewActivity;
 
 public class NicoNicoAccountSettingsFragment extends BaseAccountSettingsFragment {
 
     @Override
     protected int getPreferenceResource() {
         return R.xml.account_settings_niconico;
-    }
-
-    @Override
-    protected Class<?> getLoginActivityClass() {
-        return NicoNicoLoginWebViewActivity.class;
     }
 
     @Override
@@ -35,13 +28,6 @@ public class NicoNicoAccountSettingsFragment extends BaseAccountSettingsFragment
     @Override
     protected boolean shouldCheckOverrideKeys() {
         return true;
-    }
-
-    @Override
-    protected void handleLoginResult(Intent data) {
-        String cookies = data.getStringExtra("cookies");
-        defaultPreferences.edit().putString(getCookiesKey(), cookies).apply();
-        onLoginSuccess();
     }
 
     @Override

@@ -1,7 +1,6 @@
 package org.schabi.newpipe.settings.custom;
 
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.TypedArray;
 import android.net.Uri;
@@ -17,6 +16,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.preference.Preference;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.util.external_communication.ShareUtils;
 
 public class SponsorBlockApiUrlPreference extends Preference {
     public SponsorBlockApiUrlPreference(final Context context, final AttributeSet attrs) {
@@ -64,8 +64,7 @@ public class SponsorBlockApiUrlPreference extends Preference {
                     final View privacyPolicyButton = helpDialogView
                             .findViewById(R.id.sponsor_block_privacy_policy_button);
                     privacyPolicyButton.setOnClickListener(v1 -> {
-                        final Intent i = new Intent(Intent.ACTION_VIEW, privacyPolicyUri);
-                        context.startActivity(i);
+                        ShareUtils.copyToClipboard(context, privacyPolicyUri.toString());
                     });
 
                     new AlertDialog.Builder(context)

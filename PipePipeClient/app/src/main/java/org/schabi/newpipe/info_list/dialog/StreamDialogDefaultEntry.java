@@ -174,7 +174,7 @@ public enum StreamDialogDefaultEntry {
                             .apply();
                     ServiceHelper.initServices(appContext);
                     Toast.makeText(
-                            appContext, R.string.recaptcha_done_button,
+                            appContext, R.string.done,
                             Toast.LENGTH_SHORT
                     ).show();
                 })

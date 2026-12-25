@@ -2155,8 +2155,6 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             throws IOException, ExtractionException {
 
         final long fetchStartedAt = System.nanoTime();
-        NewPipe.checkWebViewAvailable();
-
         final String videoId = getId();
         final Localization localization = YoutubeParsingHelper.getPlayerRequestLocalization();
         final ContentCountry contentCountry = getExtractorContentCountry();
