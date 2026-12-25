@@ -5,6 +5,8 @@ import android.os.Bundle;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import org.schabi.newpipe.extractor.ServiceList;
+
 /**
  * Compatibility bridge for preferences and settings shortcuts from older app versions.
  * Settings UI is implemented by MuzikMainActivity.
@@ -15,6 +17,13 @@ public class SettingsActivity extends AppCompatActivity {
     public static final String EXTRA_EXOPLAYER = "exoplayer";
     public static final String EXTRA_SETTINGS_SCREEN = "com.muzikqi.pro.settings.SCREEN";
     public static final String EXTRA_ACCOUNT_SERVICE_ID = "account_service_id";
+
+    /** Keep account-action routing available to the shared error resolver. */
+    public static boolean hasAccountSettings(final int serviceId) {
+        return serviceId == ServiceList.YouTube.getServiceId()
+                || serviceId == ServiceList.BiliBili.getServiceId()
+                || serviceId == ServiceList.NicoNico.getServiceId();
+    }
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
