@@ -181,10 +181,10 @@
 <string name="switch_to_main">Switch to Main</string>
 <string name="import_data_title">Import database</string>
 <string name="export_data_title">Export database</string>
-<string name="clear_cookie_title">Clear reCAPTCHA cookies</string>
+<string name="clear_cookie_title">Clear saved challenge cookies</string>
 <string name="import_data_summary">Overrides your current history, subscriptions, playlists and (optionally) settings</string>
 <string name="export_data_summary">Export history, subscriptions, playlists and settings</string>
-<string name="clear_cookie_summary_new">Clear cookies that Muzik QI Pro stores when you solve a reCAPTCHA</string>
+<string name="clear_cookie_summary_new">Clear HTTP cookies saved from supported network challenge responses.</string>
 <string name="clear_views_history_title">Clear watch history</string>
 <string name="clear_views_history_summary">Deletes the history of played streams and the playback positions</string>
 <string name="delete_view_history_alert">Delete entire watch history?</string>
@@ -1094,6 +1094,7 @@
 <string name="rotation_controls_fullscreen_title">Automatically switch fullscreen on rotation</string>
 <string name="rotation_controls_fullscreen_summary">When system auto-rotate is enabled, rotating to landscape enters fullscreen and rotating to portrait exits fullscreen</string>
 <string name="niconico_login_summary">Interactive sign-in is unavailable in browser-free mode.</string>
+<string name="challenge_cookies_cleared">Saved challenge cookies cleared</string>
 <string name="browser_free_login_unavailable">Interactive sign-in is disabled in this browser-free build.</string>
 <string name="clear_account_cookies">Clear saved account cookies</string>
 <string name="clear_account_cookies_summary">Remove provider cookies stored by Muzik QI Pro.</string>
