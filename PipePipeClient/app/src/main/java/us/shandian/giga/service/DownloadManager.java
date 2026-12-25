@@ -556,6 +556,34 @@ public class DownloadManager {
         }
     }
 
+    /**
+     * Re-evaluate pending transfers after the user changes the metered-network policy.
+     * Network callbacks do not necessarily fire when only this preference changes.
+     */
+    void refreshConnectivityPolicy() {
+        if (mLastNetworkStatus == NetworkState.Unavailable || !mSelfMissionsControl) {
+            return;
+        }
+
+        final boolean isMetered =
+                mPrefMeteredDownloads && mLastNetworkStatus == NetworkState.MeteredOperating;
+        synchronized (this) {
+            for (DownloadMission mission : mMissionsPending) {
+                if (mission.isCorrupt() || mission.isPsRunning() || mission.isFinished()) {
+                    continue;
+                }
+                if (mission.running && isMetered) {
+                    mission.pause();
+                } else if (!mission.running && !isMetered && mission.enqueued) {
+                    mission.start();
+                    if (QUEUE_LIMIT_ENABLED) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     void updateMaximumAttempts() {
         synchronized (this) {
             for (DownloadMission mission : mMissionsPending) mission.maxRetry = mPrefMaxRetry;
