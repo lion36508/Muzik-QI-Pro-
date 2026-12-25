@@ -4299,6 +4299,16 @@ private fun NowPlayingPage(
             }
 
             }
+            if (!isFullscreen && !isPictureInPicture) {
+                LyricsPanel(
+                    trackName = title,
+                    artistName = uploader,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    onSeek = { timestamp -> player.seekTo(timestamp) }
+                )
+            }
+
             val queueItems = player.playQueue?.streams.orEmpty()
             if (!isFullscreen && !isPictureInPicture && queueItems.isNotEmpty()) {
                 Text(
@@ -4326,6 +4336,98 @@ private fun NowPlayingPage(
                                 Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                                 Text(item.uploader, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsPanel(
+    trackName: String,
+    artistName: String,
+    positionMs: Long,
+    durationMs: Long,
+    onSeek: (Long) -> Unit
+) {
+    var lines by remember(trackName, artistName) {
+        mutableStateOf<List<SyncedLyricLine>>(emptyList())
+    }
+    var loading by remember(trackName, artistName) { mutableStateOf(false) }
+    var error by remember(trackName, artistName) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(trackName, artistName) {
+        if (trackName.isBlank() || trackName == "Loading video…") return@LaunchedEffect
+        loading = true
+        error = null
+        try {
+            lines = withContext(Dispatchers.IO) {
+                LyricsEngine.fetch(trackName, artistName, durationMs)
+            }
+        } catch (failure: Throwable) {
+            error = failure.localizedMessage ?: "Synced lyrics could not be loaded."
+            lines = emptyList()
+        } finally {
+            loading = false
+        }
+    }
+
+    val activeIndex = lines.indexOfLast { it.timestampMs <= positionMs }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("Synced lyrics", fontWeight = FontWeight.Bold)
+                    Text(
+                        "LRCLIB · tap a line to seek",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
+            when {
+                loading && lines.isEmpty() -> Text(
+                    "Looking for synced lyrics…",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                lines.isEmpty() -> Text(
+                    error ?: "No synced lyrics are available for this track.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 176.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    items(lines.size) { index ->
+                        val line = lines[index]
+                        TextButton(
+                            onClick = { onSeek(line.timestampMs) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                line.text,
+                                modifier = Modifier.fillMaxWidth(),
+                                color = if (index == activeIndex) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (index == activeIndex) FontWeight.ExtraBold else FontWeight.Normal,
+                                maxLines = 2
+                            )
                         }
                     }
                 }
