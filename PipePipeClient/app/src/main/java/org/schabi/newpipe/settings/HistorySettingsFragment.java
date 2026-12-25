@@ -42,7 +42,7 @@ public class HistorySettingsFragment extends BasePreferenceFragment {
         final Preference clearCookiePref = requirePreference(R.string.clear_cookie_key);
         clearCookiePref.setOnPreferenceClickListener(preference -> {
             ChallengeCookies.clear();
-            Toast.makeText(getActivity(), R.string.recaptcha_cookies_cleared,
+            Toast.makeText(getActivity(), R.string.challenge_cookies_cleared,
                     Toast.LENGTH_SHORT).show();
             clearCookiePref.setEnabled(false);
             return true;
