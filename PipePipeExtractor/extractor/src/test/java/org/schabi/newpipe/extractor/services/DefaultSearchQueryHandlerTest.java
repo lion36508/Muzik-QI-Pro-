@@ -6,9 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
-import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler;
-import org.schabi.newpipe.extractor.search.SearchExtractor;
 import org.schabi.newpipe.extractor.services.bilibili.linkHandler.BilibiliSearchQueryHandlerFactory;
 import org.schabi.newpipe.extractor.services.niconico.linkHandler.NiconicoSearchQueryHandlerFactory;
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory;
@@ -23,15 +21,17 @@ class DefaultSearchQueryHandlerTest {
     }
 
     @Test
-    void youtubeExtractorRepairsLegacyEmptyFilterHandler() throws Exception {
+    void youtubeFactoryRepairsLegacyEmptyFilterHandler() throws Exception {
         final SearchQueryHandler emptyHandler =
                 YoutubeSearchQueryHandlerFactory.getInstance()
                         .fromQuery("test", Collections.emptyList(), null);
 
-        final SearchExtractor extractor = ServiceList.YouTube.getSearchExtractor(emptyHandler);
+        final SearchQueryHandler normalized =
+                YoutubeSearchQueryHandlerFactory.getInstance()
+                        .ensureDefaultContentFilter(emptyHandler);
 
-        assertFalse(extractor.getLinkHandler().getContentFilters().isEmpty());
-        assertEquals("all", extractor.getLinkHandler().getContentFilters().get(0).getName());
+        assertFalse(normalized.getContentFilters().isEmpty());
+        assertEquals("all", normalized.getContentFilters().get(0).getName());
     }
 
     @Test
