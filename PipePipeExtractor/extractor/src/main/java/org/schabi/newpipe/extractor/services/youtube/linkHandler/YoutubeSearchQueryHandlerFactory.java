@@ -75,7 +75,7 @@ public final class YoutubeSearchQueryHandlerFactory extends SearchQueryHandlerFa
     }
 
     @Override
-    public String getUrl(final String searchString,
+    public synchronized String getUrl(final String searchString,
                          @Nonnull final List<FilterItem> selectedContentFilter,
                          final List<FilterItem> selectedSortFilter) throws ParsingException {
         searchFilters.setSelectedContentFilter(selectedContentFilter);
