@@ -23,12 +23,30 @@ data class PlayerSnapshot(
     val isPortraitVideo: Boolean = false
 )
 
+data class LocalMediaRequest(
+    val uri: String,
+    val title: String,
+    val mimeType: String
+)
+
 object MuzikPlaybackHub {
     private val mutableState = MutableStateFlow<PlayerSnapshot?>(null)
     val state: StateFlow<PlayerSnapshot?> = mutableState.asStateFlow()
 
+    private val mutableLocalMediaRequest = MutableStateFlow<LocalMediaRequest?>(null)
+    val localMediaRequest: StateFlow<LocalMediaRequest?> =
+        mutableLocalMediaRequest.asStateFlow()
+
     internal fun publish(snapshot: PlayerSnapshot?) {
         mutableState.value = snapshot
+    }
+
+    internal fun requestLocalMedia(uri: String, title: String, mimeType: String) {
+        mutableLocalMediaRequest.value = LocalMediaRequest(uri, title, mimeType)
+    }
+
+    internal fun clearLocalMediaRequest() {
+        mutableLocalMediaRequest.value = null
     }
 }
 
