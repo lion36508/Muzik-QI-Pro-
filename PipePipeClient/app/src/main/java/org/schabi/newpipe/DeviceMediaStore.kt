@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.database.Cursor
-import java.util.concurrent.TimeUnit
 
 /**
  * Read-only scanner for media already indexed by Android MediaStore.
@@ -35,6 +34,13 @@ object DeviceMediaStore {
             arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
         }
 
+    fun requestPermissions(): Array<String> =
+        (readPermissions().toList() + if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            listOf(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            emptyList()
+        }).distinct().toTypedArray()
+
     fun hasReadPermissions(context: Context): Boolean =
         readPermissions().all { permission ->
             androidx.core.content.ContextCompat.checkSelfPermission(
@@ -45,7 +51,7 @@ object DeviceMediaStore {
     fun scan(context: Context, video: Boolean): List<DeviceMediaItem> {
         val resolver = context.contentResolver
         val volumes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.getExternalVolumeNames(context).toList().ifEmpty { listOf(MediaStore.VOLUME_EXTERNAL) }
+            MediaStore.getExternalVolumeNames(context).toList().ifEmpty { listOf("external") }
         } else {
             listOf(MediaStore.VOLUME_EXTERNAL)
         }
