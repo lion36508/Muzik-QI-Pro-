@@ -103,11 +103,6 @@ class PluginAccountSettingsFragment : BaseAccountSettingsFragment() {
         }
     }
 
-    override fun handleLoginResult(data: Intent?) {
-        // The login activity already stored the cookies in the plugin's preferences.
-        onLoginSuccess()
-    }
-
     override fun performLogout() {
         accountPreferences.edit { putString(cookiesKey, "") }
         cookieAccount?.let { LoginSessions.onLogout(requireContext(), it) }
