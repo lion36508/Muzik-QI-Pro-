@@ -1459,6 +1459,14 @@ public final class Player {
         return exoPlayerIsNull() || simpleExoPlayer.getPlaybackState() == ExoPlayer.STATE_IDLE;
     }
 
+    /**
+     * Audio session used by Android's system equalizer/effect control panel.
+     * Returns 0 until the native ExoPlayer instance is available.
+     */
+    public int getAudioSessionId() {
+        return exoPlayerIsNull() ? 0 : simpleExoPlayer.getAudioSessionId();
+    }
+
     public boolean isPlaying() {
         return !exoPlayerIsNull() && simpleExoPlayer.isPlaying();
     }
