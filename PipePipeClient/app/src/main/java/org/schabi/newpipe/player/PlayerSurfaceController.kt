@@ -80,4 +80,3 @@ class PlayerSurfaceController(private val player: Player) {
         composeTextureAttached = false
     }
 }
-}
