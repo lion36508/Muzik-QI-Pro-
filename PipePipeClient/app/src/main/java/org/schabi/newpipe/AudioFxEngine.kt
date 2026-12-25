@@ -119,32 +119,8 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
             }
             setBandLevel(band.index, (gainDb * 100f).toInt())
         }
-        when (preset) {
-            AudioFxPreset.FLAT -> {
-                setBassStrength(0)
-                setVirtualizerStrength(0)
-            }
-            AudioFxPreset.DEEP_BASS -> {
-                setBassStrength(68)
-                setVirtualizerStrength(18)
-            }
-            AudioFxPreset.CLEAR_VOCALS -> {
-                setBassStrength(8)
-                setVirtualizerStrength(12)
-            }
-            AudioFxPreset.LO_FI_WARM -> {
-                setBassStrength(28)
-                setVirtualizerStrength(8)
-            }
-            AudioFxPreset.ANIME_JPOP -> {
-                setBassStrength(25)
-                setVirtualizerStrength(22)
-            }
-            AudioFxPreset.CLUB_PUNCH -> {
-                setBassStrength(82)
-                setVirtualizerStrength(38)
-            }
-        }
+        setBassStrength(preset.bassBoostPercent)
+        setVirtualizerStrength(preset.virtualizerPercent)
     }
 
     fun enableLimiter(enabled: Boolean) {
