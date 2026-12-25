@@ -19,7 +19,6 @@ import org.schabi.newpipe.extractor.exceptions.PaidContentException
 import org.schabi.newpipe.extractor.exceptions.PrivateContentException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.exceptions.VideoNotReleaseException
-import org.schabi.newpipe.extractor.exceptions.WebViewUnavailableException
 import org.schabi.newpipe.ktx.isNetworkRelated
 import org.schabi.newpipe.player.PlayerError
 import org.schabi.newpipe.settings.SettingsActivity
@@ -33,37 +32,6 @@ object ErrorResolver {
     fun retryPolicy(error: Throwable?): RetryPolicy = when (error) {
         is ContentNotAvailableException, is PrivateContentException -> RetryPolicy.NEVER
         is AccessRestrictedException -> RetryPolicy.MANUAL
-        is WebViewUnavailableException ->
-            if (error.isRetryable) RetryPolicy.AUTOMATIC else RetryPolicy.NEVER
-        else -> if (isNetworkError(error)) RetryPolicy.AUTOMATIC else RetryPolicy.MANUAL
-    }
-
-    @JvmStatic
-    @JvmOverloads
-    fun resolve(
-        throwable: Throwable?,
-        action: UserAction? = null,
-        serviceId: Int? = null
-    ): ErrorPresentation {
-        val retry = retryPolicy(throwable)
-        return when (throwable) {
-            is AntiBotException -> antiBotPresentation(retry, AntiBotHints.serviceName(throwable), throwable)
-            is AccountTerminatedException -> ErrorPresentation(
-                R.string.account_terminated, retry, Kind.CONTENT,
-                serviceName = serviceId?.let { ServiceList.getById(it)?.serviceInfo?.name },
-                explanation = throwable.message?.takeIf { it.isNotEmpty() },
-                reportable = false
-            )
-            is ContentNotAvailableException -> ErrorPresentation(
-                contentMessage(throwable), retry, Kind.CONTENT,
-                reportable = throwable.javaClass == ContentNotAvailableException::class.java
-            )
-            is AccessRestrictedException -> accessPresentation(throwable, retry, serviceId)
-            is WebViewUnavailableException -> if (throwable.isRetryable) {
-                ErrorPresentation(R.string.webview_unavailable_youtube_hint, retry, Kind.ENVIRONMENT)
-            } else {
-                ErrorPresentation(R.string.webview_provider_missing, retry, Kind.ENVIRONMENT, reportable = false)
-            }
             is EnvironmentException ->
                 ErrorPresentation(R.string.error_snackbar_message, retry, Kind.ENVIRONMENT)
             else -> when {
@@ -83,11 +51,10 @@ object ErrorResolver {
         error?.let(AntiBotHints::hintRes) ?: R.string.anti_bot_hint, retry, Kind.ANTI_BOT,
         serviceName = serviceName,
         recovery = when (error) {
-            is ReCaptchaException -> ErrorAction.Verify(error.challengeUrl)
             is AntiBotLoginRequiredException -> loginAction(error.serviceId)
             else -> null
         },
-        reportable = error !is AntiBotLoginRequiredException && error !is ReCaptchaException
+        reportable = error !is AntiBotLoginRequiredException
     )
 
     private fun playerPresentation(error: PlayerError, retry: RetryPolicy, serviceId: Int?): ErrorPresentation {
