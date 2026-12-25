@@ -1588,7 +1588,7 @@ private fun FlowHeroCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(278.dp)
+            .aspectRatio(2.05f)
             .border(
                 1.5.dp,
                 Brush.linearGradient(listOf(Color(0xFF83C9F4), Color(0xFFB8EEDB), Color(0xFFFFCBB8))),
