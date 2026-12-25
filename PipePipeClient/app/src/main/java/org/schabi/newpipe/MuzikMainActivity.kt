@@ -39,6 +39,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
@@ -59,6 +64,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -441,11 +447,15 @@ private fun MuzikMark(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Round)
         )
         val wave = Path().apply {
-            moveTo(14.dp.toPx(), 19.dp.toPx())
-            cubicTo(18.dp.toPx(), 11.dp.toPx(), 21.dp.toPx(), 27.dp.toPx(), 25.dp.toPx(), 19.dp.toPx())
-            cubicTo(28.dp.toPx(), 14.dp.toPx(), 30.dp.toPx(), 15.dp.toPx(), 34.dp.toPx(), 19.dp.toPx())
-            moveTo(24.dp.toPx(), 24.dp.toPx())
-            cubicTo(27.dp.toPx(), 21.dp.toPx(), 29.dp.toPx(), 21.dp.toPx(), 34.dp.toPx(), 24.dp.toPx())
+            // Sharp Q tail, followed by three slim sound-wave bars.
+            moveTo(23.dp.toPx(), 23.dp.toPx())
+            lineTo(34.dp.toPx(), 34.dp.toPx())
+            moveTo(13.dp.toPx(), 19.dp.toPx())
+            lineTo(13.dp.toPx(), 25.dp.toPx())
+            moveTo(20.dp.toPx(), 14.dp.toPx())
+            lineTo(20.dp.toPx(), 30.dp.toPx())
+            moveTo(27.dp.toPx(), 19.dp.toPx())
+            lineTo(27.dp.toPx(), 25.dp.toPx())
         }
         drawPath(wave, markBrush, style = Stroke(width = stroke, cap = StrokeCap.Round))
     }
@@ -543,6 +553,9 @@ private fun MuzikTopBar(
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
+                    if (snapshot?.isPlaying == true) {
+                        PlayerWaveform()
+                    }
                     IconButton(onClick = onTogglePlayback, enabled = snapshot != null) {
                         Icon(
                             if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -565,6 +578,38 @@ private fun MuzikTopBar(
         IconButton(onClick = onOpenSettings) {
             Icon(Icons.Default.Settings, contentDescription = "Settings", tint = toolbarContent)
         }
+    }
+}
+
+@Composable
+private fun PlayerWaveform() {
+    val transition = rememberInfiniteTransition(label = "muzik-island-wave")
+    val first by transition.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(430), RepeatMode.Reverse),
+        label = "wave-a"
+    )
+    val second by transition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(510), RepeatMode.Reverse),
+        label = "wave-b"
+    )
+    val third by transition.animateFloat(
+        initialValue = 0.40f,
+        targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(tween(470), RepeatMode.Reverse),
+        label = "wave-c"
+    )
+    Row(
+        modifier = Modifier.height(22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(Modifier.width(2.dp).height(18.dp * first).clip(RoundedCornerShape(2.dp)).background(Color(0xFF10B981)))
+        Box(Modifier.width(2.dp).height(18.dp * second).clip(RoundedCornerShape(2.dp)).background(Color(0xFF38BDF8)))
+        Box(Modifier.width(2.dp).height(18.dp * third).clip(RoundedCornerShape(2.dp)).background(Color(0xFFF472B6)))
     }
 }
 
