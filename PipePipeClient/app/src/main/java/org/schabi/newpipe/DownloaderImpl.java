@@ -144,16 +144,34 @@ public final class DownloaderImpl extends Downloader {
         final OkHttpClient dohClient = baseClient.newBuilder()
                 .dns(Dns.SYSTEM)
                 .build();
-        final Dns bilibiliDoh = new DnsOverHttps.Builder()
+        final Dns cloudflareBilibiliDoh = new DnsOverHttps.Builder()
                 .client(dohClient)
                 .url(HttpUrl.get("https://cloudflare-dns.com/dns-query"))
                 .bootstrapDnsHosts(
                         byteAddress(1, 1, 1, 1),
                         byteAddress(1, 0, 0, 1))
                 .build();
+        final Dns googleBilibiliDoh = new DnsOverHttps.Builder()
+                .client(dohClient)
+                .url(HttpUrl.get("https://dns.google/dns-query"))
+                .bootstrapDnsHosts(
+                        byteAddress(8, 8, 8, 8),
+                        byteAddress(8, 8, 4, 4))
+                .build();
+        final Dns bilibiliDohWithFailover = hostname -> {
+            try {
+                final List<InetAddress> cloudflare = cloudflareBilibiliDoh.lookup(hostname);
+                if (cloudflare != null && !cloudflare.isEmpty()) {
+                    return cloudflare;
+                }
+            } catch (final UnknownHostException ignored) {
+                // Try Google's resolver before falling back to the device DNS.
+            }
+            return googleBilibiliDoh.lookup(hostname);
+        };
 
         this.client = baseClient.newBuilder()
-                .dns(new BilibiliScopedDns(originalDns, bilibiliDoh))
+                .dns(new BilibiliScopedDns(originalDns, bilibiliDohWithFailover))
                 .build();
         this.mCookies = new ConcurrentHashMap<>();
     }
