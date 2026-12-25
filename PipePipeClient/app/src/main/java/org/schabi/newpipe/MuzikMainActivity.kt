@@ -2671,7 +2671,7 @@ private fun SearchPage(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("Movie trailers", "Music", "Live", "Sports").forEach { suggestion ->
+                    listOf("Music", "Gaming", "Technology", "Science", "Education", "Sports", "Podcasts", "Live", "Documentaries", "News", "Travel", "Movie trailers").forEach { suggestion ->
                         AssistChip(
                             onClick = { query = suggestion; submitSearch(suggestion) },
                             label = { Text(suggestion) }
