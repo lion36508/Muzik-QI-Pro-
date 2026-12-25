@@ -114,7 +114,7 @@ fun GigaDownloadQualitySheet(
     }
     val availableVideoHeights = remember(videoStreams) {
         videoStreams.mapNotNull { stream ->
-            resolutionHeight(stream.resolution.orEmpty())
+            if (stream.format != null) resolutionHeight(stream.resolution.orEmpty()) else null
         }.distinct().sortedDescending()
     }
 
@@ -337,8 +337,12 @@ private fun startGigaMission(
         .trim()
         .take(96)
         .ifBlank { if (kind == 'a') "Muzik audio" else "Muzik video" }
-    val mime = if (kind == 'a') format.mimeType.ifBlank { "audio/mp4" } else {
-        if (secondary == null) format.mimeType.ifBlank { "video/mp4" } else "video/mp4"
+    val mime = if (kind == 'a') {
+        format.mimeType.ifBlank { "audio/mp4" }
+    } else {
+        format.mimeType.ifBlank {
+            if (format == MediaFormat.MPEG_4) "video/mp4" else "video/webm"
+        }
     }
     val storage = mainStorage.createUniqueFile("$safeName.$extension", mime)
         ?: throw IOException("Could not create the destination file.")
