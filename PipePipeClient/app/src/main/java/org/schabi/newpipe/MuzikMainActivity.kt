@@ -699,6 +699,8 @@ private fun MuzikApplication(
     var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
     var playerFullscreen by rememberSaveable { mutableStateOf(false) }
     var playerReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
+    var showAudioFx by rememberSaveable { mutableStateOf(false) }
+    var audioFxSessionId by rememberSaveable { mutableStateOf(0) }
     var deviceMediaUri by rememberSaveable { mutableStateOf("") }
     var deviceMediaTitle by rememberSaveable { mutableStateOf("") }
     var deviceMediaSubtitle by rememberSaveable { mutableStateOf("") }
@@ -837,23 +839,12 @@ private fun MuzikApplication(
                     onTogglePlayback = { observedPlayer?.playPause() },
                     onOpenSearch = { tab = MuzikTab.SEARCH },
                     onOpenEqualizer = {
-                        val audioSessionId = observedPlayer?.audioSessionId ?: 0
-                        if (audioSessionId <= 0) {
-                            Toast.makeText(context, "Start audio playback to open the equalizer.", Toast.LENGTH_SHORT).show()
+                        val sessionId = observedPlayer?.audioSessionId ?: 0
+                        if (sessionId <= 0) {
+                            Toast.makeText(context, "Start audio playback to connect the DSP.", Toast.LENGTH_SHORT).show()
                         } else {
-                            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-                                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
-                                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                            }
-                            if (intent.resolveActivity(context.packageManager) != null) {
-                                runCatching { context.startActivity(intent) }
-                                    .onFailure {
-                                        Toast.makeText(context, "No compatible equalizer panel is available.", Toast.LENGTH_SHORT).show()
-                                    }
-                            } else {
-                                Toast.makeText(context, "This device does not provide a system equalizer panel.", Toast.LENGTH_SHORT).show()
-                            }
+                            audioFxSessionId = sessionId
+                            showAudioFx = true
                         }
                     },
                     onToggleTheme = onToggleTheme,
@@ -1018,6 +1009,12 @@ private fun MuzikApplication(
                 )
             }
         }
+    }
+    if (showAudioFx) {
+        AudioFxPanel(
+            audioSessionId = audioFxSessionId,
+            onDismiss = { showAudioFx = false }
+        )
     }
 }
 
