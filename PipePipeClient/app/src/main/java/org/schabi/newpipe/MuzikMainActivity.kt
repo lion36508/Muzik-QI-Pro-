@@ -1809,6 +1809,24 @@ private fun HomePage(
     onOpenDeviceMedia: () -> Unit
 ) {
     val context = LocalContext.current
+    val mediaPermissionPreferences = remember(context) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+    }
+    var showMediaPermissionIntro by rememberSaveable { mutableStateOf(false) }
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        mediaPermissionPreferences.edit()
+            .putBoolean("muzik_media_access_prompted", true)
+            .apply()
+    }
+    LaunchedEffect(context) {
+        if (!DeviceMediaStore.hasReadPermissions(context)
+            && !mediaPermissionPreferences.getBoolean("muzik_media_access_prompted", false)
+        ) {
+            showMediaPermissionIntro = true
+        }
+    }
     var quickQuery by rememberSaveable { mutableStateOf("") }
     var linkQuery by rememberSaveable { mutableStateOf("") }
     var quickSearchServiceId by rememberSaveable { mutableStateOf(-1) }
@@ -2558,6 +2576,57 @@ private fun HomePage(
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
+    }
+
+    if (showMediaPermissionIntro) {
+        AlertDialog(
+            onDismissRequest = {
+                showMediaPermissionIntro = false
+                mediaPermissionPreferences.edit()
+                    .putBoolean("muzik_media_access_prompted", true)
+                    .apply()
+            },
+            icon = {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Icon(
+                        Icons.Default.VideoLibrary,
+                        contentDescription = null,
+                        modifier = Modifier.padding(13.dp).size(34.dp)
+                    )
+                }
+            },
+            title = { Text("Access your phone media") },
+            text = {
+                Text(
+                    "Allow Muzik to list and play music and videos stored on this device. Your media stays on your phone and is not uploaded."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showMediaPermissionIntro = false
+                        mediaPermissionPreferences.edit()
+                            .putBoolean("muzik_media_access_prompted", true)
+                            .apply()
+                        mediaPermissionLauncher.launch(DeviceMediaStore.requestPermissions())
+                    }
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showMediaPermissionIntro = false
+                        mediaPermissionPreferences.edit()
+                            .putBoolean("muzik_media_access_prompted", true)
+                            .apply()
+                    }
+                ) { Text("Not now") }
+            }
+        )
     }
 }
 private fun serviceIdForDefault(): Int = ServiceList.YouTube.serviceId
