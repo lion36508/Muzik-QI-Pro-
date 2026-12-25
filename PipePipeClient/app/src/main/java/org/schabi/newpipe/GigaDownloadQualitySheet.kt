@@ -8,8 +8,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.net.Uri
 import android.os.IBinder
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,7 +71,6 @@ fun GigaDownloadQualitySheet(
     var binder by remember { mutableStateOf<DownloadManagerService.DownloadManagerBinder?>(null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var pendingQuality by remember { mutableStateOf<String?>(null) }
 
     val connection = remember(context) {
         object : ServiceConnection {
@@ -113,44 +110,6 @@ fun GigaDownloadQualitySheet(
         candidates
     }
 
-    val folderPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        val quality = pendingQuality
-        pendingQuality = null
-        if (uri == null || quality == null) {
-            message = "No download folder was selected."
-        } else {
-            scope.launch {
-                loading = true
-                try {
-                    val directory = withContext(Dispatchers.IO) {
-                        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                        runCatching {
-                            context.contentResolver.takePersistableUriPermission(uri, flags)
-                        }
-                        val isAudio = quality == "Music Best Audio"
-                        val tag = if (isAudio) DownloadManager.TAG_AUDIO else DownloadManager.TAG_VIDEO
-                        val prefKey = context.getString(
-                            if (isAudio) R.string.download_path_audio_key else R.string.download_path_video_key
-                        )
-                        PreferenceManager.getDefaultSharedPreferences(context).edit()
-                            .putString(prefKey, uri.toString())
-                            .apply()
-                        StoredDirectoryHelper(context, uri, tag)
-                    }
-                    startGigaMission(context, info, quality, directory, audioStreams, videoStreams)
-                    message = "Download added to Giga. Track progress in Library → Downloads."
-                } catch (failure: Throwable) {
-                    message = failure.localizedMessage ?: "Could not create the download in that folder."
-                } finally {
-                    loading = false
-                }
-            }
-        }
-    }
-
     fun beginDownload(quality: String) {
         if (binder == null) {
             message = "Download manager is connecting. Retry in a moment."
@@ -159,8 +118,7 @@ fun GigaDownloadQualitySheet(
         val isAudio = quality == "Music Best Audio"
         val existing = if (isAudio) binder?.mainStorageAudio else binder?.mainStorageVideo
         if (existing == null) {
-            pendingQuality = quality
-            folderPicker.launch(null)
+            message = "Muzik's managed download folder is unavailable. Restart the app and retry."
             return
         }
         scope.launch {
@@ -229,7 +187,7 @@ fun GigaDownloadQualitySheet(
                 }
                 if (binder != null) {
                     Text(
-                        "The selected folder is saved separately for audio and video. Giga handles transfer, muxing, retry and pause/resume.",
+                        "Muzik stores audio and video in its app-managed Music and Movies folders. Giga handles transfer, muxing, retry and pause/resume.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
