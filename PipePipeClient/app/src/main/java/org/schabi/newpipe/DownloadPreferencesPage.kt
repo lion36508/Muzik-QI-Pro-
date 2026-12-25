@@ -37,7 +37,14 @@ fun DownloadPreferencesPage(modifier: Modifier, onBack: () -> Unit) {
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     val audioKey = remember(context) { context.getString(R.string.download_path_audio_key) }
     val videoKey = remember(context) { context.getString(R.string.download_path_video_key) }
-    var wifiOnly by remember { mutableStateOf(preferences.getBoolean("muzik_download_wifi_only", false)) }
+    val crossNetworkKey = remember(context) { context.getString(R.string.downloads_cross_network) }
+    // The existing Giga service uses downloads_cross_network to decide whether it may
+    // continue on a metered network. Keep the new UI and the legacy manager on one policy.
+    var wifiOnly by remember {
+        mutableStateOf(
+            preferences.getBoolean("muzik_download_wifi_only", !preferences.getBoolean(crossNetworkKey, false))
+        )
+    }
     var threads by remember { mutableStateOf(preferences.getInt("muzik_download_threads", 3).coerceIn(1, 3)) }
     var audioFolder by remember { mutableStateOf(preferences.getString(audioKey, null)) }
     var videoFolder by remember { mutableStateOf(preferences.getString(videoKey, null)) }
@@ -96,7 +103,10 @@ fun DownloadPreferencesPage(modifier: Modifier, onBack: () -> Unit) {
                         checked = wifiOnly,
                         onCheckedChange = {
                             wifiOnly = it
-                            preferences.edit().putBoolean("muzik_download_wifi_only", it).apply()
+                            preferences.edit()
+                                .putBoolean("muzik_download_wifi_only", it)
+                                .putBoolean(crossNetworkKey, !it)
+                                .apply()
                         }
                     )
                 }
