@@ -5165,10 +5165,28 @@ private fun NowPlayingPage(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                TextureVideoSurface(
-                    player = player, aspectRatio = videoAspectRatio,
-                    zoomMode = zoomMode, modifier = Modifier.fillMaxSize()
-                )
+                if (audioOnlyMode) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                            .background(Brush.linearGradient(listOf(Color(0xFF16263F), Color(0xFF38244C), Color(0xFF713653)))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.LibraryMusic, contentDescription = null,
+                                tint = Color.White, modifier = Modifier.size(56.dp))
+                            Text("AUDIO ONLY", color = Color.White, fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleLarge)
+                            Text(title, color = Color.White.copy(alpha = 0.82f), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    TextureVideoSurface(
+                        player = player, aspectRatio = videoAspectRatio,
+                        zoomMode = zoomMode, modifier = Modifier.fillMaxSize()
+                    )
+                }
 
                 if (!isPictureInPicture && fullscreenControlsVisible) {
                     Column(Modifier.fillMaxSize()) {
@@ -5299,8 +5317,19 @@ private fun NowPlayingPage(
                     }).clip(RoundedCornerShape(18.dp)).background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
-                    TextureVideoSurface(player, videoAspectRatio, zoomMode, Modifier.fillMaxSize())
-                    if (!isPictureInPicture) {
+                    if (audioOnlyMode) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.LibraryMusic, contentDescription = null,
+                                tint = Color.White, modifier = Modifier.size(54.dp))
+                            Text("AUDIO ONLY", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                        }
+                    } else {
+                        TextureVideoSurface(player, videoAspectRatio, zoomMode, Modifier.fillMaxSize())
+                    }
+                    if (!isPictureInPicture && !audioOnlyMode) {
                         IconButton(
                             onClick = { onFullscreenChange(true); fullscreenControlsVisible = true },
                             modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
@@ -5497,6 +5526,14 @@ private fun NowPlayingPage(
                         }
                     }
                 }
+            }
+        }
+        if (showDownloadSheet) {
+            currentStreamInfo?.let { info ->
+                GigaDownloadQualitySheet(
+                    info = info,
+                    onDismiss = { showDownloadSheet = false }
+                )
             }
         }
     }
