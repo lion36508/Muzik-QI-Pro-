@@ -5358,19 +5358,12 @@ private fun NowPlayingPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box {
-                            OutlinedButton(onClick = { speedMenuExpanded = true }) {
-                                Text("Speed · ${"%.2f".format(player.playbackSpeed)}×")
-                            }
-                            DropdownMenu(expanded = speedMenuExpanded,
-                                onDismissRequest = { speedMenuExpanded = false }) {
-                                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
-                                    DropdownMenuItem(text = { Text("${speed}×") }, onClick = {
-                                        player.setPlaybackSpeed(speed)
-                                        speedMenuExpanded = false
-                                    })
-                                }
-                            }
+                        Button(
+                            onClick = { showDownloadSheet = true },
+                            enabled = currentStreamInfo != null
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Text(" Download")
                         }
                         Box {
                             OutlinedButton(onClick = { sleepMenuExpanded = true }) { Text("Sleep timer") }
@@ -5429,12 +5422,19 @@ private fun NowPlayingPage(
                                 }
                             }
                         }
-                        OutlinedButton(
-                            onClick = { showDownloadSheet = true },
-                            enabled = currentStreamInfo != null
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Text(" Download")
+                        Box {
+                            OutlinedButton(onClick = { speedMenuExpanded = true }) {
+                                Text("Speed · ${"%.2f".format(player.playbackSpeed)}×")
+                            }
+                            DropdownMenu(expanded = speedMenuExpanded,
+                                onDismissRequest = { speedMenuExpanded = false }) {
+                                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                                    DropdownMenuItem(text = { Text("${speed}×") }, onClick = {
+                                        player.setPlaybackSpeed(speed)
+                                        speedMenuExpanded = false
+                                    })
+                                }
+                            }
                         }
                         Text(if (zoomMode) "Zoom" else "Fit", color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable { zoomMode = !zoomMode }
