@@ -489,7 +489,6 @@
                 android:taskAffinity=""
                 android:excludeFromRecents="true"/>
 
-        <!-- opting out of sending metrics to Google in Android System WebView -->
 <!-- see https://github.com/TeamNewPipe/NewPipe/issues/3947 -->
         <!-- Version < 3.0. DeX Mode and Screen Mirroring support -->
         <meta-data android:name="com.samsung.android.keepalive.density" android:value="true"/>
