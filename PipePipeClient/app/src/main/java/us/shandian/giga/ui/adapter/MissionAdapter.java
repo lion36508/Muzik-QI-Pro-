@@ -39,6 +39,7 @@ import androidx.recyclerview.widget.RecyclerView.ViewHolder;
 import com.google.android.material.snackbar.Snackbar;
 
 import org.schabi.newpipe.BuildConfig;
+import org.schabi.newpipe.MuzikMainActivity;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.extractor.NewPipe;
@@ -74,9 +75,7 @@ import us.shandian.giga.ui.common.ProgressDrawable;
 import us.shandian.giga.util.Utility;
 
 import static android.content.Intent.FLAG_ACTIVITY_NEW_TASK;
-import static android.content.Intent.FLAG_GRANT_PREFIX_URI_PERMISSION;
 import static android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION;
-import static org.schabi.newpipe.util.external_communication.ShareUtils.openAppChooser;
 import static us.shandian.giga.get.DownloadMission.ERROR_CONNECT_HOST;
 import static us.shandian.giga.get.DownloadMission.ERROR_FILE_CREATION;
 import static us.shandian.giga.get.DownloadMission.ERROR_HTTP_NO_CONTENT;
@@ -358,32 +357,24 @@ public class MissionAdapter extends Adapter<ViewHolder> implements Handler.Callb
     private void viewWithFileProvider(Mission mission) {
         if (checkInvalidFile(mission)) return;
 
-        String mimeType = resolveMimeType(mission);
-
-        if (BuildConfig.DEBUG)
-            Log.v(TAG, "Mime: " + mimeType + " package: " + BuildConfig.APPLICATION_ID + ".provider");
-
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(resolveShareableUri(mission), mimeType);
-        intent.addFlags(FLAG_GRANT_READ_URI_PERMISSION);
-
-        intent.addFlags(FLAG_GRANT_PREFIX_URI_PERMISSION);
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.M) {
-            intent.addFlags(FLAG_ACTIVITY_NEW_TASK);
+        final String mimeType = resolveMimeType(mission);
+        if (!mimeType.startsWith("video/") && !mimeType.startsWith("audio/")) {
+            Toast.makeText(mContext, R.string.toast_no_player, Toast.LENGTH_LONG).show();
+            return;
         }
 
+        final Intent intent = new Intent(mContext, MuzikMainActivity.class);
+        intent.putExtra(MuzikMainActivity.EXTRA_OPEN_DEVICE_MEDIA_URI,
+                resolveShareableUri(mission).toString());
+        intent.putExtra(MuzikMainActivity.EXTRA_OPEN_DEVICE_MEDIA_TITLE,
+                mission.storage.getName());
+        intent.putExtra(MuzikMainActivity.EXTRA_OPEN_DEVICE_MEDIA_MIME_TYPE, mimeType);
+        intent.addFlags(FLAG_ACTIVITY_NEW_TASK | FLAG_GRANT_READ_URI_PERMISSION);
 
         try {
-            // First try to open with the default browser
             mContext.startActivity(intent);
-        } catch (ActivityNotFoundException e1) {
-            try {
-                // If no direct handler, try the app chooser
-                openAppChooser(mContext, intent, true);
-            } catch (ActivityNotFoundException e2) {
-                // If even the app chooser fails, show error and return false
-                Toast.makeText(mContext, R.string.toast_no_player, Toast.LENGTH_LONG).show();
-            }
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(mContext, R.string.toast_no_player, Toast.LENGTH_LONG).show();
         }
     }
 
