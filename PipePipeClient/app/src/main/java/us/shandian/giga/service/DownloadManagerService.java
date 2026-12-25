@@ -14,6 +14,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
 import android.net.NetworkRequest;
 import android.net.Uri;
@@ -66,6 +67,7 @@ import static org.schabi.newpipe.BuildConfig.DEBUG;
 public class DownloadManagerService extends Service {
 
     private static final String TAG = "DownloadManagerService";
+    private static final String PREF_WIFI_ONLY = "muzik_download_wifi_only";
 
     public static final int MESSAGE_RUNNING = 0;
     public static final int MESSAGE_PAUSED = 1;
@@ -195,6 +197,7 @@ public class DownloadManagerService extends Service {
         mPrefs.registerOnSharedPreferenceChangeListener(mPrefChangeListener);
 
         handlePreferenceChange(mPrefs, getString(R.string.downloads_cross_network));
+        handlePreferenceChange(mPrefs, PREF_WIFI_ONLY);
         handlePreferenceChange(mPrefs, getString(R.string.downloads_maximum_retry));
 
         mLock = new LockManager(this);
@@ -331,13 +334,27 @@ public class DownloadManagerService extends Service {
         } else {
             boolean connected = info.isConnected();
             boolean metered = mConnectivityManager.isActiveNetworkMetered();
+            boolean wifi;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network activeNetwork = mConnectivityManager.getActiveNetwork();
+                NetworkCapabilities capabilities = activeNetwork == null
+                        ? null : mConnectivityManager.getNetworkCapabilities(activeNetwork);
+                wifi = capabilities != null
+                        && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            } else {
+                wifi = info.getType() == ConnectivityManager.TYPE_WIFI;
+            }
 
-            if (connected)
-                status = metered ? NetworkState.MeteredOperating : NetworkState.Operating;
-            else
+            if (!connected) {
                 status = NetworkState.Unavailable;
+            } else if (wifi) {
+                status = metered ? NetworkState.WifiMeteredOperating : NetworkState.WifiOperating;
+            } else {
+                status = metered ? NetworkState.MeteredOperating : NetworkState.Operating;
+            }
 
-            Log.i(TAG, "Active network [connected=" + connected + " metered=" + metered + "] " + info.toString());
+            Log.i(TAG, "Active network [connected=" + connected + " wifi=" + wifi
+                    + " metered=" + metered + "] " + info.toString());
         }
 
         if (mManager == null) return;// avoid race-conditions while the service is starting
@@ -355,6 +372,9 @@ public class DownloadManagerService extends Service {
             mManager.updateMaximumAttempts();
         } else if (key.equals(getString(R.string.downloads_cross_network))) {
             mManager.mPrefMeteredDownloads = prefs.getBoolean(key, false);
+            mManager.refreshConnectivityPolicy();
+        } else if (PREF_WIFI_ONLY.equals(key)) {
+            mManager.mPrefWifiOnlyDownloads = prefs.getBoolean(key, false);
             mManager.refreshConnectivityPolicy();
         } else if (key.equals(getString(R.string.download_path_video_key))) {
             mManager.mMainStorageVideo = loadMainVideoStorage();
