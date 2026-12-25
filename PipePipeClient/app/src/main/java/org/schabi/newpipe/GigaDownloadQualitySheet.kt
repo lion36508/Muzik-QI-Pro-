@@ -140,12 +140,18 @@ fun GigaDownloadQualitySheet(
                         }
                         val isAudio = quality == "Music Best Audio"
                         val tag = if (isAudio) DownloadManager.TAG_AUDIO else DownloadManager.TAG_VIDEO
-                        val prefKey = context.getString(
-                            if (isAudio) R.string.download_path_audio_key else R.string.download_path_video_key
-                        )
-                        PreferenceManager.getDefaultSharedPreferences(context).edit()
-                            .putString(prefKey, uri.toString())
-                            .apply()
+                        val audioPrefKey = context.getString(R.string.download_path_audio_key)
+                        val videoPrefKey = context.getString(R.string.download_path_video_key)
+                        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+                        val selectedPrefKey = if (isAudio) audioPrefKey else videoPrefKey
+                        val otherPrefKey = if (isAudio) videoPrefKey else audioPrefKey
+                        val editor = preferences.edit().putString(selectedPrefKey, uri.toString())
+                        // Use the first chosen folder for both media types by default.
+                        // Keep an existing, separately configured folder untouched.
+                        if (preferences.getString(otherPrefKey, null).isNullOrBlank()) {
+                            editor.putString(otherPrefKey, uri.toString())
+                        }
+                        editor.apply()
                         StoredDirectoryHelper(context, uri, tag)
                     }
                     startGigaMission(context, info, quality, directory, audioStreams, videoStreams)
@@ -165,8 +171,9 @@ fun GigaDownloadQualitySheet(
             return
         }
         val isAudio = quality == "Music Best Audio"
-        val existing = if (isAudio) binder?.mainStorageAudio else binder?.mainStorageVideo
-        if (existing == null) {
+        val preferredStorage = if (isAudio) binder?.mainStorageAudio else binder?.mainStorageVideo
+        val fallbackStorage = if (isAudio) binder?.mainStorageVideo else binder?.mainStorageAudio
+        if (preferredStorage == null && fallbackStorage == null) {
             pendingQuality = quality
             folderPicker.launch(null)
             return
@@ -175,8 +182,20 @@ fun GigaDownloadQualitySheet(
             loading = true
             message = null
             try {
+                val existing = preferredStorage ?: withContext(Dispatchers.IO) {
+                    val fallback = checkNotNull(fallbackStorage)
+                    val uri = fallback.uri
+                    val tag = if (isAudio) DownloadManager.TAG_AUDIO else DownloadManager.TAG_VIDEO
+                    val prefKey = context.getString(
+                        if (isAudio) R.string.download_path_audio_key else R.string.download_path_video_key
+                    )
+                    PreferenceManager.getDefaultSharedPreferences(context).edit()
+                        .putString(prefKey, uri.toString())
+                        .apply()
+                    StoredDirectoryHelper(context, uri, tag)
+                }
                 startGigaMission(context, info, quality, existing, audioStreams, videoStreams)
-                message = "Download added to Giga. Track progress in Library → Downloads."
+                message = "Download added to Giga. Reusing your saved download folder."
             } catch (failure: Throwable) {
                 message = failure.localizedMessage ?: "The selected stream could not be queued."
             } finally {
