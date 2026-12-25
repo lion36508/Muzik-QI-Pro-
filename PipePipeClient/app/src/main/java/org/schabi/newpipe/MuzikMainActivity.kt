@@ -858,7 +858,12 @@ private fun MuzikApplication() {
                 imageLoader = imageLoader,
                 searchState = searchState,
                 serviceId = serviceId,
-                onServiceChanged = { serviceId = it },
+                onServiceChanged = {
+                    serviceId = it
+                    if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
+                        shellPreferences.edit().putInt("muzik_last_service_id", it).apply()
+                    }
+                },
                 initialQuery = pendingQuery,
                 onQueryConsumed = { pendingQuery = "" },
                 onOpenDetail = { url ->
@@ -1413,6 +1418,7 @@ private fun HomePage(
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
     val homeScope = rememberCoroutineScope()
+    val searchEngines = remember { availableSearchEngines() }
     var feed by homeState.feed
     var loading by homeState.loading
     var loadingMore by homeState.loadingMore
@@ -1582,8 +1588,13 @@ private fun HomePage(
                         onClick = { onSearch(-1, "Music") },
                         label = { Text("Music") }
                     )
-                    FilterChip(selected = serviceId == ServiceList.YouTube.serviceId, onClick = { onServiceChanged(ServiceList.YouTube.serviceId) }, label = { Text("YouTube") })
-                    FilterChip(selected = serviceId == ServiceList.BiliBili.serviceId, onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) }, label = { Text("Bilibili") })
+                    searchEngines.forEach { service ->
+                        FilterChip(
+                            selected = serviceId == service.serviceId,
+                            onClick = { onServiceChanged(service.serviceId) },
+                            label = { Text(service.serviceInfo.name, maxLines = 1) }
+                        )
+                    }
                 }
                 AssistChip(
                     onClick = onOpenPlatforms,
@@ -1711,6 +1722,15 @@ private fun ServiceCard(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+private fun availableSearchEngines(): List<StreamingService> =
+    ServiceList.all().filter { service ->
+        runCatching {
+            service.searchQHFactory?.availableContentFilter
+                ?.filterGroups
+                ?.any { group -> group.filterItems.isNotEmpty() } == true
+        }.getOrDefault(false)
+    }
+
 @Composable
 private fun SearchPage(
     modifier: Modifier,
@@ -1726,6 +1746,7 @@ private fun SearchPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    val searchEngines = remember { availableSearchEngines() }
     var recentSearches by rememberSaveable {
         mutableStateOf(
             if (preferences.getBoolean("muzik_save_search_history", true)) {
@@ -1756,16 +1777,15 @@ private fun SearchPage(
     }
 
     fun createSearchHandler(selected: StreamingService, term: String): SearchQueryHandler {
-        val defaultFilter = selected.searchQHFactory.availableContentFilter
+        val factory = selected.searchQHFactory
+            ?: throw IllegalStateException(selected.serviceInfo.name + " does not provide search.")
+        val defaultFilter = factory.availableContentFilter
             ?.filterGroups
             ?.firstOrNull { group -> group.filterItems.isNotEmpty() }
             ?.filterItems
             ?.firstOrNull()
-        return if (defaultFilter != null) {
-            selected.searchQHFactory.fromQuery(term, listOf(defaultFilter), null)
-        } else {
-            selected.searchQHFactory.fromQuery(term)
-        }
+            ?: throw IllegalStateException(selected.serviceInfo.name + " does not expose a default search category.")
+        return factory.fromQuery(term, listOf(defaultFilter), null)
     }
 
     DisposableEffect(searchState) {
@@ -1820,7 +1840,7 @@ private fun SearchPage(
                     if (searchServiceId == -1) {
                         // "Music" is the combined native feed for the two supported built-in
                         // providers shown in the search picker, not every installed plugin.
-                        val services = listOf(ServiceList.YouTube, ServiceList.BiliBili)
+                        val services = searchEngines
                         val serviceResults = coroutineScope {
                             services.map { selected ->
                                 async {
@@ -1967,10 +1987,19 @@ private fun SearchPage(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(selected = serviceId == -1, onClick = { onServiceChanged(-1) }, label = { Text("Music") })
-                FilterChip(selected = serviceId == ServiceList.YouTube.serviceId, onClick = { onServiceChanged(ServiceList.YouTube.serviceId) }, label = { Text("YouTube") })
-                FilterChip(selected = serviceId == ServiceList.BiliBili.serviceId, onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) }, label = { Text("Bilibili") })
-                AssistChip(onClick = onOpenPlatforms, label = { Text("＋ Platforms") })
+                FilterChip(
+                    selected = serviceId == -1,
+                    onClick = { onServiceChanged(-1) },
+                    label = { Text("All sources") }
+                )
+                searchEngines.forEach { service ->
+                    FilterChip(
+                        selected = serviceId == service.serviceId,
+                        onClick = { onServiceChanged(service.serviceId) },
+                        label = { Text(service.serviceInfo.name, maxLines = 1) }
+                    )
+                }
+                AssistChip(onClick = onOpenPlatforms, label = { Text("＋ Add platforms") })
             }
         }
 
@@ -2480,7 +2509,7 @@ private fun userFacingError(context: Context, error: Throwable, fallbackResource
         if (rootMessage == null && message != null) rootMessage = message
         when (cause) {
             is UnknownHostException ->
-                return "The server could not be found. Check your internet or DNS connection, then retry."
+                return "The server could not be found. Check your internet connection, then retry."
             is SocketTimeoutException ->
                 return "The connection timed out. Check your network and try again."
             is ConnectException ->
@@ -2494,16 +2523,17 @@ private fun userFacingError(context: Context, error: Throwable, fallbackResource
     }
 
     val detail = rootMessage.orEmpty()
-    when {
-        if (detail.contains("contentFilters", ignoreCase = true)) {
-            return "This platform did not provide its default search category. Muzik uses the default category; tap Retry to search again."
-        }
-        Regex("\\b429\\b").containsMatchIn(detail) ->
-            return "The platform is temporarily rate-limiting requests. Wait a moment, then retry."
-        Regex("\\b403\\b").containsMatchIn(detail) ->
-            return "The platform refused this search request. Try again later or switch platforms."
-        Regex("\\b400\\b").containsMatchIn(detail) ->
-            return "The platform rejected this search request. Try a shorter search phrase."
+    if (detail.contains("contentFilters", ignoreCase = true)) {
+        return "The search provider did not supply its default category. Muzik applies the provider default; tap Retry."
+    }
+    if (detail.contains("429")) {
+        return "The platform is temporarily rate-limiting requests. Wait a moment, then retry."
+    }
+    if (detail.contains("403")) {
+        return "The platform refused this search request. Try again later or switch platforms."
+    }
+    if (detail.contains("400")) {
+        return "The platform rejected this search request. Try a shorter search phrase."
     }
     return detail.ifBlank { context.getString(fallbackResource) }
 }
