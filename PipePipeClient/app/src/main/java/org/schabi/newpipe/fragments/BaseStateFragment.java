@@ -16,7 +16,6 @@ import org.schabi.newpipe.error.ErrorImpact;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorPanelHelper;
 import org.schabi.newpipe.error.ErrorUtil;
-import org.schabi.newpipe.error.ReCaptchaActivity;
 import org.schabi.newpipe.util.InfoCache;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -96,9 +95,6 @@ public abstract class BaseStateFragment<I> extends BaseFragment implements ViewC
             onRetryButtonClicked();
         } else if (action == ErrorAction.Report.INSTANCE && lastPanelError != null) {
             ErrorUtil.openActivity(requireContext(), lastPanelError);
-        } else if (action instanceof ErrorAction.Verify) {
-            startActivityForResult(((ErrorAction.Verify) action).intent(requireContext()),
-                    ReCaptchaActivity.RECAPTCHA_REQUEST);
         } else if (action instanceof ErrorAction.Recovery) {
             startActivity(((ErrorAction.Recovery) action).intent(requireContext()));
         }
