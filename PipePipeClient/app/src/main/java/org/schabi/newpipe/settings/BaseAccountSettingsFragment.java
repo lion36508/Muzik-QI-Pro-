@@ -1,6 +1,5 @@
 package org.schabi.newpipe.settings;
 
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.widget.Toast;
@@ -9,12 +8,8 @@ import org.schabi.newpipe.R;
 import org.schabi.newpipe.util.InfoCache;
 import org.schabi.newpipe.util.ServiceHelper;
 
-import static android.app.Activity.RESULT_OK;
-
 public abstract class BaseAccountSettingsFragment extends BasePreferenceFragment
         implements SharedPreferences.OnSharedPreferenceChangeListener {
-
-    protected static final int REQUEST_LOGIN = 1;
 
     protected Preference login;
     protected Preference logout;
@@ -35,7 +30,6 @@ public abstract class BaseAccountSettingsFragment extends BasePreferenceFragment
     protected abstract String getOverrideSwitchKey();
     protected abstract String getOverrideValueKey();
     protected abstract boolean shouldCheckOverrideKeys();
-    protected abstract void handleLoginResult(Intent data);
     protected abstract void performLogout();
 
     protected void onLoginClicked() {
@@ -133,10 +127,4 @@ public abstract class BaseAccountSettingsFragment extends BasePreferenceFragment
         }
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_LOGIN && resultCode == RESULT_OK) {
-            handleLoginResult(data);
-        }
-    }
 }
