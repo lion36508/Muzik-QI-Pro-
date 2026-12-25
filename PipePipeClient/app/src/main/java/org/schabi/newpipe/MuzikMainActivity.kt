@@ -14,6 +14,8 @@ import kotlinx.coroutines.coroutineScope
 import java.util.Locale
 import androidx.compose.material.icons.filled.Mic
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContextWrapper
 import android.content.ComponentName
 import android.content.ServiceConnection
@@ -980,6 +982,10 @@ private fun MuzikApplication() {
                 onOpenPlatforms = {
                     settingsSection = "platforms"
                     tab = MuzikTab.SETTINGS
+                },
+                onOpenDeviceMedia = {
+                    librarySection = null
+                    tab = MuzikTab.LIBRARY
                 }
             )
             MuzikTab.SEARCH -> SearchPage(
@@ -1762,10 +1768,12 @@ private fun HomePage(
     onTogglePlayback: () -> Unit,
     onSearch: (Int, String) -> Unit,
     onOpenDetail: (String) -> Unit,
-    onOpenPlatforms: () -> Unit
+    onOpenPlatforms: () -> Unit,
+    onOpenDeviceMedia: () -> Unit
 ) {
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
+    var linkQuery by rememberSaveable { mutableStateOf("") }
     var quickSearchServiceId by rememberSaveable { mutableStateOf(serviceId) }
     val homeScope = rememberCoroutineScope()
     val searchEngines = remember(context) { availableSearchEngines(context) }
@@ -1861,6 +1869,17 @@ private fun HomePage(
     fun submitQuickSearch() {
         val term = quickQuery.trim()
         if (term.isNotEmpty()) onSearch(quickSearchServiceId, term)
+    }
+
+    fun submitVideoLink() {
+        val link = linkQuery.trim()
+        if (!link.startsWith("https://", ignoreCase = true)
+            && !link.startsWith("http://", ignoreCase = true)
+        ) {
+            Toast.makeText(context, "Enter a complete http or https video link.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        onOpenDetail(link)
     }
 
     fun loadMoreFeed() {
