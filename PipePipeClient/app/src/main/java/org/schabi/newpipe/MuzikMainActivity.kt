@@ -91,6 +91,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Add
@@ -538,14 +539,27 @@ private fun MuzikTopBar(
 @Composable
 private fun MuzikFloatingDock(
     tab: MuzikTab,
-    onDiscover: () -> Unit,
-    onPlayer: () -> Unit,
-    onLibrary: () -> Unit
+    librarySection: String?,
+    settingsSection: String?,
+    detailReturnTab: MuzikTab,
+    onHome: () -> Unit,
+    onExplore: () -> Unit,
+    onPlatforms: () -> Unit,
+    onBookmarks: () -> Unit,
+    onSettings: () -> Unit
 ) {
+    val isHomeSelected = tab == MuzikTab.HOME ||
+        (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.HOME)
+    val isExploreSelected = tab == MuzikTab.SEARCH ||
+        (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH)
+    val isPlatformsSelected = tab == MuzikTab.SETTINGS && settingsSection == "platforms"
+    val isBookmarksSelected = tab == MuzikTab.LIBRARY
+    val isSettingsSelected = tab == MuzikTab.SETTINGS && settingsSection != "platforms"
+
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+        tonalElevation = 6.dp
     ) {
         val colors = NavigationBarItemDefaults.colors(
             selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -555,22 +569,39 @@ private fun MuzikFloatingDock(
             indicatorColor = MaterialTheme.colorScheme.primaryContainer
         )
         NavigationBarItem(
-            selected = tab == MuzikTab.HOME || tab == MuzikTab.DETAIL,
-            onClick = onDiscover,
-            icon = { Icon(Icons.Default.Home, contentDescription = "Discover") },
-            label = { Text("Discover") }, colors = colors
+            selected = isHomeSelected,
+            onClick = onHome,
+            icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
+            label = { Text("Home", maxLines = 1) },
+            colors = colors
         )
         NavigationBarItem(
-            selected = tab == MuzikTab.PLAYER,
-            onClick = onPlayer,
-            icon = { Icon(Icons.Default.PlayArrow, contentDescription = "Player") },
-            label = { Text("Player") }, colors = colors
+            selected = isExploreSelected,
+            onClick = onExplore,
+            icon = { Icon(Icons.Default.Search, contentDescription = "Explore") },
+            label = { Text("Explore", maxLines = 1) },
+            colors = colors
         )
         NavigationBarItem(
-            selected = tab == MuzikTab.LIBRARY,
-            onClick = onLibrary,
-            icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "Library") },
-            label = { Text("Library") }, colors = colors
+            selected = isPlatformsSelected,
+            onClick = onPlatforms,
+            icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "Platforms") },
+            label = { Text("Platforms", maxLines = 1) },
+            colors = colors
+        )
+        NavigationBarItem(
+            selected = isBookmarksSelected,
+            onClick = onBookmarks,
+            icon = { Icon(Icons.Default.BookmarkBorder, contentDescription = "Bookmarks") },
+            label = { Text("Bookmarks", maxLines = 1) },
+            colors = colors
+        )
+        NavigationBarItem(
+            selected = isSettingsSelected,
+            onClick = onSettings,
+            icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
+            label = { Text("Settings", maxLines = 1) },
+            colors = colors
         )
     }
 }
@@ -833,9 +864,29 @@ private fun MuzikApplication() {
             ) {
                 MuzikFloatingDock(
                     tab = tab,
-                    onDiscover = { tab = MuzikTab.HOME },
-                    onPlayer = { tab = MuzikTab.PLAYER },
-                    onLibrary = { librarySection = null; tab = MuzikTab.LIBRARY }
+                    librarySection = librarySection,
+                    settingsSection = settingsSection,
+                    detailReturnTab = detailReturnTab,
+                    onHome = {
+                        librarySection = null
+                        settingsSection = null
+                        tab = MuzikTab.HOME
+                    },
+                    onExplore = { tab = MuzikTab.SEARCH },
+                    onPlatforms = {
+                        settingsSection = "platforms"
+                        tab = MuzikTab.SETTINGS
+                    },
+                    onBookmarks = {
+                        // Open the saved-content hub so Favorites, playlists, history,
+                        // subscriptions and downloads remain reachable from this tab.
+                        librarySection = null
+                        tab = MuzikTab.LIBRARY
+                    },
+                    onSettings = {
+                        settingsSection = null
+                        tab = MuzikTab.SETTINGS
+                    }
                 )
             }
         }
@@ -1493,11 +1544,11 @@ private fun HomePage(
             val loaded = withContext(Dispatchers.IO) {
                 val selected = ServiceList.getById(serviceId) ?: ServiceList.YouTube
                 val extractor = selected.kioskList.defaultKioskExtractor
-                    ?: throw IllegalStateException("${selected.serviceInfo.name} does not provide a discovery feed. Use Search for this platform.")
+                    ?: throw IllegalStateException(selected.serviceInfo.name + " does not provide a discovery feed. Use Search for this platform.")
                 extractor.fetchPage()
                 val info = KioskInfo.getInfo(extractor)
                 DiscoverFeed(
-                    title = "${selected.serviceInfo.name} picks",
+                    title = selected.serviceInfo.name + " picks",
                     items = info.relatedItems,
                     url = extractor.url,
                     serviceId = serviceId,
@@ -1515,78 +1566,99 @@ private fun HomePage(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    val featured = feed?.items?.firstOrNull()
+    val quickPicks = feed?.items.orEmpty().drop(1).take(2)
+    val moreItems = feed?.items.orEmpty().drop(3)
+    val sourceName = ServiceList.getById(feed?.serviceId ?: serviceId)?.serviceInfo?.name ?: "your source"
+
+    Box(modifier = modifier.fillMaxSize()) {
+        MuzikHomeBackdrop(Modifier.fillMaxSize())
+        LazyColumn(
+        modifier = Modifier.fillMaxSize().imePadding(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MuzikMark(Modifier.size(34.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         "Discover",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "A calmer way to discover videos",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "Fresh picks from your sources",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                IconButton(onClick = onOpenPlatforms) {
+                    Icon(Icons.Default.VideoLibrary, contentDescription = "Manage platforms")
                 }
             }
         }
 
         item {
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        RoundedCornerShape(28.dp)
-                    ),
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                modifier = Modifier.fillMaxWidth().border(
+                    1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)
+                ),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                OutlinedTextField(
-                    value = quickQuery,
-                    onValueChange = { quickQuery = it },
-                    modifier = Modifier.fillMaxWidth().padding(3.dp),
-                    placeholder = { Text("Search videos, music or channels…") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (quickQuery.isNotBlank()) {
-                                IconButton(onClick = { quickQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
-                                }
-                            }
-                            IconButton(
-                                onClick = { submitQuickSearch() },
-                                enabled = quickQuery.isNotBlank()
-                            ) {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = stringResource(R.string.search),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Box(
+                        Modifier.size(9.dp).background(Color(0xFF35B989), RoundedCornerShape(50))
+                    )
+                    Text(
+                        "ONE PLAYER  •  MULTIPLE SOURCES  •  YOUR LIBRARY",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = quickQuery,
+                onValueChange = { quickQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search videos, creators or platforms…") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (quickQuery.isNotBlank()) {
+                            IconButton(onClick = { quickQuery = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
                             }
                         }
-                    },
-                    shape = RoundedCornerShape(24.dp),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submitQuickSearch() })
-                )
-            }
+                        IconButton(
+                            onClick = { submitQuickSearch() },
+                            enabled = quickQuery.isNotBlank()
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(24.dp),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submitQuickSearch() })
+            )
         }
 
         item {
@@ -1610,14 +1682,14 @@ private fun HomePage(
                 }
                 AssistChip(
                     onClick = onOpenPlatforms,
-                    label = { Text("＋ Add more platforms") }
+                    label = { Text("＋ Add platforms") }
                 )
             }
         }
 
         item {
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf("Live", "Music", "Movies").forEach { topic ->
@@ -1634,24 +1706,29 @@ private fun HomePage(
 
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Recommended for you",
+                        "Featured today",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
-                        feed?.title ?: "Fresh picks from your selected platform",
+                        feed?.title ?: "Fresh picks from " + sourceName,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
+                } else {
+                    IconButton(onClick = { retryGeneration += 1 }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh recommendations")
+                    }
+                }
             }
         }
 
@@ -1660,7 +1737,7 @@ private fun HomePage(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(20.dp)
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(feedError!!, color = MaterialTheme.colorScheme.onErrorContainer)
@@ -1673,10 +1750,10 @@ private fun HomePage(
                     }
                 }
             }
-        } else if (loading && feed?.items.isNullOrEmpty()) {
+        } else if (loading && featured == null) {
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1686,12 +1763,55 @@ private fun HomePage(
             }
         }
 
-        items(feed?.items.orEmpty(), key = { it.url }) { item ->
-            StreamResultCard(
-                item = item,
-                imageLoader = imageLoader,
-                onClick = { onOpenDetail(item.url) }
-            )
+        if (featured != null) {
+            item {
+                HomeFeaturedCard(
+                    item = featured,
+                    imageLoader = imageLoader,
+                    sourceName = sourceName,
+                    onClick = { onOpenDetail(featured.url) }
+                )
+            }
+        }
+
+        if (quickPicks.isNotEmpty()) {
+            item {
+                Text("More to explore", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    quickPicks.forEach { pick ->
+                        HomeCompactCard(
+                            modifier = Modifier.weight(1f),
+                            item = pick,
+                            imageLoader = imageLoader,
+                            onClick = { onOpenDetail(pick.url) }
+                        )
+                    }
+                    if (quickPicks.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        if (moreItems.isNotEmpty()) {
+            item {
+                Text(
+                    "More from " + sourceName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(moreItems, key = { it.url }) { item ->
+                StreamResultCard(
+                    item = item,
+                    imageLoader = imageLoader,
+                    providerName = sourceName,
+                    onClick = { onOpenDetail(item.url) }
+                )
+            }
         }
 
         if (feed?.nextPage != null) {
@@ -1704,6 +1824,170 @@ private fun HomePage(
                     if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
                     else Text(stringResource(R.string.muzik_search_load_more))
                 }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun MuzikHomeBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        val skyWave = Path().apply {
+            moveTo(-w * 0.16f, h * 0.27f)
+            cubicTo(w * 0.13f, h * 0.19f, w * 0.18f, h * 0.49f, w * 0.49f, h * 0.43f)
+            cubicTo(w * 0.76f, h * 0.38f, w * 0.91f, h * 0.26f, w * 1.16f, h * 0.34f)
+        }
+        val coralWave = Path().apply {
+            moveTo(-w * 0.14f, h * 0.65f)
+            cubicTo(w * 0.18f, h * 0.56f, w * 0.34f, h * 0.78f, w * 0.61f, h * 0.69f)
+            cubicTo(w * 0.83f, h * 0.62f, w * 0.96f, h * 0.56f, w * 1.15f, h * 0.64f)
+        }
+        val mintWave = Path().apply {
+            moveTo(-w * 0.12f, h * 0.86f)
+            cubicTo(w * 0.17f, h * 0.78f, w * 0.38f, h * 0.94f, w * 0.63f, h * 0.85f)
+            cubicTo(w * 0.87f, h * 0.78f, w * 0.98f, h * 0.81f, w * 1.15f, h * 0.88f)
+        }
+
+        drawPath(
+            skyWave,
+            Color(0xFF83BDE8).copy(alpha = 0.20f),
+            style = Stroke(width = 24f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            coralWave,
+            Color(0xFFFFB29A).copy(alpha = 0.18f),
+            style = Stroke(width = 22f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            mintWave,
+            Color(0xFF7DD7BD).copy(alpha = 0.18f),
+            style = Stroke(width = 24f, cap = StrokeCap.Round)
+        )
+    }
+}
+
+@Composable
+private fun HomeFeaturedCard(
+    item: StreamInfoItem,
+    imageLoader: ImageLoader,
+    sourceName: String,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().height(246.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(26.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            AsyncImage(
+                model = item.thumbnailUrl,
+                imageLoader = imageLoader,
+                contentDescription = item.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                    .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    sourceName,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier.align(Alignment.Center).size(62.dp)
+                    .background(Color.White.copy(alpha = 0.88f), RoundedCornerShape(50)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.PlayArrow,
+                    contentDescription = "Play " + item.name,
+                    tint = Color(0xFF17212B),
+                    modifier = Modifier.size(38.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    item.uploaderName.orEmpty(),
+                    color = Color.White.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    item.name,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeCompactCard(
+    modifier: Modifier,
+    item: StreamInfoItem,
+    imageLoader: ImageLoader,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.height(180.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            AsyncImage(
+                model = item.thumbnailUrl,
+                imageLoader = imageLoader,
+                contentDescription = item.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    item.uploaderName.orEmpty(),
+                    color = Color.White.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    item.name,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -1736,10 +2020,9 @@ private fun ServiceCard(
 private fun availableSearchEngines(context: Context): List<StreamingService> {
     val builtInIds = ServiceList.builtIn().map { it.serviceId }.toSet()
     val installedPlugins = PluginManager.getInstalled(context)
-    val approvedPluginNames = setOf("SoundCloud", "Bandcamp", "PeerTube", "media.ccc.de", "Twitch")
-    val approvedRepositories = setOf(
-        PluginManager.BUILTIN_REPOSITORY,
-        PluginManager.AWESOME_REPOSITORY
+    val supportedPluginNames = setOf(
+        "SoundCloud", "Bandcamp", "PeerTube", "media.ccc.de", "Twitch",
+        "TikTok", "Instagram", "Facebook"
     )
 
     return ServiceList.all().filter { service ->
@@ -1750,9 +2033,11 @@ private fun availableSearchEngines(context: Context): List<StreamingService> {
             val installed = manifest?.let { loaded ->
                 installedPlugins.firstOrNull { it.pluginId == loaded.pluginId }
             }
-            installed != null
-                && installed.repositoryUrl in approvedRepositories
-                && service.serviceInfo.name in approvedPluginNames
+            // A third-party source is selectable only after the user has installed it,
+            // its signed package has loaded, and its service name is on the supported list.
+            installed != null && supportedPluginNames.any {
+                it.equals(service.serviceInfo.name, ignoreCase = true)
+            }
         }
         approvedProvider && runCatching {
             service.searchQHFactory?.availableContentFilter
@@ -3150,7 +3435,7 @@ private fun PlatformsAndPluginsPage(
 
         item {
             Text(
-                "External social links (TikTok, Instagram, X and Facebook) are not exposed as native providers until a compatible extractor is available and verified. Sharing a supported YouTube or Bilibili link opens the in-app detail and player flow.",
+                "TikTok, Instagram and Facebook extractors are not bundled in this build. They will appear as searchable native sources only after a compatible service plugin is installed and loaded; external links are not treated as playable streams by a placeholder WebView.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -4535,9 +4820,9 @@ private fun TextureVideoSurface(
         key(player) {
             AndroidView(
                 modifier = Modifier.width(viewWidth).height(viewHeight),
-                factory = { viewContext -> TextureView(viewContext).apply {
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                } },
+                // TextureView does not support background drawables. The surrounding
+                // Compose BoxWithConstraints already supplies the black letterbox surface.
+                factory = { viewContext -> TextureView(viewContext) },
                 update = { texture -> player.attachComposeTextureView(texture) },
                 onRelease = { texture -> player.detachComposeTextureView(texture) }
             )
