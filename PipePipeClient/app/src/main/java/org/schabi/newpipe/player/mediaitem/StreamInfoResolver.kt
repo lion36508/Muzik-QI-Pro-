@@ -2,6 +2,8 @@ package org.schabi.newpipe.player.mediaitem
 
 import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.schedulers.Schedulers
+import org.schabi.newpipe.App
+import org.schabi.newpipe.local.history.HistoryRecordManager
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.player.PlaybackStartupTrace
 import org.schabi.newpipe.util.ExtractorHelper
@@ -27,7 +29,12 @@ object ExtractorStreamInfoResolver : StreamInfoResolver {
             .doOnSubscribe {
                 PlaybackStartupTrace.markForUrl(item.url, "stream_info_requested")
             }
-            .doOnSuccess {
+            .doOnSuccess { info ->
                 PlaybackStartupTrace.markForUrl(item.url, "stream_info_ready")
+                // This resolver is entered by the real PlayerService queue, so Room history
+                // follows actual in-app playback rather than a thumbnail/detail preview.
+                runCatching {
+                    HistoryRecordManager(App.getApp()).onViewed(info).onErrorComplete().subscribe()
+                }
             }
 }
