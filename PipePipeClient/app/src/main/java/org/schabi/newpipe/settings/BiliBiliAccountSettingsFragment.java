@@ -3,18 +3,12 @@ package org.schabi.newpipe.settings;
 import android.content.Intent;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.util.LoginSessions;
-import org.schabi.newpipe.views.BiliBiliLoginWebViewActivity;
 
 public class BiliBiliAccountSettingsFragment extends BaseAccountSettingsFragment {
 
     @Override
     protected int getPreferenceResource() {
         return R.xml.account_settings_bilibili;
-    }
-
-    @Override
-    protected Class<?> getLoginActivityClass() {
-        return BiliBiliLoginWebViewActivity.class;
     }
 
     @Override
