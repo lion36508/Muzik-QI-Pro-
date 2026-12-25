@@ -92,7 +92,7 @@ fun AudioFxPanel(
 
                 Text("Presets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AudioFxPreset.values().chunked(2).forEach { pair ->
+                    AudioFxPreset.values().toList().chunked(2).forEach { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEach { preset ->
                                 FilterChip(
