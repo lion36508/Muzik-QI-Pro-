@@ -1,21 +1,23 @@
 # Muzik QI Pro
 
-**Muzik QI Pro** is an Android media app for discovering and playing videos and music from YouTube and Bilibili.
+**Muzik QI Pro** is an Android media app for discovering and playing video and music with a custom Compose interface.
 
-The project combines a new Compose-based app shell with the existing PipePipe playback and extraction engine. The engine is kept as normal source code inside this repository so the app can build without Git submodules.
+The project combines a new Muzik UI with the existing PipePipe playback and extraction engine. Engine code stays separate from the UI, inside this repository, so the app builds without Git submodules.
 
 ## What is included
 
-- **Home** — service selection and live discovery feeds from YouTube and Bilibili.
-- **Search** — service-specific search, cancellation-safe pagination, and filters for videos, channels, and playlists.
-- **Shared links** — YouTube and Bilibili stream/channel/playlist links open a Compose detail page; stream links can play through the existing player service, and channel/playlist pages include paginated video lists.
+- **Home / Discover** — a two-column staggered feed with live discovery from the currently selected native provider. Installed plugin providers appear automatically after a full app restart.
+- **Search** — searches all active native services, including installed plugins, or one selected provider. Results are filtered by videos, channels and playlists and use cancellation-safe pagination.
+- **Native platforms** — YouTube, Bilibili and NicoNico are built in. Additional native services are installed from the signed PipePipe plugin catalogue: official plugins include SoundCloud, Bandcamp, PeerTube and media.ccc.de. The optional community catalogue currently lists services such as Twitch.
+- **Web search destinations** — TikTok, Facebook, Instagram, X, Reddit and Vimeo open their public search pages inside Muzik. These are WebView destinations, not native extractors; login prompts and regional/site restrictions still apply.
+- **Plugin manager** — opt-in plugin loading, official and optional community repositories, compatible plugin listing, signature/hash verification, install/remove, and restart guidance. Plugins execute in-process with app permissions; install only from trusted repositories.
+- **Shared links** — supported native stream/channel/playlist links open Muzik detail pages. Stream thumbnails and Play actions route to the in-app video player; channel and playlist pages include paginated video lists.
 - **Library** — subscriptions, feed, bookmarks, watch history, downloads, and Now Playing routes.
-- **Settings** — dedicated entry points for playback, gestures, downloads, appearance, accounts, notifications, updates, backup, filters, SponsorBlock, proxy, plugins, and advanced preferences.
-- **Playback** — the established ExoPlayer-based playback service, queue, media session, and background playback path.
+- **Playback** — the established ExoPlayer-based playback service, queue, media session, background playback path, in-app viewing page and fullscreen control.
 - **Downloads** — the existing download manager and post-processing pipeline.
 - **Bilibili networking** — a hostname-scoped DNS-over-HTTPS resolver for Bilibili service/API domains, short links and media CDNs (`b23.tv`, `bilivideo.cn`, `mountaintoys.cn`, `hdslb.com`, `bilivideo.com`, plus Bilibili UPOS Akamai hosts). Other Akamai hosts, YouTube and unrelated services retain the original resolver.
 
-The new mini-player is a Compose control surface over the existing player service; it does not create a second media engine.
+The Compose mini-player is a control surface over the existing player service; it does not create a second media engine.
 
 ## Download
 
