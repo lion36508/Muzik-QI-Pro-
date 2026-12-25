@@ -2196,11 +2196,21 @@ private fun SearchPage(
                     )
                     if (!noResultsMessage) {
                         Button(
-                            onClick = { submitSearch() },
+                            onClick = {
+                                if (error?.startsWith("Some providers could not load another page") == true) {
+                                    loadMore()
+                                } else {
+                                    submitSearch()
+                                }
+                            },
                             enabled = query.isNotBlank() && !loading && !loadingMore
                         ) {
                             Icon(Icons.Default.Search, contentDescription = null)
-                            Text("Retry", modifier = Modifier.padding(start = 6.dp))
+                            Text(
+                                if (error?.startsWith("Some providers could not load another page") == true) "Retry page"
+                                else "Retry",
+                                modifier = Modifier.padding(start = 6.dp)
+                            )
                         }
                     }
                 }
