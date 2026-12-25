@@ -2347,7 +2347,7 @@ private fun SearchResultItemCard(
         null
     }
     if (item is StreamInfoItem) {
-        StreamResultCard(item, imageLoader, onClick, providerName)
+        StreamResultCard(item, imageLoader, providerName = providerName, onClick = onClick)
     } else {
         val kindResource = when (item.infoType) {
             InfoItem.InfoType.CHANNEL -> R.string.muzik_result_channel
@@ -2406,8 +2406,8 @@ private fun SearchResultItemCard(
 private fun StreamResultCard(
     item: StreamInfoItem,
     imageLoader: ImageLoader,
-    onClick: () -> Unit,
-    providerName: String? = null
+    providerName: String? = null,
+    onClick: () -> Unit
 ) {
     val thumbnailRatio = if (item.duration <= 0L) 1.32f else 1.62f
     Card(
