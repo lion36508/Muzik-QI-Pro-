@@ -898,8 +898,9 @@ private fun MuzikApplication() {
             return@LaunchedEffect
         }
 
-        if (MuzikPipState.restoreVideoOnForeground && observedPlayer != null) {
-            runCatching { observedPlayer.setVideoSourceEnabled(true) }
+        val playerToRestore = observedPlayer
+        if (MuzikPipState.restoreVideoOnForeground && playerToRestore != null) {
+            runCatching { playerToRestore.setVideoSourceEnabled(true) }
                 .onSuccess { MuzikPipState.restoreVideoOnForeground = false }
                 .onFailure { failure ->
                     Log.w("MuzikPlayback", "Could not restore video after background audio", failure)
