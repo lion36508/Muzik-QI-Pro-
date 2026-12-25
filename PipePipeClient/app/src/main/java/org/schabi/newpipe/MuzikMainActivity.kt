@@ -1766,7 +1766,7 @@ private fun SearchPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
-    val searchEngines = remember { availableSearchEngines() }
+    val searchEngines = remember(context) { availableSearchEngines(context) }
     var recentSearches by rememberSaveable {
         mutableStateOf(
             if (preferences.getBoolean("muzik_save_search_history", true)) {
