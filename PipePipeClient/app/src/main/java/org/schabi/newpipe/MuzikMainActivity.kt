@@ -37,6 +37,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -163,6 +164,7 @@ import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.player.Player
 import org.schabi.newpipe.player.PlayerService
 import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
+import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.util.NavigationHelper
 import org.schabi.newpipe.util.PermissionChecker
@@ -419,6 +421,7 @@ private fun MuzikApplication() {
     }
     var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
     var playerFullscreen by rememberSaveable { mutableStateOf(false) }
+    var playerReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
     var webSearchTitle by rememberSaveable { mutableStateOf("") }
     var webSearchUrl by rememberSaveable { mutableStateOf("") }
     var librarySection by rememberSaveable {
@@ -462,7 +465,8 @@ private fun MuzikApplication() {
         }
     }
 
-    val playMainQueue: (org.schabi.newpipe.extractor.playlist.PlayQueue) -> Unit = { queue ->
+    val playMainQueue: (PlayQueue) -> Unit = { queue ->
+        playerReturnTab = tab
         NavigationHelper.playOnMainPlayer(launcherActivity ?: context, queue, false)
         playerFullscreen = false
         tab = MuzikTab.PLAYER
@@ -728,7 +732,7 @@ private fun MuzikApplication() {
                 onFullscreenChange = { playerFullscreen = it },
                 onBack = {
                     playerFullscreen = false
-                    tab = MuzikTab.HOME
+                    tab = playerReturnTab
                 }
             )
         }
@@ -842,7 +846,7 @@ private fun ExternalDetailPage(
     autoPlay: Boolean,
     onAutoPlayConsumed: () -> Unit,
     onBack: () -> Unit,
-    onPlayQueue: (org.schabi.newpipe.extractor.playlist.PlayQueue) -> Unit
+    onPlayQueue: (PlayQueue) -> Unit
 ) {
     val context = LocalContext.current
     val detailScope = rememberCoroutineScope()
@@ -1136,6 +1140,7 @@ private fun ExternalDetailPage(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomePage(
     modifier: Modifier,
@@ -1410,7 +1415,7 @@ private fun HomePage(
                     }
                 }
             }
-        } else if (loading && feed.isNullOrEmpty()) {
+        } else if (loading && feed?.items.isNullOrEmpty()) {
             item(span = StaggeredGridItemSpan.FullLine) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
