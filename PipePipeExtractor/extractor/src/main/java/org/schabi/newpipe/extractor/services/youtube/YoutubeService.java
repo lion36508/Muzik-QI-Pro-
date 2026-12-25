@@ -137,18 +137,20 @@ public class YoutubeService extends StreamingService {
 
     @Override
     public SearchExtractor getSearchExtractor(final SearchQueryHandler query) {
-        final List<FilterItem> contentFilters = query.getContentFilters();
+        final SearchQueryHandler normalizedQuery =
+                YoutubeSearchQueryHandlerFactory.getInstance().ensureDefaultContentFilter(query);
+        final List<FilterItem> contentFilters = normalizedQuery.getContentFilters();
 
         if (contentFilters.isEmpty()) {
-            // something is odd
-            throw new RuntimeException("contentFilters is empty. WHY?");
+            throw new IllegalStateException(
+                    "YouTube search query could not be normalized with the default All category.");
         }
 
         final FilterItem filterItem = contentFilters.get(0);
         if (filterItem instanceof YoutubeFilters.MusicYoutubeContentFilterItem) {
-            return new YoutubeMusicSearchExtractor(this, query);
+            return new YoutubeMusicSearchExtractor(this, normalizedQuery);
         } else {
-            return new YoutubeSearchExtractor(this, query);
+            return new YoutubeSearchExtractor(this, normalizedQuery);
         }
     }
 
