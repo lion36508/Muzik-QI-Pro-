@@ -5040,9 +5040,16 @@ private fun NowPlayingPage(
     var speedMenuExpanded by remember(player) { mutableStateOf(false) }
     var fullscreenSpeedMenuExpanded by remember(player) { mutableStateOf(false) }
     var sleepMenuExpanded by remember(player) { mutableStateOf(false) }
+    var qualityMenuExpanded by remember(player) { mutableStateOf(false) }
+    var showDownloadSheet by remember(player) { mutableStateOf(false) }
+    var audioOnlyMode by remember(player) { mutableStateOf(player?.isAudioOnlyPlayback() == true) }
     var zoomMode by remember(player) { mutableStateOf(false) }
     var fullscreenControlsVisible by remember(player) { mutableStateOf(true) }
     var screenLocked by remember(player) { mutableStateOf(false) }
+
+    LaunchedEffect(player, snapshot?.title) {
+        audioOnlyMode = player?.isAudioOnlyPlayback() == true
+    }
 
     BackHandler(enabled = true) {
         if (isFullscreen) {
@@ -5108,6 +5115,11 @@ private fun NowPlayingPage(
         }
     } else {
         val metadata = player.currentMetadata
+        val currentStreamInfo = player.currentStreamInfo.orElse(null)
+        val mediaQuality = metadata?.maybeQuality?.orElse(null)
+        val availableVideoStreams = mediaQuality?.sortedVideoStreams.orEmpty()
+        val selectedVideoStream = mediaQuality?.selectedVideoStream
+        val audioStreamAvailable = currentStreamInfo?.audioStreams?.isNotEmpty() == true
         val title = snapshot?.title ?: metadata?.title?.takeIf { it.isNotBlank() } ?: "Loading video…"
         val uploader = snapshot?.uploader ?: metadata?.uploader.orEmpty()
         val durationMs = (snapshot?.duration?.toLong() ?: player.duration).coerceAtLeast(0L)
@@ -5312,8 +5324,11 @@ private fun NowPlayingPage(
                             fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(uploader, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box {
                             OutlinedButton(onClick = { speedMenuExpanded = true }) {
                                 Text("Speed · ${"%.2f".format(player.playbackSpeed)}×")
@@ -5348,9 +5363,83 @@ private fun NowPlayingPage(
                                 }
                             }
                         }
+                        Box {
+                            OutlinedButton(
+                                onClick = { qualityMenuExpanded = true },
+                                enabled = availableVideoStreams.isNotEmpty() && !audioOnlyMode
+                            ) {
+                                Text("Quality · ${selectedVideoStream?.resolution ?: "Auto"}")
+                            }
+                            DropdownMenu(
+                                expanded = qualityMenuExpanded,
+                                onDismissRequest = { qualityMenuExpanded = false }
+                            ) {
+                                if (availableVideoStreams.isEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text("Quality options unavailable") },
+                                        onClick = { qualityMenuExpanded = false },
+                                        enabled = false
+                                    )
+                                } else {
+                                    availableVideoStreams.forEachIndexed { index, stream ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    stream.codec.uppercase(Locale.getDefault()).substringBefore(".")
+                                                        + " · " + stream.resolution.orEmpty()
+                                                )
+                                            },
+                                            onClick = {
+                                                if (mediaQuality?.selectedVideoStreamIndex != index) {
+                                                    player.saveStreamProgressState()
+                                                    player.setRecovery()
+                                                    player.setSelectedStream(stream)
+                                                    player.reloadPlayQueueManager()
+                                                }
+                                                qualityMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showDownloadSheet = true },
+                            enabled = currentStreamInfo != null
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Text(" Download")
+                        }
                         Text(if (zoomMode) "Zoom" else "Fit", color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable { zoomMode = !zoomMode }
                                 .padding(horizontal = 8.dp, vertical = 12.dp))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilterChip(
+                            selected = audioOnlyMode,
+                            onClick = {
+                                val nextMode = !audioOnlyMode
+                                runCatching {
+                                    player.useVideoSource(!nextMode)
+                                    audioOnlyMode = nextMode
+                                }.onFailure {
+                                    Toast.makeText(context, "Audio-only mode could not be enabled for this stream.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            enabled = audioStreamAvailable || audioOnlyMode,
+                            label = { Text("Audio only") },
+                            leadingIcon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) }
+                        )
+                        Text(
+                            "Uses a separate audio stream when the provider offers one; data savings may be limited otherwise.",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     MuzikSeekBar(progress = currentFraction, enabled = durationMs > 0L,
