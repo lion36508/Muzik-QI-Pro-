@@ -2312,6 +2312,15 @@ private fun SearchPage(
                     }
                 }
             }
+        } else if (providerPages.isNotEmpty()) {
+            Button(
+                onClick = { loadMore() },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !loadingMore
+            ) {
+                if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp))
+                else Text(stringResource(R.string.muzik_search_load_more))
+            }
         }
     }
 }
