@@ -366,11 +366,6 @@ class MuzikMainActivity : AppCompatActivity() {
                 MuzikApplication(
                     darkMode = darkMode,
                     themeMode = themeMode,
-                    onToggleTheme = {
-                        val nextMode = if (darkMode) "light" else "dark"
-                        themePreferences.edit().putString("muzik_theme_mode", nextMode).apply()
-                        themeMode = nextMode
-                    },
                     onThemeModeChange = { mode ->
                         themePreferences.edit().putString("muzik_theme_mode", mode).apply()
                         themeMode = mode
@@ -398,25 +393,39 @@ class MuzikMainActivity : AppCompatActivity() {
 @Composable
 private fun MuzikTheme(darkMode: Boolean, content: @Composable () -> Unit) {
     val lightScheme = lightColorScheme(
-        primary = Color(0xFF0F172A), onPrimary = Color.White,
-        primaryContainer = Color(0xFFE2F1F8), onPrimaryContainer = Color(0xFF0F172A),
-        secondary = Color(0xFF047857), onSecondary = Color.White,
-        secondaryContainer = Color(0xFFD1FAE5), onSecondaryContainer = Color(0xFF064E3B),
-        tertiary = Color(0xFFB45309), onTertiary = Color.White,
-        tertiaryContainer = Color(0xFFFFEDD5), onTertiaryContainer = Color(0xFF7C2D12),
-        background = Color(0xFFF8FAFC), onBackground = Color(0xFF0F172A),
-        surface = Color.White, onSurface = Color(0xFF0F172A),
-        surfaceVariant = Color(0xFFF1F5F9), onSurfaceVariant = Color(0xFF475569),
-        outline = Color(0xFFE2E8F0), error = Color(0xFFB91C1C),
-        errorContainer = Color(0xFFFEE2E2), onErrorContainer = Color(0xFF7F1D1D)
+        primary = Color(0xFFCC1028), onPrimary = Color.White,
+        primaryContainer = Color(0xFFFFDAD9), onPrimaryContainer = Color(0xFF41000B),
+        secondary = Color(0xFF5F6368), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFE8E8E8), onSecondaryContainer = Color(0xFF202124),
+        tertiary = Color(0xFF365F91), onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFD7E3F7), onTertiaryContainer = Color(0xFF102D4F),
+        background = Color(0xFFFAFAFA), onBackground = Color(0xFF202124),
+        surface = Color.White, onSurface = Color(0xFF202124),
+        surfaceVariant = Color(0xFFF1F1F1), onSurfaceVariant = Color(0xFF5F6368),
+        outline = Color(0xFF777777), outlineVariant = Color(0xFFDADCE0),
+        error = Color(0xFFB3261E), errorContainer = Color(0xFFF9DEDC),
+        onErrorContainer = Color(0xFF410E0B)
     )
     val darkScheme = darkColorScheme(
-        primary = Color(0xFFBFDBFE), secondary = Color(0xFF6EE7B7),
-        tertiary = Color(0xFFFDBA74), background = Color(0xFF0F172A),
-        surface = Color(0xFF172033), onSurface = Color(0xFFF8FAFC),
-        onSurfaceVariant = Color(0xFFCBD5E1), outline = Color(0xFF334155)
+        primary = Color(0xFFFF3B4F), onPrimary = Color.White,
+        primaryContainer = Color(0xFF5C1420), onPrimaryContainer = Color(0xFFFFDADF),
+        secondary = Color(0xFFBDBDBD), onSecondary = Color(0xFF202124),
+        secondaryContainer = Color(0xFF303030), onSecondaryContainer = Color(0xFFE6E6E6),
+        tertiary = Color(0xFF9CC7F5), onTertiary = Color(0xFF102D4F),
+        tertiaryContainer = Color(0xFF233B55), onTertiaryContainer = Color(0xFFD7E8FF),
+        background = Color(0xFF0F0F0F), onBackground = Color(0xFFF1F1F1),
+        surface = Color(0xFF0F0F0F), onSurface = Color(0xFFF1F1F1),
+        surfaceVariant = Color(0xFF272727), onSurfaceVariant = Color(0xFFAAAAAA),
+        outline = Color(0xFF5A5A5A), outlineVariant = Color(0xFF3A3A3A),
+        error = Color(0xFFFF8A80), errorContainer = Color(0xFF3B1B1B),
+        onErrorContainer = Color(0xFFFFDAD6)
     )
     MaterialTheme(colorScheme = if (darkMode) darkScheme else lightScheme, content = content)
+}
+
+private fun Modifier.waterFlowBackground(darkMode: Boolean): Modifier = drawWithCache {
+    val background = if (darkMode) Color(0xFF0F0F0F) else Color(0xFFFAFAFA)
+    onDrawBehind { drawRect(background) }
 }
 
 private fun Modifier.waterFlowBackground(darkMode: Boolean): Modifier = drawWithCache {
@@ -445,29 +454,15 @@ private fun Modifier.waterFlowBackground(darkMode: Boolean): Modifier = drawWith
 
 @Composable
 private fun MuzikMark(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.size(42.dp)) {
-        val stroke = 2.1.dp.toPx()
-        val markBrush = Brush.horizontalGradient(
-            listOf(Color(0xFF10B981), Color(0xFF38BDF8), Color(0xFFF472B6))
-        )
-        drawArc(
-            brush = markBrush, startAngle = 42f, sweepAngle = 300f, useCenter = false,
-            topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
-            size = Size(26.dp.toPx(), 26.dp.toPx()),
-            style = Stroke(width = stroke, cap = StrokeCap.Round)
-        )
-        val wave = Path().apply {
-            // Sharp Q tail, followed by three slim sound-wave bars.
-            moveTo(23.dp.toPx(), 23.dp.toPx())
-            lineTo(34.dp.toPx(), 34.dp.toPx())
-            moveTo(13.dp.toPx(), 19.dp.toPx())
-            lineTo(13.dp.toPx(), 25.dp.toPx())
-            moveTo(20.dp.toPx(), 14.dp.toPx())
-            lineTo(20.dp.toPx(), 30.dp.toPx())
-            moveTo(27.dp.toPx(), 19.dp.toPx())
-            lineTo(27.dp.toPx(), 25.dp.toPx())
+    Surface(
+        modifier = modifier.size(36.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFFFF0033)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text("Q", color = Color.White, fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.titleMedium)
         }
-        drawPath(wave, markBrush, style = Stroke(width = stroke, cap = StrokeCap.Round))
     }
 }
 
@@ -481,117 +476,86 @@ private fun MuzikTopBar(
     onTogglePlayback: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
     showPlaybackPill: Boolean,
+    showSearchAction: Boolean,
     darkMode: Boolean
 ) {
-    val toolbarContent = if (darkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val toolbarSurface = if (darkMode) Color(0xFF111827).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.94f)
-    Row(
-        modifier = Modifier.fillMaxWidth().background(toolbarSurface)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
     ) {
-        MuzikMark()
-        if (showPlaybackPill) {
-            Surface(
-                modifier = Modifier.weight(1f).height(48.dp).clickable(
-                    onClick = { if (downloadSnapshot != null) onOpenDownloads() else onOpenPlayer() }
-                ),
-                color = Color(0xFF0D0F17), shape = RoundedCornerShape(28.dp), shadowElevation = 2.dp
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MuzikMark()
+            Text("Muzik", color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (showPlaybackPill && (downloadSnapshot != null || snapshot != null)) {
+                Surface(
+                    modifier = Modifier.weight(1f).height(44.dp).clickable {
+                        if (downloadSnapshot != null) onOpenDownloads() else onOpenPlayer()
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
-                    if (downloadSnapshot != null) {
-                        Icon(
-                            Icons.Default.Download,
-                            contentDescription = "Active download",
-                            tint = Color(0xFF38BDF8),
-                            modifier = Modifier.size(25.dp)
-                        )
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                downloadSnapshot.title,
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Text(
-                                if (downloadSnapshot.isRunning) "Downloading · ${downloadSnapshot.progressPercent}%"
-                                else "Queued · ${downloadSnapshot.progressPercent}%",
-                                color = Color(0xFF6EE7B7),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                        Text(
-                            "${downloadSnapshot.progressPercent}%",
-                            color = Color(0xFF6EE7B7),
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    } else {
-                        if (snapshot?.thumbnailUrl != null) {
-                            AsyncImage(
-                                model = snapshot.thumbnailUrl, imageLoader = imageLoader,
-                                contentDescription = null,
-                                modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
-                                contentScale = ContentScale.Crop
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (downloadSnapshot != null) {
+                            Icon(Icons.Default.Download, contentDescription = "Active download",
+                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
+                        } else if (!snapshot?.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(model = snapshot?.thumbnailUrl, imageLoader = imageLoader,
+                                contentDescription = null, modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Crop)
                         } else {
-                            Box(
-                                modifier = Modifier.size(25.dp).clip(RoundedCornerShape(50.dp)).background(Color(0xFF1F2937)),
-                                contentAlignment = Alignment.Center
-                            ) { Text("Q", color = Color(0xFF6EE7B7), fontWeight = FontWeight.Bold) }
+                            Icon(Icons.Default.PlayArrow, contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
-                                snapshot?.title?.takeIf { it.isNotBlank() } ?: "MUZIK  ·  READY",
-                                color = Color.White, fontWeight = FontWeight.SemiBold,
+                                downloadSnapshot?.title ?: snapshot?.title?.takeIf { it.isNotBlank() } ?: "Now playing",
+                                color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelMedium
                             )
                             Text(
-                                snapshot?.uploader?.takeIf { it.isNotBlank() } ?: "Discover · Player · Library",
-                                color = Color(0xFFCBD5E1), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                downloadSnapshot?.let {
+                                    (if (it.isRunning) "Downloading · " else "Queued · ") + it.progressPercent.toString() + "%"
+                                } ?: snapshot?.uploader?.takeIf { it.isNotBlank() } ?: "Open player",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
-                        if (snapshot?.isPlaying == true) {
-                            PlayerWaveform()
-                        }
-                        IconButton(onClick = onTogglePlayback, enabled = snapshot != null) {
-                            Icon(
-                                if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (snapshot?.isPlaying == true) "Pause playback" else "Resume playback",
-                                tint = Color.White
-                            )
+                        if (downloadSnapshot == null) {
+                            IconButton(onClick = onTogglePlayback, enabled = snapshot != null) {
+                                Icon(if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (snapshot?.isPlaying == true) "Pause playback" else "Resume playback")
+                            }
+                        } else {
+                            Text(downloadSnapshot.progressPercent.toString() + "%",
+                                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
-            }
             } else {
-            Spacer(Modifier.weight(1f))
-        }
-        IconButton(onClick = onOpenSearch) {
-            Icon(Icons.Default.Search, contentDescription = "Search", tint = toolbarContent)
-        }
-        IconButton(onClick = onOpenEqualizer) {
-            Icon(Icons.Default.Equalizer, contentDescription = "Equalizer", tint = toolbarContent)
-        }
-        IconButton(onClick = onToggleTheme) {
-            Text(if (darkMode) "☀" else "◐", color = toolbarContent, fontWeight = FontWeight.Bold)
-        }
-        IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = toolbarContent)
+                Spacer(Modifier.weight(1f))
+            }
+            if (showSearchAction) {
+                IconButton(onClick = onOpenSearch) { Icon(Icons.Default.Search, contentDescription = "Search") }
+            }
+            if (!showPlaybackPill) {
+                IconButton(onClick = onOpenEqualizer) { Icon(Icons.Default.Equalizer, contentDescription = "Equalizer") }
+            }
+            IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
         }
     }
 }
@@ -636,44 +600,36 @@ private fun MuzikFloatingDock(
     onPlayer: () -> Unit,
     onLibrary: () -> Unit
 ) {
-    val dockContent = if (darkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val dockSurface = if (darkMode) Color(0xFF172033).copy(alpha = 0.97f) else Color.White.copy(alpha = 0.96f)
-    val dockBorder = if (darkMode) Color(0xFF334155) else Color(0xFFE2E8F0)
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(28.dp), color = dockSurface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, dockBorder),
-        shadowElevation = 2.dp
+    NavigationBar(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp
     ) {
-        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
-            NavigationBarItem(
-                selected = tab == MuzikTab.HOME || tab == MuzikTab.DETAIL,
-                onClick = onDiscover, icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                label = { Text("Discover", color = dockContent) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = dockContent, selectedTextColor = dockContent,
-                    indicatorColor = Color(0xFFD1FAE5)
-                )
-            )
-            NavigationBarItem(
-                selected = tab == MuzikTab.PLAYER,
-                onClick = onPlayer, icon = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
-                label = { Text("Player", color = dockContent) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Color(0xFF0F172A), selectedTextColor = Color(0xFF0F172A),
-                    indicatorColor = Color(0xFFDCEBFF)
-                )
-            )
-            NavigationBarItem(
-                selected = tab == MuzikTab.LIBRARY,
-                onClick = onLibrary, icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
-                label = { Text("Library", color = dockContent) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Color(0xFF0F172A), selectedTextColor = Color(0xFF0F172A),
-                    indicatorColor = Color(0xFFFFEDD5)
-                )
-            )
-        }
+        val colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.primary,
+            selectedTextColor = MaterialTheme.colorScheme.primary,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+        )
+        NavigationBarItem(
+            selected = tab == MuzikTab.HOME || tab == MuzikTab.DETAIL,
+            onClick = onDiscover,
+            icon = { Icon(Icons.Default.Home, contentDescription = "Discover") },
+            label = { Text("Discover") }, colors = colors
+        )
+        NavigationBarItem(
+            selected = tab == MuzikTab.PLAYER,
+            onClick = onPlayer,
+            icon = { Icon(Icons.Default.PlayArrow, contentDescription = "Player") },
+            label = { Text("Player") }, colors = colors
+        )
+        NavigationBarItem(
+            selected = tab == MuzikTab.LIBRARY,
+            onClick = onLibrary,
+            icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "Library") },
+            label = { Text("Library") }, colors = colors
+        )
     }
 }
 
@@ -681,7 +637,6 @@ private fun MuzikFloatingDock(
 private fun MuzikApplication(
     darkMode: Boolean,
     themeMode: String,
-    onToggleTheme: () -> Unit,
     onThemeModeChange: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -793,9 +748,13 @@ private fun MuzikApplication(
         }
     }
 
-    LaunchedEffect(tab, playerFullscreen, launcherActivity) {
+    LaunchedEffect(tab, playerFullscreen, launcherActivity, darkMode) {
         val activity = launcherActivity ?: return@LaunchedEffect
+        activity.window.statusBarColor = if (darkMode) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        activity.window.navigationBarColor = if (darkMode) android.graphics.Color.BLACK else android.graphics.Color.WHITE
         val controller = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+        controller.isAppearanceLightStatusBars = !darkMode
+        controller.isAppearanceLightNavigationBars = !darkMode
         if (tab == MuzikTab.PLAYER && playerFullscreen) {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -921,12 +880,12 @@ private fun MuzikApplication(
                             showAudioFx = true
                         }
                     },
-                    onToggleTheme = onToggleTheme,
                     onOpenSettings = {
                         settingsSection = null
                         tab = MuzikTab.SETTINGS
                     },
                     showPlaybackPill = tab != MuzikTab.PLAYER,
+                    showSearchAction = tab != MuzikTab.SEARCH,
                     darkMode = darkMode
                 )
             }
@@ -1132,7 +1091,7 @@ private fun PlayerMiniBar(
             )
             .clickable(onClick = onExpand),
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1889,6 +1848,19 @@ private fun SearchPage(
         preferences.edit().putStringSet("muzik_recent_searches", updated.toSet()).apply()
     }
 
+    fun createSearchHandler(selected: StreamingService, term: String): SearchQueryHandler {
+        val defaultFilter = selected.searchQHFactory.availableContentFilter
+            ?.filterGroups
+            ?.firstOrNull { group -> group.filterItems.isNotEmpty() }
+            ?.filterItems
+            ?.firstOrNull()
+        return if (defaultFilter != null) {
+            selected.searchQHFactory.fromQuery(term, listOf(defaultFilter), null)
+        } else {
+            selected.searchQHFactory.fromQuery(term)
+        }
+    }
+
     DisposableEffect(searchState) {
         onDispose {
             activeSearchJob?.cancel()
@@ -1946,7 +1918,7 @@ private fun SearchPage(
                             services.map { selected ->
                                 async {
                                     try {
-                                        val searchHandler = selected.searchQHFactory.fromQuery(term)
+                                        val searchHandler = createSearchHandler(selected, term)
                                         SearchInfo.getInfo(selected, searchHandler).relatedItems
                                     } catch (cancel: CancellationException) {
                                         throw cancel
@@ -1960,7 +1932,7 @@ private fun SearchPage(
                         LoadedSearch(null, serviceResults.flatten(), null)
                     } else {
                         val selected = ServiceList.getById(searchServiceId) ?: ServiceList.YouTube
-                        val searchHandler = selected.searchQHFactory.fromQuery(term)
+                        val searchHandler = createSearchHandler(selected, term)
                         val info = SearchInfo.getInfo(selected, searchHandler)
                         LoadedSearch(searchHandler, info.relatedItems, info.nextPage)
                     }
@@ -2096,23 +2068,10 @@ private fun SearchPage(
         }
 
         Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)
-                        )
-                    ),
-                    RoundedCornerShape(28.dp)
-                ),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
         OutlinedTextField(
             value = query,
@@ -2191,8 +2150,7 @@ private fun SearchPage(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (noResultsMessage) MaterialTheme.colorScheme.surfaceVariant
-                    else MaterialTheme.colorScheme.errorContainer
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             ) {
                 Column(
@@ -2203,13 +2161,12 @@ private fun SearchPage(
                         if (noResultsMessage) "No matches found" else "Search couldn't be completed",
                         fontWeight = FontWeight.Bold,
                         color = if (noResultsMessage) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onErrorContainer
+                        else MaterialTheme.colorScheme.error
                     )
                     Text(
                         error.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (noResultsMessage) MaterialTheme.colorScheme.onSurfaceVariant
-                        else MaterialTheme.colorScheme.onErrorContainer
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!noResultsMessage) {
                         Button(
@@ -2360,7 +2317,7 @@ private fun SearchResultItemCard(
                 )
                 .clickable(onClick = onClick),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xF8FFFFFF)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Row(
@@ -2645,6 +2602,9 @@ private fun userFacingError(context: Context, error: Throwable, fallbackResource
 
     val detail = rootMessage.orEmpty()
     when {
+        if (detail.contains("contentFilters", ignoreCase = true)) {
+            return "This platform did not provide its default search category. Muzik uses the default category; tap Retry to search again."
+        }
         Regex("\\b429\\b").containsMatchIn(detail) ->
             return "The platform is temporarily rate-limiting requests. Wait a moment, then retry."
         Regex("\\b403\\b").containsMatchIn(detail) ->
@@ -2859,7 +2819,7 @@ private fun PlatformsAndPluginsPage(
                         RoundedCornerShape(24.dp)
                     ),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -3143,7 +3103,7 @@ private fun SettingsPage(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    "A Muzik-designed control centre. Extraction engines stay behind the scenes.",
+                    "Manage playback, appearance, search, privacy and connected platforms.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -3151,9 +3111,9 @@ private fun SettingsPage(
         item { LibraryAction("Platforms & connectors", "Add native services such as SoundCloud, Bandcamp, PeerTube and more", Icons.Default.VideoLibrary) { onOpenSection("platforms") } }
         item { LibraryAction("Playback", "Background playback, player behaviour and queue", Icons.Default.PlayArrow) { onOpenSection("playback") } }
         item { LibraryAction("Search & discovery", "Search history, result layout and recommendations", Icons.Default.Search) { onOpenSection("search") } }
-        item { LibraryAction("Appearance", "Muzik colours, cards and visual experience", Icons.Default.Info) { onOpenSection("appearance") } }
+        item { LibraryAction("Appearance", "Theme, colour and motion preferences", Icons.Default.Settings) { onOpenSection("appearance") } }
         item { LibraryAction("Downloads & storage", "Download preferences and local storage", Icons.Default.Download) { onOpenSection("downloads") } }
-        item { LibraryAction("Privacy", "History and local data controls", Icons.Default.Info) { onOpenSection("privacy") } }
+        item { LibraryAction("Privacy", "Watch history and on-device data controls", Icons.Default.Info) { onOpenSection("privacy") } }
         item { LibraryAction("About Muzik", "App information, licences and open-source engines", Icons.Default.Info) { onOpenSection("about") } }
     }
 }
@@ -3412,29 +3372,22 @@ private fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Card(
-        modifier = Modifier.border(
-            1.dp,
-            Brush.linearGradient(
-                listOf(
-                    Color.White,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f)
-                )
-            ),
-            RoundedCornerShape(18.dp)
-        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xF8FFFFFF)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold)
-                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(description, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = checked, onCheckedChange = onCheckedChange)
         }
@@ -4700,36 +4653,24 @@ private fun LibraryAction(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        Color.White,
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
-                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f)
-                    )
-                ),
-                RoundedCornerShape(20.dp)
-            )
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
-
-
-
