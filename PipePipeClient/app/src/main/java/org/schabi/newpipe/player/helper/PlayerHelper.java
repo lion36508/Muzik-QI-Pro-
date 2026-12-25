@@ -199,8 +199,6 @@ public final class PlayerHelper {
         switch (resizeMode) {
             case AspectRatioFrameLayout.RESIZE_MODE_FIT:
                 return context.getResources().getString(R.string.resize_fit);
-            case AspectRatioFrameLayout.RESIZE_MODE_FILL:
-                return context.getResources().getString(R.string.resize_fill);
             case AspectRatioFrameLayout.RESIZE_MODE_ZOOM:
                 return context.getResources().getString(R.string.resize_zoom);
             case AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT:
@@ -668,8 +666,13 @@ public final class PlayerHelper {
 
     @ResizeMode
     public static int retrieveResizeModeFromPrefs(final Player player) {
-        return player.getPrefs().getInt(player.getContext().getString(R.string.last_resize_mode),
+        final int savedMode = player.getPrefs().getInt(
+                player.getContext().getString(R.string.last_resize_mode),
                 AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        // Migrate legacy values to one of the two supported modes.
+        return savedMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                : AspectRatioFrameLayout.RESIZE_MODE_FIT;
     }
 
     /**
@@ -677,8 +680,11 @@ public final class PlayerHelper {
      */
     public static void saveResizeMode(final Player player,
                                       @ResizeMode final int resizeMode) {
+        final int safeMode = resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                : AspectRatioFrameLayout.RESIZE_MODE_FIT;
         player.getPrefs().edit().putInt(
-                player.getContext().getString(R.string.last_resize_mode), resizeMode).apply();
+                player.getContext().getString(R.string.last_resize_mode), safeMode).apply();
     }
 
     public static PlayerPlaybackParameters retrievePlaybackParametersFromPrefs(final Player player) {

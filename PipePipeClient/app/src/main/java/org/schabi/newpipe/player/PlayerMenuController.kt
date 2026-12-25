@@ -349,7 +349,7 @@ class PlayerMenuController(
     }
 
     /**
-     * Builds the single display-mode menu that combines the resize modes (Fit / Fill / Zoom) with
+     * Builds the single display-mode menu that combines the resize modes (Fit / Zoom) with
      * the forced aspect ratios (1:1 / 4:3 / ... / Custom). Picking a resize mode clears any forced
      * aspect ratio; picking an aspect ratio applies it with the resize mode set to Fit.
      */
@@ -369,7 +369,6 @@ class PlayerMenuController(
         var order = 0
         for (resizeMode in intArrayOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
-            AspectRatioFrameLayout.RESIZE_MODE_FILL,
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         )) {
             val resizeItem = menu.add(
@@ -494,7 +493,12 @@ class PlayerMenuController(
     //////////////////////////////////////////////////////////////////////////
 
     fun setResizeMode(resizeMode: @AspectRatioFrameLayout.ResizeMode Int) {
-        player.binding.surfaceView.setResizeMode(resizeMode)
+        val safeMode = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) {
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        } else {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        player.binding.surfaceView.setResizeMode(safeMode)
         updateDisplayModeButtonText()
     }
 

@@ -19,6 +19,7 @@ import android.content.*;
 import android.graphics.Bitmap;
 import android.util.Log;
 import android.view.MotionEvent;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -1325,6 +1326,22 @@ public final class Player {
      */
     public void exitFullscreenLayoutOnly() {
         uiModeController.setFullscreen(false);
+    }
+
+    /** Current renderer dimensions, or null before a video size is reported. */
+    @Nullable
+    public VideoSize getCurrentVideoSize() {
+        return exoPlayerIsNull() ? null : simpleExoPlayer.getVideoSize();
+    }
+
+    /** Attach the Compose texture output without replacing PlayerService or its media pipeline. */
+    public void attachComposeTextureView(@NonNull final TextureView textureView) {
+        surfaceController.attachTextureView(textureView);
+    }
+
+    /** Restore PipePipe's normal SurfaceView when the Compose player releases its texture. */
+    public void detachComposeTextureView(@NonNull final TextureView textureView) {
+        surfaceController.detachTextureView(textureView);
     }
 
     void setResizeMode(@AspectRatioFrameLayout.ResizeMode final int resizeMode) {

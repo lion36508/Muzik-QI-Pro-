@@ -15,7 +15,12 @@ data class PlayerSnapshot(
     val thumbnailUrl: String?,
     val isPlaying: Boolean,
     val currentProgress: Int,
-    val duration: Int
+    val duration: Int,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
+    val pixelWidthHeightRatio: Float = 1f,
+    val videoAspectRatio: Float = 0f,
+    val isPortraitVideo: Boolean = false
 )
 
 object MuzikPlaybackHub {

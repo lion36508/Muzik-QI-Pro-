@@ -2,6 +2,7 @@ package org.schabi.newpipe
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import android.os.Bundle
 import android.os.Build
 import android.content.res.Configuration
 import android.util.Rational
+import android.view.TextureView
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -49,11 +51,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -66,6 +70,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -98,6 +103,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -137,6 +143,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -146,6 +153,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -475,6 +483,7 @@ private fun MuzikTopBar(
     onOpenEqualizer: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
+    showPlaybackPill: Boolean,
     darkMode: Boolean
 ) {
     val toolbarContent = if (darkMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
@@ -486,87 +495,91 @@ private fun MuzikTopBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         MuzikMark()
-        Surface(
-            modifier = Modifier.weight(1f).height(48.dp).clickable(
-                onClick = { if (downloadSnapshot != null) onOpenDownloads() else onOpenPlayer() }
-            ),
-            color = Color(0xFF0D0F17), shape = RoundedCornerShape(28.dp), shadowElevation = 2.dp
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        if (showPlaybackPill) {
+            Surface(
+                modifier = Modifier.weight(1f).height(48.dp).clickable(
+                    onClick = { if (downloadSnapshot != null) onOpenDownloads() else onOpenPlayer() }
+                ),
+                color = Color(0xFF0D0F17), shape = RoundedCornerShape(28.dp), shadowElevation = 2.dp
             ) {
-                if (downloadSnapshot != null) {
-                    Icon(
-                        Icons.Default.Download,
-                        contentDescription = "Active download",
-                        tint = Color(0xFF38BDF8),
-                        modifier = Modifier.size(25.dp)
-                    )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            downloadSnapshot.title,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (downloadSnapshot != null) {
+                        Icon(
+                            Icons.Default.Download,
+                            contentDescription = "Active download",
+                            tint = Color(0xFF38BDF8),
+                            modifier = Modifier.size(25.dp)
                         )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                downloadSnapshot.title,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                if (downloadSnapshot.isRunning) "Downloading · ${downloadSnapshot.progressPercent}%"
+                                else "Queued · ${downloadSnapshot.progressPercent}%",
+                                color = Color(0xFF6EE7B7),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                         Text(
-                            if (downloadSnapshot.isRunning) "Downloading · ${downloadSnapshot.progressPercent}%"
-                            else "Queued · ${downloadSnapshot.progressPercent}%",
+                            "${downloadSnapshot.progressPercent}%",
                             color = Color(0xFF6EE7B7),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                    Text(
-                        "${downloadSnapshot.progressPercent}%",
-                        color = Color(0xFF6EE7B7),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                } else {
-                    if (snapshot?.thumbnailUrl != null) {
-                        AsyncImage(
-                            model = snapshot.thumbnailUrl, imageLoader = imageLoader,
-                            contentDescription = null,
-                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
-                            contentScale = ContentScale.Crop
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium
                         )
                     } else {
-                        Box(
-                            modifier = Modifier.size(25.dp).clip(RoundedCornerShape(50.dp)).background(Color(0xFF1F2937)),
-                            contentAlignment = Alignment.Center
-                        ) { Text("Q", color = Color(0xFF6EE7B7), fontWeight = FontWeight.Bold) }
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            snapshot?.title?.takeIf { it.isNotBlank() } ?: "MUZIK  ·  READY",
-                            color = Color.White, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                        Text(
-                            snapshot?.uploader?.takeIf { it.isNotBlank() } ?: "Discover · Player · Library",
-                            color = Color(0xFFCBD5E1), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                    if (snapshot?.isPlaying == true) {
-                        PlayerWaveform()
-                    }
-                    IconButton(onClick = onTogglePlayback, enabled = snapshot != null) {
-                        Icon(
-                            if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (snapshot?.isPlaying == true) "Pause playback" else "Resume playback",
-                            tint = Color.White
-                        )
+                        if (snapshot?.thumbnailUrl != null) {
+                            AsyncImage(
+                                model = snapshot.thumbnailUrl, imageLoader = imageLoader,
+                                contentDescription = null,
+                                modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier.size(25.dp).clip(RoundedCornerShape(50.dp)).background(Color(0xFF1F2937)),
+                                contentAlignment = Alignment.Center
+                            ) { Text("Q", color = Color(0xFF6EE7B7), fontWeight = FontWeight.Bold) }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                snapshot?.title?.takeIf { it.isNotBlank() } ?: "MUZIK  ·  READY",
+                                color = Color.White, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                snapshot?.uploader?.takeIf { it.isNotBlank() } ?: "Discover · Player · Library",
+                                color = Color(0xFFCBD5E1), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        if (snapshot?.isPlaying == true) {
+                            PlayerWaveform()
+                        }
+                        IconButton(onClick = onTogglePlayback, enabled = snapshot != null) {
+                            Icon(
+                                if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (snapshot?.isPlaying == true) "Pause playback" else "Resume playback",
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
             }
+            } else {
+            Spacer(Modifier.weight(1f))
         }
         IconButton(onClick = onOpenSearch) {
             Icon(Icons.Default.Search, contentDescription = "Search", tint = toolbarContent)
@@ -843,6 +856,16 @@ private fun MuzikApplication(
                     if (metadata != null
                         && metadata.title.isNotBlank()
                         && metadata.title != "Placeholder") {
+                        val videoSize = player.currentVideoSize
+                        val videoWidth = videoSize?.width ?: 0
+                        val videoHeight = videoSize?.height ?: 0
+                        val pixelWidthHeightRatio = videoSize?.pixelWidthHeightRatio
+                            ?.takeIf { it.isFinite() && it > 0f } ?: 1f
+                        val videoAspectRatio = if (videoWidth > 0 && videoHeight > 0) {
+                            (videoWidth.toFloat() * pixelWidthHeightRatio) / videoHeight.toFloat()
+                        } else {
+                            0f
+                        }
                         PlayerSnapshot(
                             title = metadata.title,
                             uploader = metadata.uploader,
@@ -855,14 +878,19 @@ private fun MuzikApplication(
                             duration = player.duration
                                 .coerceAtLeast(0L)
                                 .coerceAtMost(Int.MAX_VALUE.toLong())
-                                .toInt()
+                                .toInt(),
+                            videoWidth = videoWidth,
+                            videoHeight = videoHeight,
+                            pixelWidthHeightRatio = pixelWidthHeightRatio,
+                            videoAspectRatio = videoAspectRatio,
+                            isPortraitVideo = videoAspectRatio > 0f && videoAspectRatio < 1f
                         )
                     } else {
                         null
                     }
                 MuzikPlaybackHub.publish(snapshot)
             }
-            delay(500)
+            delay(250)
         }
     }
 
@@ -898,6 +926,7 @@ private fun MuzikApplication(
                         settingsSection = null
                         tab = MuzikTab.SETTINGS
                     },
+                    showPlaybackPill = tab != MuzikTab.PLAYER,
                     darkMode = darkMode
                 )
             }
@@ -4105,11 +4134,63 @@ private fun NowPlayingPage(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findMuzikActivity() }
     var seekFraction by remember(player) { mutableStateOf<Float?>(null) }
     var speedMenuExpanded by remember(player) { mutableStateOf(false) }
+    var fullscreenSpeedMenuExpanded by remember(player) { mutableStateOf(false) }
     var sleepMenuExpanded by remember(player) { mutableStateOf(false) }
+    var zoomMode by remember(player) { mutableStateOf(false) }
+    var fullscreenControlsVisible by remember(player) { mutableStateOf(true) }
+    var screenLocked by remember(player) { mutableStateOf(false) }
+
     BackHandler(enabled = true) {
-        if (isFullscreen) onFullscreenChange(false) else onBack()
+        if (isFullscreen) {
+            onFullscreenChange(false)
+            fullscreenControlsVisible = true
+            screenLocked = false
+        } else {
+            onBack()
+        }
+    }
+
+    val currentVideoSize = player?.currentVideoSize
+    val videoWidth = snapshot?.videoWidth?.takeIf { it > 0 } ?: currentVideoSize?.width ?: 0
+    val videoHeight = snapshot?.videoHeight?.takeIf { it > 0 } ?: currentVideoSize?.height ?: 0
+    val pixelRatio = snapshot?.pixelWidthHeightRatio
+        ?.takeIf { it.isFinite() && it > 0f }
+        ?: currentVideoSize?.pixelWidthHeightRatio?.takeIf { it.isFinite() && it > 0f }
+        ?: 1f
+    val videoAspectRatio = snapshot?.videoAspectRatio?.takeIf { it.isFinite() && it > 0f }
+        ?: if (videoWidth > 0 && videoHeight > 0) {
+            (videoWidth.toFloat() * pixelRatio) / videoHeight.toFloat()
+        } else {
+            16f / 9f
+        }
+    val isPortraitVideo = if (videoWidth > 0 && videoHeight > 0) {
+        videoAspectRatio < 1f
+    } else {
+        snapshot?.isPortraitVideo ?: false
+    }
+
+    LaunchedEffect(activity, isFullscreen, isPortraitVideo) {
+        activity?.requestedOrientation = when {
+            !isFullscreen -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            isPortraitVideo -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+    DisposableEffect(activity) {
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+    LaunchedEffect(isFullscreen, snapshot?.isPlaying, fullscreenControlsVisible, screenLocked) {
+        if (isFullscreen && snapshot?.isPlaying == true
+            && fullscreenControlsVisible && !screenLocked
+        ) {
+            delay(3_000)
+            fullscreenControlsVisible = false
+        }
     }
 
     if (player == null) {
@@ -4119,316 +4200,401 @@ private fun NowPlayingPage(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             CircularProgressIndicator(Modifier.size(30.dp))
-            Text(
-                "Connecting to the video player…",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                "The video surface will appear here.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text("Connecting to the video player…", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold)
+            Text("The video surface will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onBack) { Text("Back to Discover") }
         }
     } else {
-        // Attach the real video surface as soon as the Player exists. Stream metadata can arrive
-        // later (especially on some providers), and must never gate the visible video surface.
         val metadata = player.currentMetadata
-        val title = snapshot?.title
-            ?: metadata?.title?.takeIf { it.isNotBlank() }
-            ?: "Loading video…"
+        val title = snapshot?.title ?: metadata?.title?.takeIf { it.isNotBlank() } ?: "Loading video…"
         val uploader = snapshot?.uploader ?: metadata?.uploader.orEmpty()
         val durationMs = (snapshot?.duration?.toLong() ?: player.duration).coerceAtLeast(0L)
         val positionMs = (snapshot?.currentProgress?.toLong() ?: player.currentPosition)
             .coerceIn(0L, durationMs.coerceAtLeast(0L))
         val isPlaying = snapshot?.isPlaying ?: player.isPlaying
+        val currentFraction = seekFraction ?: if (durationMs > 0L) {
+            positionMs.toFloat() / durationMs.toFloat()
+        } else 0f
 
-        Column(
-            modifier = if (isFullscreen || isPictureInPicture) {
-                modifier.fillMaxSize()
-            } else {
-                modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)
-            },
-            verticalArrangement = Arrangement.spacedBy(if (isFullscreen || isPictureInPicture) 0.dp else 14.dp)
-        ) {
-            if (!isFullscreen && !isPictureInPicture) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Now Playing", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Muzik video player",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+        val pipAction = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ratio = videoAspectRatio.coerceIn(1f / 2.39f, 2.39f)
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
+                    .build()
+                activity?.enterPictureInPictureMode(params)
+                    ?: Toast.makeText(context, "Picture-in-picture is unavailable.", Toast.LENGTH_SHORT).show()
             }
+        }
+        val finishSeek: (Float) -> Unit = { fraction ->
+            if (durationMs > 0L) {
+                player.seekTo((fraction.coerceIn(0f, 1f) * durationMs).toLong())
+            }
+            seekFraction = null
+        }
 
-            val videoModifier = if (isFullscreen || isPictureInPicture) {
-                Modifier.fillMaxWidth().weight(1f)
-            } else {
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-            }
+        if (isFullscreen) {
             Box(
-                modifier = videoModifier
-                    .clip(if (isFullscreen || isPictureInPicture) RoundedCornerShape(0.dp) else RoundedCornerShape(24.dp))
-                    .background(Color(0xFF061827))
-                    .pointerInput(player) {
+                modifier = Modifier.fillMaxSize()
+                    .background(Color.Black)
+                    .pointerInput(player, screenLocked) {
                         detectTapGestures(
+                            onTap = {
+                                if (!screenLocked) fullscreenControlsVisible = !fullscreenControlsVisible
+                            },
                             onDoubleTap = { offset ->
                                 if (offset.x < size.width / 2f) player.fastRewind()
                                 else player.fastForward()
+                                fullscreenControlsVisible = true
                             }
                         )
-                    }
-            ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { viewContext ->
-                        FrameLayout(viewContext).apply {
-                            setBackgroundColor(android.graphics.Color.BLACK)
-                            val surface = player.surfaceView
-                            (surface.parent as? ViewGroup)?.removeView(surface)
-                            addView(
-                                surface,
-                                FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            )
-                        }
                     },
-                    update = { container ->
-                        val surface = player.surfaceView
-                        if (surface.parent !== container) {
-                            (surface.parent as? ViewGroup)?.removeView(surface)
-                            container.removeAllViews()
-                            container.addView(
-                                surface,
-                                FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            )
-                        }
-                    }
+                contentAlignment = Alignment.Center
+            ) {
+                TextureVideoSurface(
+                    player = player, aspectRatio = videoAspectRatio,
+                    zoomMode = zoomMode, modifier = Modifier.fillMaxSize()
                 )
-                if (!isPictureInPicture) {
-                    IconButton(
-                        onClick = { onFullscreenChange(!isFullscreen) },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                            .background(Color(0x990A1E30), RoundedCornerShape(14.dp))
-                    ) {
-                        Icon(
-                            if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            contentDescription = if (isFullscreen) "Exit fullscreen" else "Enter fullscreen",
-                            tint = Color.White
-                        )
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        IconButton(
-                            onClick = {
-                                val activity = context.findMuzikActivity()
-                                if (activity != null) {
-                                    val params = PictureInPictureParams.Builder()
-                                        .setAspectRatio(Rational(16, 9))
-                                        .build()
-                                    activity.enterPictureInPictureMode(params)
-                                } else {
-                                    Toast.makeText(context, "Picture-in-picture is unavailable.", Toast.LENGTH_SHORT).show()
+
+                if (!isPictureInPicture && fullscreenControlsVisible) {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .background(Brush.verticalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
+                                ))
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            IconButton(onClick = {
+                                onFullscreenChange(false)
+                                fullscreenControlsVisible = true
+                                screenLocked = false
+                            }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Exit fullscreen", tint = Color.White)
+                            }
+                            Text(title, modifier = Modifier.weight(1f), color = Color.White,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(if (zoomMode) "Zoom" else "Fit", color = Color.White,
+                                modifier = Modifier.clickable { zoomMode = !zoomMode }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp))
+                            Box {
+                                Text("Speed", color = Color.White,
+                                    modifier = Modifier.clickable { fullscreenSpeedMenuExpanded = true }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp))
+                                DropdownMenu(expanded = fullscreenSpeedMenuExpanded,
+                                    onDismissRequest = { fullscreenSpeedMenuExpanded = false }) {
+                                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                                        DropdownMenuItem(
+                                            text = { Text("${speed}×") },
+                                            onClick = {
+                                                player.setPlaybackSpeed(speed)
+                                                fullscreenSpeedMenuExpanded = false
+                                            }
+                                        )
+                                    }
                                 }
-                            },
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(10.dp)
-                                .background(Color(0x990A1E30), RoundedCornerShape(14.dp))
+                            }
+                            Text(if (screenLocked) "Unlock" else "Lock", color = Color.White,
+                                modifier = Modifier.clickable { screenLocked = !screenLocked }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp))
+                        }
+
+                        Spacer(Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.30f)),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("PiP", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("−10s", color = Color.White,
+                                modifier = Modifier.clickable { player.fastRewind() }.padding(14.dp))
+                            IconButton(onClick = { player.playPause() }, modifier = Modifier.size(60.dp)) {
+                                Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause" else "Play",
+                                    tint = Color.White, modifier = Modifier.size(34.dp))
+                            }
+                            Text("+10s", color = Color.White,
+                                modifier = Modifier.clickable { player.fastForward() }.padding(14.dp))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .background(Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                                ))
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            MuzikSeekBar(
+                                progress = currentFraction, enabled = durationMs > 0L,
+                                fullscreen = true,
+                                onValueChange = { seekFraction = it },
+                                onValueChangeFinished = finishSeek
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatTime((currentFraction * durationMs / 1000f).toLong()),
+                                    color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                Text(formatTime(durationMs / 1000L),
+                                    color = Color.White, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    Text("PiP", color = Color.White,
+                                        modifier = Modifier.clickable { pipAction() }
+                                            .padding(vertical = 8.dp, horizontal = 10.dp))
+                                } else Spacer(Modifier.size(1.dp))
+                                Text("Exit fullscreen", color = Color.White,
+                                    modifier = Modifier.clickable {
+                                        onFullscreenChange(false)
+                                        fullscreenControlsVisible = true
+                                        screenLocked = false
+                                    }.padding(vertical = 8.dp, horizontal = 10.dp))
+                            }
                         }
                     }
                 }
             }
-
-            if (!isFullscreen && !isPictureInPicture) {
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(uploader, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-
-            val fraction = seekFraction ?: if (durationMs > 0L) {
-                positionMs.toFloat() / durationMs.toFloat()
-            } else {
-                0f
-            }
-            if (!isFullscreen && !isPictureInPicture) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
-                        OutlinedButton(onClick = { speedMenuExpanded = true }) {
-                            Text("Speed · ${"%.2f".format(player.playbackSpeed)}×")
+        } else {
+            Column(
+                modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!isPictureInPicture) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
-                        DropdownMenu(
-                            expanded = speedMenuExpanded,
-                            onDismissRequest = { speedMenuExpanded = false }
+                        Column(Modifier.weight(1f)) {
+                            Text("Now Playing", style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold)
+                            Text("Muzik video player", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = (if (isPortraitVideo) {
+                        Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 380.dp)
+                    } else {
+                        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    }).clip(RoundedCornerShape(18.dp)).background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TextureVideoSurface(player, videoAspectRatio, zoomMode, Modifier.fillMaxSize())
+                    if (!isPictureInPicture) {
+                        IconButton(
+                            onClick = { onFullscreenChange(true); fullscreenControlsVisible = true },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                         ) {
-                            listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
-                                DropdownMenuItem(
-                                    text = { Text("${speed}×") },
-                                    onClick = {
+                            Icon(Icons.Default.Fullscreen, contentDescription = "Enter fullscreen",
+                                tint = Color.White)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            Text("PiP", color = Color.White,
+                                modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
+                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                    .clickable { pipAction() }.padding(horizontal = 10.dp, vertical = 6.dp))
+                        }
+                    }
+                }
+
+                if (!isPictureInPicture) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(title, style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(uploader, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            OutlinedButton(onClick = { speedMenuExpanded = true }) {
+                                Text("Speed · ${"%.2f".format(player.playbackSpeed)}×")
+                            }
+                            DropdownMenu(expanded = speedMenuExpanded,
+                                onDismissRequest = { speedMenuExpanded = false }) {
+                                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                                    DropdownMenuItem(text = { Text("${speed}×") }, onClick = {
                                         player.setPlaybackSpeed(speed)
                                         speedMenuExpanded = false
-                                    }
-                                )
+                                    })
+                                }
                             }
                         }
-                    }
-                    Box {
-                        OutlinedButton(onClick = { sleepMenuExpanded = true }) {
-                            Text("Sleep timer")
-                        }
-                        DropdownMenu(
-                            expanded = sleepMenuExpanded,
-                            onDismissRequest = { sleepMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Off") },
-                                onClick = {
-                                    context.startService(
-                                        Intent(context, SleepTimerService::class.java)
-                                            .setAction(SleepTimerService.ACTION_STOP_TIMER)
-                                    )
+                        Box {
+                            OutlinedButton(onClick = { sleepMenuExpanded = true }) { Text("Sleep timer") }
+                            DropdownMenu(expanded = sleepMenuExpanded,
+                                onDismissRequest = { sleepMenuExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Off") }, onClick = {
+                                    context.startService(Intent(context, SleepTimerService::class.java)
+                                        .setAction(SleepTimerService.ACTION_STOP_TIMER))
                                     sleepMenuExpanded = false
-                                }
-                            )
-                            listOf(15, 30, 45, 60).forEach { minutes ->
-                                DropdownMenuItem(
-                                    text = { Text("${minutes} minutes") },
-                                    onClick = {
+                                })
+                                listOf(15, 30, 45, 60).forEach { minutes ->
+                                    DropdownMenuItem(text = { Text("${minutes} minutes") }, onClick = {
                                         val timerIntent = Intent(context, SleepTimerService::class.java)
                                             .setAction(SleepTimerService.ACTION_START_TIMER)
                                             .putExtra("timeInMillis", minutes * 60_000)
                                         ContextCompat.startForegroundService(context, timerIntent)
                                         sleepMenuExpanded = false
-                                    }
-                                )
+                                    })
+                                }
                             }
                         }
+                        Text(if (zoomMode) "Zoom" else "Fit", color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { zoomMode = !zoomMode }
+                                .padding(horizontal = 8.dp, vertical = 12.dp))
                     }
-                }
-            }
 
-            if (!isPictureInPicture) {
-            Slider(
-                value = fraction.coerceIn(0f, 1f),
-                onValueChange = { seekFraction = it },
-                onValueChangeFinished = {
-                    seekFraction?.let { player.seekTo((it * durationMs).toLong()) }
-                    seekFraction = null
-                },
-                enabled = durationMs > 0L,
-                modifier = Modifier.padding(horizontal = if (isFullscreen) 12.dp else 0.dp)
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = if (isFullscreen) 12.dp else 0.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    formatTime((fraction * durationMs / 1000f).toLong()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    formatTime(durationMs / 1000L),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = if (isFullscreen) 12.dp else 0.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { player.fastRewind() }) { Text("−10") }
-                IconButton(onClick = { player.playPrevious() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous")
-                }
-                androidx.compose.material3.FilledIconButton(
-                    onClick = { player.playPause() },
-                    modifier = Modifier.size(62.dp)
-                ) {
-                    Icon(
-                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-                IconButton(onClick = { player.playNext() }) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Next")
-                }
-                IconButton(onClick = { player.fastForward() }) { Text("+10") }
-            }
+                    MuzikSeekBar(progress = currentFraction, enabled = durationMs > 0L,
+                        fullscreen = false, onValueChange = { seekFraction = it },
+                        onValueChangeFinished = finishSeek)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatTime((currentFraction * durationMs / 1000f).toLong()),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(formatTime(durationMs / 1000L), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { player.fastRewind() }) { Text("−10") }
+                        IconButton(onClick = { player.playPrevious() }) {
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous")
+                        }
+                        androidx.compose.material3.FilledIconButton(onClick = { player.playPause() },
+                            modifier = Modifier.size(62.dp)) {
+                            Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                modifier = Modifier.size(30.dp))
+                        }
+                        IconButton(onClick = { player.playNext() }) {
+                            Icon(Icons.Default.SkipNext, contentDescription = "Next")
+                        }
+                        IconButton(onClick = { player.fastForward() }) { Text("+10") }
+                    }
 
-            }
-            if (!isFullscreen && !isPictureInPicture) {
-                LyricsPanel(
-                    trackName = title,
-                    artistName = uploader,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                    onSeek = { timestamp -> player.seekTo(timestamp) }
-                )
-            }
+                    LyricsPanel(trackName = title, artistName = uploader, positionMs = positionMs,
+                        durationMs = durationMs, onSeek = { timestamp -> player.seekTo(timestamp) })
 
-            val queueItems = player.playQueue?.streams.orEmpty()
-            if (!isFullscreen && !isPictureInPicture && queueItems.isNotEmpty()) {
-                Text(
-                    "Up next · " + queueItems.size + " items",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(queueItems, key = { it.uuid }) { item ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AsyncImage(
-                                model = item.thumbnailUrl,
-                                imageLoader = imageLoader,
-                                contentDescription = null,
-                                modifier = Modifier.size(54.dp).clip(RoundedCornerShape(9.dp))
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                                Text(item.uploader, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val queueItems = player.playQueue?.streams.orEmpty()
+                    if (queueItems.isNotEmpty()) {
+                        Text("Up next · " + queueItems.size + " items",
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(queueItems, key = { it.uuid }) { item ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    AsyncImage(model = item.thumbnailUrl, imageLoader = imageLoader,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(54.dp).clip(RoundedCornerShape(9.dp)))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                            fontWeight = FontWeight.Medium)
+                                        Text(item.uploader, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TextureVideoSurface(
+    player: Player,
+    aspectRatio: Float,
+    zoomMode: Boolean,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier = modifier.clipToBounds().background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val ratio = aspectRatio.takeIf { it.isFinite() && it > 0f } ?: (16f / 9f)
+        val containerAspect = maxWidth.value.coerceAtLeast(1f) / maxHeight.value.coerceAtLeast(1f)
+        val fitWidth = if (containerAspect > ratio) maxHeight * ratio else maxWidth
+        val fitHeight = if (containerAspect > ratio) maxHeight else maxWidth / ratio
+        val cropWidth = if (containerAspect < ratio) maxHeight * ratio else maxWidth
+        val cropHeight = if (containerAspect < ratio) maxHeight else maxWidth / ratio
+        val viewWidth = if (zoomMode) cropWidth else fitWidth
+        val viewHeight = if (zoomMode) cropHeight else fitHeight
+
+        key(player) {
+            AndroidView(
+                modifier = Modifier.width(viewWidth).height(viewHeight),
+                factory = { viewContext -> TextureView(viewContext).apply {
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                } },
+                update = { texture -> player.attachComposeTextureView(texture) },
+                onRelease = { texture -> player.detachComposeTextureView(texture) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MuzikSeekBar(
+    progress: Float,
+    enabled: Boolean,
+    fullscreen: Boolean,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: (Float) -> Unit
+) {
+    val active = if (fullscreen) Color.White else MaterialTheme.colorScheme.primary
+    val inactive = if (fullscreen) Color.White.copy(alpha = 0.26f)
+        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+    Canvas(
+        modifier = Modifier.fillMaxWidth().height(26.dp)
+            .pointerInput(enabled) {
+                val width = size.width.toFloat().coerceAtLeast(1f)
+                detectTapGestures { offset ->
+                    if (enabled) {
+                        val v = (offset.x / width).coerceIn(0f, 1f)
+                        onValueChange(v)
+                        onValueChangeFinished(v)
+                    }
+                }
+            }
+            .pointerInput(enabled) {
+                val width = size.width.toFloat().coerceAtLeast(1f)
+                var latest = progress.coerceIn(0f, 1f)
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        latest = (offset.x / width).coerceIn(0f, 1f)
+                        if (enabled) onValueChange(latest)
+                    },
+                    onDragEnd = { if (enabled) onValueChangeFinished(latest) }
+                ) { change, _ ->
+                    if (enabled) {
+                        change.consume()
+                        latest = (change.position.x / width).coerceIn(0f, 1f)
+                        onValueChange(latest)
+                    }
+                }
+            }
+    ) {
+        val inset = 6.dp.toPx()
+        val y = size.height / 2f
+        val end = (size.width - inset).coerceAtLeast(inset)
+        val fraction = progress.coerceIn(0f, 1f)
+        val x = inset + (end - inset) * fraction
+        drawLine(inactive, Offset(inset, y), Offset(end, y), 4.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(active, Offset(inset, y), Offset(x, y),
+            if (fullscreen) 3.dp.toPx() else 4.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(active, 6.dp.toPx(), Offset(x, y))
     }
 }
 
