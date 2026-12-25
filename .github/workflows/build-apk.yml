@@ -7,6 +7,7 @@ on:
       - dev
       - feature/browser-free-native-architecture
       - feature/muzik-qipro-redesign-2026
+      - feature/player-audio-quality-download-gallery-2026
   workflow_dispatch:
 
 permissions:
