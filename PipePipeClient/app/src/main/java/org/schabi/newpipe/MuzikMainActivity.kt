@@ -313,8 +313,8 @@ class MuzikMainActivity : AppCompatActivity() {
         ThemeHelper.setDayNightMode(this)
         ThemeHelper.setTheme(this)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.WHITE
-        window.navigationBarColor = android.graphics.Color.WHITE
+        window.statusBarColor = android.graphics.Color.rgb(234, 244, 255)
+        window.navigationBarColor = android.graphics.Color.rgb(232, 246, 240)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
@@ -798,8 +798,19 @@ private fun PlayerMiniBar(
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clickable(onClick = onExpand),
         shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F7FF)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        modifier = Modifier.border(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    Color.White,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                )
+            ),
+            RoundedCornerShape(28.dp)
+        ),
+        colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1502,6 +1513,7 @@ private fun ServiceCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SearchPage(
     modifier: Modifier,
@@ -1990,17 +2002,17 @@ private fun SearchPage(
         }
 
         if (visibleResults.isNotEmpty()) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 156.dp),
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalItemSpacing = 12.dp
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(span = StaggeredGridItemSpan.FullLine) {
                     Text("Results for “$query”", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                gridItems(visibleResults, key = { it.url }) { item ->
+                staggeredGridItems(visibleResults, key = { it.url }) { item ->
                     SearchResultItemCard(item = item, imageLoader = imageLoader, onClick = {
                         if (
                             item.infoType == InfoItem.InfoType.STREAM
@@ -2133,8 +2145,24 @@ private fun SearchResultItemCard(
             InfoItem.InfoType.STREAM -> R.string.muzik_result_video
         }
         Card(
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f)
+                        )
+                    ),
+                    RoundedCornerShape(20.dp)
+                )
+                .clickable(onClick = onClick),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xF8FFFFFF)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -2866,7 +2894,22 @@ private fun SettingSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(
+        modifier = Modifier.border(
+            1.dp,
+            Brush.linearGradient(
+                listOf(
+                    Color.White,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f)
+                )
+            ),
+            RoundedCornerShape(18.dp)
+        ),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xF8FFFFFF)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -3524,10 +3567,24 @@ private fun LibraryAction(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f),
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f)
+                    )
+                ),
+                RoundedCornerShape(20.dp)
+            )
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
