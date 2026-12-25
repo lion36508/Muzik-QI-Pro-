@@ -50,8 +50,6 @@ public final class NewPipe {
     private static String youtubePlayerClient = "visionos";
     @Nullable
     private static volatile Function<String, YoutubePoTokenResult> youtubePoTokenResolver;
-    @Nullable
-    private static WebViewAvailabilityChecker webViewAvailabilityChecker;
 
     private NewPipe() {
 
@@ -191,18 +189,6 @@ public final class NewPipe {
     @Nullable
     public static Function<String, YoutubePoTokenResult> getYoutubePoTokenResolver() {
         return youtubePoTokenResolver;
-    }
-
-    public static void setWebViewAvailabilityChecker(
-            @Nullable final WebViewAvailabilityChecker checker) {
-        webViewAvailabilityChecker = checker;
-    }
-
-    public static void checkWebViewAvailable() throws ExtractionException {
-        final WebViewAvailabilityChecker checker = webViewAvailabilityChecker;
-        if (checker != null) {
-            checker.checkWebViewAvailable();
-        }
     }
 
     public static void trustEveryone() {
