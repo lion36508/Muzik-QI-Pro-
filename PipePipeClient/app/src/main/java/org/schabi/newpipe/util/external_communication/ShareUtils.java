@@ -1,6 +1,5 @@
 package org.schabi.newpipe.util.external_communication;
 
-import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -22,59 +21,21 @@ public final class ShareUtils {
     }
 
     /**
-     * Open the url with the system default browser.
-     * <p>
-     * If no browser is set as default, fallbacks to
-     * {@link #openAppChooser(Context, Intent, boolean)}
+     * Browser-free replacement for the former browser launcher.
+     * Website links are copied locally; no external browser or Custom Tab is started.
      *
-     * @param context                the context to use
-     * @param url                    the url to browse
-     * @param httpDefaultBrowserTest the boolean to set if the test for the default browser will be
-     *                               for HTTP protocol or for the created intent
-     * @return true if the URL can be opened or false if it cannot
+     * @return true when a non-empty URL was copied
      */
     public static boolean openUrlInBrowser(@NonNull final Context context,
                                            final String url,
                                            final boolean httpDefaultBrowserTest) {
-        final Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-
-        // Resolve the target as if a generic http URL was opened, so that browsers are picked
-        // instead of apps claiming the specific link (e.g. the YouTube app). This requires the
-        // `http` scheme to be declared in <queries> in the manifest.
-        intent.setSelector(new Intent(Intent.ACTION_VIEW, Uri.parse("http://")));
-
-        try {
-            context.startActivity(intent);
-            return true;
-        } catch (ActivityNotFoundException e0) {
-            // No browser is available: fall through to the app chooser, instead of opening the
-            // original URL with whichever app claims it (e.g. the YouTube app)
-            intent.setSelector(null);
-        }
-
-        try {
-            openAppChooser(context, intent, true);
-            return true;
-        } catch (ActivityNotFoundException e1) {
-            Toast.makeText(context, R.string.no_app_to_open_intent, Toast.LENGTH_LONG).show();
+        if (TextUtils.isEmpty(url)) {
             return false;
         }
+        copyToClipboard(context, url);
+        return true;
     }
 
-    /**
-     * Open the url with the system default browser.
-     * <p>
-     * If no browser is set as default, fallbacks to
-     * {@link #openAppChooser(Context, Intent, boolean)}
-     * <p>
-     * This calls {@link #openUrlInBrowser(Context, String, boolean)} with true
-     * for the boolean parameter
-     *
-     * @param context the context to use
-     * @param url     the url to browse
-     * @return true if the URL can be opened or false if it cannot be
-     **/
     public static boolean openUrlInBrowser(@NonNull final Context context, final String url) {
         return openUrlInBrowser(context, url, true);
     }
@@ -97,6 +58,14 @@ public final class ShareUtils {
     public static boolean openIntentInApp(@NonNull final Context context,
                                           @NonNull final Intent intent,
                                           final boolean showToast) {
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+            final String scheme = intent.getData().getScheme();
+            if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                copyToClipboard(context, intent.getData().toString());
+                return true;
+            }
+        }
+
         final String defaultPackageName = getDefaultAppPackageName(context, intent);
 
         if (defaultPackageName.isEmpty()) {
@@ -130,6 +99,14 @@ public final class ShareUtils {
     public static void openAppChooser(@NonNull final Context context,
                                       @NonNull final Intent intent,
                                       final boolean setTitleChooser) {
+        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+            final String scheme = intent.getData().getScheme();
+            if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+                copyToClipboard(context, intent.getData().toString());
+                return;
+            }
+        }
+
         final Intent chooserIntent = new Intent(Intent.ACTION_CHOOSER);
         chooserIntent.putExtra(Intent.EXTRA_INTENT, intent);
         chooserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

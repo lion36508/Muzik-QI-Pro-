@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -109,6 +112,11 @@ fun GigaDownloadQualitySheet(
         HlsDownloadStreamHelper.addManifestFallbackIfNeeded(candidates, info)
         candidates
     }
+    val availableVideoHeights = remember(videoStreams) {
+        videoStreams.mapNotNull { stream ->
+            if (stream.format != null) resolutionHeight(stream.resolution.orEmpty()) else null
+        }.distinct().sortedDescending()
+    }
 
     fun beginDownload(quality: String) {
         if (binder == null) {
@@ -116,8 +124,9 @@ fun GigaDownloadQualitySheet(
             return
         }
         val isAudio = quality == "Music Best Audio"
-        val existing = if (isAudio) binder?.mainStorageAudio else binder?.mainStorageVideo
-        if (existing == null) {
+        val preferredStorage = if (isAudio) binder?.mainStorageAudio else binder?.mainStorageVideo
+        val fallbackStorage = if (isAudio) binder?.mainStorageVideo else binder?.mainStorageAudio
+        if (preferredStorage == null && fallbackStorage == null) {
             message = "Muzik's managed download folder is unavailable. Restart the app and retry."
             return
         }
@@ -125,8 +134,20 @@ fun GigaDownloadQualitySheet(
             loading = true
             message = null
             try {
+                val existing = preferredStorage ?: withContext(Dispatchers.IO) {
+                    val fallback = checkNotNull(fallbackStorage)
+                    val uri = fallback.uri
+                    val tag = if (isAudio) DownloadManager.TAG_AUDIO else DownloadManager.TAG_VIDEO
+                    val prefKey = context.getString(
+                        if (isAudio) R.string.download_path_audio_key else R.string.download_path_video_key
+                    )
+                    PreferenceManager.getDefaultSharedPreferences(context).edit()
+                        .putString(prefKey, uri.toString())
+                        .apply()
+                    StoredDirectoryHelper(context, uri, tag)
+                }
                 startGigaMission(context, info, quality, existing, audioStreams, videoStreams)
-                message = "Download added to Giga. Track progress in Library → Downloads."
+                message = "Download added to Giga. Reusing your saved download folder."
             } catch (failure: Throwable) {
                 message = failure.localizedMessage ?: "The selected stream could not be queued."
             } finally {
@@ -149,7 +170,12 @@ fun GigaDownloadQualitySheet(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(max = 500.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
                 val audioAvailable = audioStreams.isNotEmpty()
                 Button(
                     onClick = { beginDownload("Music Best Audio") },
@@ -157,18 +183,27 @@ fun GigaDownloadQualitySheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) { Text("Music · Best Audio") }
-                listOf(1080, 720, 480).forEach { target ->
-                    val available = videoStreams.any { stream ->
-                        stream.format == MediaFormat.MPEG_4 &&
-                            resolutionHeight(stream.resolution.orEmpty())?.let { it <= target } == true
-                    }
-                    OutlinedButton(
-                        onClick = { beginDownload("$target" + "p MP4") },
-                        enabled = !loading && available && binder != null,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("$target" + "p MP4")
+                if (availableVideoHeights.isEmpty()) {
+                    Text(
+                        "This provider did not expose a downloadable video quality for the current stream.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    Text(
+                        "Available video qualities",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    availableVideoHeights.forEach { target ->
+                        OutlinedButton(
+                            onClick = { beginDownload("$target" + "p") },
+                            enabled = !loading && binder != null,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("$target" + "p · Best compatible format")
+                        }
                     }
                 }
                 if (loading) {
@@ -244,12 +279,15 @@ private fun startGigaMission(
         val targetHeight = quality.substringBefore(' ').removeSuffix("p").toInt()
         val withHeight = videoStreams.mapNotNull { stream ->
             val height = resolutionHeight(stream.resolution.orEmpty())
-            if (stream.format == MediaFormat.MPEG_4 && height != null) stream to height else null
+            if (height != null && stream.format != null) stream to height else null
         }
         val selectedVideo = withHeight
             .filter { it.second <= targetHeight }
-            .maxByOrNull { it.second }?.first
-            ?: throw IOException("No MP4 stream at or below ${targetHeight}p is available.")
+            .maxWithOrNull(
+                compareBy<Pair<VideoStream, Int>> { it.second }
+                    .thenBy { if (it.first.format == MediaFormat.MPEG_4) 1 else 0 }
+            )?.first
+            ?: throw IOException("No compatible video stream at or below " + targetHeight + "p is available.")
         selected = selectedVideo
         kind = 'v'
         if (selectedVideo.isVideoOnly) {
@@ -278,8 +316,12 @@ private fun startGigaMission(
         .trim()
         .take(96)
         .ifBlank { if (kind == 'a') "Muzik audio" else "Muzik video" }
-    val mime = if (kind == 'a') format.mimeType.ifBlank { "audio/mp4" } else {
-        if (secondary == null) format.mimeType.ifBlank { "video/mp4" } else "video/mp4"
+    val mime = if (kind == 'a') {
+        format.mimeType.ifBlank { "audio/mp4" }
+    } else {
+        format.mimeType.ifBlank {
+            if (format == MediaFormat.MPEG_4) "video/mp4" else "video/webm"
+        }
     }
     val storage = mainStorage.createUniqueFile("$safeName.$extension", mime)
         ?: throw IOException("Could not create the destination file.")

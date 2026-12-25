@@ -9,7 +9,7 @@ import org.schabi.newpipe.R
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Cookies obtained by solving a challenge (reCAPTCHA, Cloudflare, ...) in [ReCaptchaActivity].
+ * Domain-scoped HTTP cookies retained from prior challenge sessions.
  *
  * They are stored per registrable domain (eTLD+1, e.g. `youtube.com` for
  * `www.youtube.com`) and only sent back to that domain, so a challenge solved for one site is
@@ -17,9 +17,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object ChallengeCookies {
     private const val PREFS_NAME = "challenge_cookies"
-
-    /** WebView profile used by [ReCaptchaActivity], kept apart from the default profile. */
-    const val WEBVIEW_PROFILE = "challenge"
 
     private val cookies = ConcurrentHashMap<String, String>()
 

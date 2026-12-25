@@ -16,7 +16,7 @@ import javax.net.ssl.SSLSocketFactory
  * Minimal HTTP/1.0 client on a plain [Socket].
  *
  * The debug sync server is usually a LAN box without TLS. Android's cleartext policy is enforced
- * by the platform HTTP stacks (OkHttp, HttpURLConnection, WebView), not by sockets, so talking
+ * by the platform HTTP stacks (OkHttp and HttpURLConnection), not by sockets, so talking
  * HTTP ourselves reaches http:// servers without touching usesCleartextTraffic or the network
  * security config. https:// is still supported, with normal certificate and hostname checks.
  *

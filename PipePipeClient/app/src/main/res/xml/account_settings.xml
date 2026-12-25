@@ -23,9 +23,9 @@
             app:iconSpaceReserved="false">
 
         <Preference
-                android:key="clear_webview_cookies"
-                android:title="@string/clear_webview_cookies"
-                android:summary="@string/clear_webview_cookies_summary"
+                android:key="clear_account_cookies"
+                android:title="@string/clear_account_cookies"
+                android:summary="@string/clear_account_cookies_summary"
                 app:iconSpaceReserved="false" />
     </PreferenceCategory>
 

@@ -20,31 +20,66 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import androidx.preference.PreferenceManager
 
 @Composable
 fun AudioFxPanel(
     audioSessionId: Int,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
+    val settingsKey = "muzik_dj_audio_fx"
     val engine = remember(audioSessionId) { AudioFxEngine.create(audioSessionId) }
-    var masterEnabled by remember(audioSessionId) { mutableStateOf(false) }
-    var bassStrength by remember(audioSessionId) { mutableStateOf(0f) }
-    var surroundStrength by remember(audioSessionId) { mutableStateOf(0f) }
-    var limiterEnabled by remember(audioSessionId) { mutableStateOf(false) }
-    var selectedPreset by remember(audioSessionId) { mutableStateOf(AudioFxPreset.FLAT) }
+    var masterEnabled by remember(audioSessionId) {
+        mutableStateOf(preferences.getBoolean("$settingsKey.enabled", false))
+    }
+    var bassStrength by remember(audioSessionId) {
+        mutableStateOf(preferences.getInt("$settingsKey.bass", 0).toFloat())
+    }
+    var surroundStrength by remember(audioSessionId) {
+        mutableStateOf(preferences.getInt("$settingsKey.surround", 0).toFloat())
+    }
+    var limiterEnabled by remember(audioSessionId) {
+        mutableStateOf(preferences.getBoolean("$settingsKey.limiter", false))
+    }
+    var selectedPreset by remember(audioSessionId) {
+        mutableStateOf(
+            AudioFxPreset.values().firstOrNull {
+                it.name == preferences.getString("$settingsKey.preset", AudioFxPreset.FLAT.name)
+            } ?: AudioFxPreset.FLAT
+        )
+    }
     val bands = remember(engine) { engine?.bands().orEmpty() }
 
+    LaunchedEffect(engine, bands) {
+        engine?.let { activeEngine ->
+            bands.forEach { band ->
+                val savedLevel = preferences.getInt(
+                    "$settingsKey.band.${band.index}",
+                    band.currentLevelMb
+                )
+                activeEngine.setBandLevel(band.index, savedLevel)
+            }
+            activeEngine.setBassStrength(bassStrength.toInt())
+            activeEngine.setVirtualizerStrength(surroundStrength.toInt())
+            activeEngine.enableLimiter(limiterEnabled)
+            activeEngine.setEnabled(masterEnabled)
+        }
+    }
+
     DisposableEffect(engine) {
-        engine?.setEnabled(false)
         onDispose { engine?.close() }
     }
 
@@ -53,10 +88,10 @@ fun AudioFxPanel(
         shape = RoundedCornerShape(28.dp),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Audio DSP", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("DJ Audio Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
                     if (engine == null) "No compatible hardware effects are available for this player session."
-                    else "Connected to ExoPlayer audio session $audioSessionId",
+                    else "Live DSP controls · ExoPlayer audio session $audioSessionId",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -84,6 +119,7 @@ fun AudioFxPanel(
                         checked = masterEnabled,
                         onCheckedChange = {
                             masterEnabled = it
+                            preferences.edit().putBoolean("$settingsKey.enabled", it).apply()
                             engine?.setEnabled(it)
                         },
                         enabled = engine != null
@@ -100,22 +136,19 @@ fun AudioFxPanel(
                                     onClick = {
                                         selectedPreset = preset
                                         engine?.applyPreset(preset)
-                                        bassStrength = when (preset) {
-                                            AudioFxPreset.FLAT -> 0f
-                                            AudioFxPreset.DEEP_BASS -> 68f
-                                            AudioFxPreset.CLEAR_VOCALS -> 8f
-                                            AudioFxPreset.LO_FI_WARM -> 28f
-                                            AudioFxPreset.ANIME_JPOP -> 25f
-                                            AudioFxPreset.CLUB_PUNCH -> 82f
+                                        bassStrength = preset.bassBoostPercent.toFloat()
+                                        surroundStrength = preset.virtualizerPercent.toFloat()
+                                        val settings = preferences.edit()
+                                            .putString("$settingsKey.preset", preset.name)
+                                            .putInt("$settingsKey.bass", preset.bassBoostPercent)
+                                            .putInt("$settingsKey.surround", preset.virtualizerPercent)
+                                        engine?.bands().orEmpty().forEach { band ->
+                                            settings.putInt(
+                                                "$settingsKey.band.${band.index}",
+                                                band.currentLevelMb
+                                            )
                                         }
-                                        surroundStrength = when (preset) {
-                                            AudioFxPreset.FLAT -> 0f
-                                            AudioFxPreset.DEEP_BASS -> 18f
-                                            AudioFxPreset.CLEAR_VOCALS -> 12f
-                                            AudioFxPreset.LO_FI_WARM -> 8f
-                                            AudioFxPreset.ANIME_JPOP -> 22f
-                                            AudioFxPreset.CLUB_PUNCH -> 38f
-                                        }
+                                        settings.apply()
                                         if (masterEnabled) engine?.setEnabled(true)
                                     },
                                     enabled = engine != null,
@@ -136,6 +169,7 @@ fun AudioFxPanel(
                     value = bassStrength,
                     onValueChange = {
                         bassStrength = it
+                        preferences.edit().putInt("$settingsKey.bass", it.toInt()).apply()
                         engine?.setBassStrength(it.toInt())
                     },
                     valueRange = 0f..100f,
@@ -152,6 +186,7 @@ fun AudioFxPanel(
                     value = surroundStrength,
                     onValueChange = {
                         surroundStrength = it
+                        preferences.edit().putInt("$settingsKey.surround", it.toInt()).apply()
                         engine?.setVirtualizerStrength(it.toInt())
                     },
                     valueRange = 0f..100f,
@@ -176,13 +211,19 @@ fun AudioFxPanel(
                         checked = limiterEnabled,
                         onCheckedChange = {
                             limiterEnabled = it
+                            preferences.edit().putBoolean("$settingsKey.limiter", it).apply()
                             engine?.enableLimiter(it)
                         },
                         enabled = masterEnabled && engine?.hasLimiter == true
                     )
                 }
 
-                Text("Equalizer bands", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Frequency mixer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Adjust each frequency band exposed by your Android audio hardware. Supported band counts vary by device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (bands.isEmpty()) {
                     Text(
                         "This device does not expose a controllable multiband equalizer for the active audio session.",
@@ -191,8 +232,13 @@ fun AudioFxPanel(
                     )
                 } else {
                     bands.forEach { band ->
-                        var value by remember(engine, band.index) {
-                            mutableStateOf(band.currentLevelMb.toFloat())
+                        var value by remember(engine, band.index, selectedPreset) {
+                            mutableStateOf(
+                                preferences.getInt(
+                                    "$settingsKey.band.${band.index}",
+                                    band.currentLevelMb
+                                ).toFloat()
+                            )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Row(
@@ -210,6 +256,9 @@ fun AudioFxPanel(
                                 value = value,
                                 onValueChange = {
                                     value = it
+                                    preferences.edit()
+                                        .putInt("$settingsKey.band.${band.index}", it.toInt())
+                                        .apply()
                                     engine?.setBandLevel(band.index, it.toInt())
                                 },
                                 valueRange = band.minimumLevelMb.toFloat()..band.maximumLevelMb.toFloat(),
@@ -228,6 +277,7 @@ fun AudioFxPanel(
                 onClick = {
                     engine?.setEnabled(false)
                     masterEnabled = false
+                    preferences.edit().putBoolean("$settingsKey.enabled", false).apply()
                 }
             ) { Text("Bypass") }
         }

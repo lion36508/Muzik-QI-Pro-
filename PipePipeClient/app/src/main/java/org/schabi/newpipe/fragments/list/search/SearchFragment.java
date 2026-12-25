@@ -42,7 +42,6 @@ import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.FragmentSearchBinding;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
-import org.schabi.newpipe.error.ReCaptchaActivity;
 import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.extractor.InfoItem;
 import org.schabi.newpipe.extractor.ListExtractor;
@@ -422,20 +421,6 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
             suggestionDisposable.dispose();
         }
         disposables.clear();
-    }
-
-    @Override
-    public void onActivityResult(final int requestCode, final int resultCode, final Intent data) {
-        if (requestCode == ReCaptchaActivity.RECAPTCHA_REQUEST) {
-            if (resultCode == Activity.RESULT_OK
-                    && !TextUtils.isEmpty(searchString)) {
-                search();
-            } else {
-                Log.e(TAG, "ReCaptcha failed");
-            }
-        } else {
-            Log.e(TAG, "Request code from activity not supported [" + requestCode + "]");
-        }
     }
 
     /*//////////////////////////////////////////////////////////////////////////

@@ -21,7 +21,7 @@ package org.schabi.newpipe.extractor.exceptions;
  */
 
 /**
- * The service blocked the request with a challenge the user can solve in a WebView, at
+ * The service blocked the request with an interactive challenge that requires user verification, at
  * {@link #getChallengeUrl()}.
  */
 public class ReCaptchaException extends AntiBotException {

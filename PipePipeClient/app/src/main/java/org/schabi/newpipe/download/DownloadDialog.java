@@ -1108,7 +1108,7 @@ public class DownloadDialog extends DialogFragment
                     OutputStream outputStream = storage.context.getContentResolver().openOutputStream(storage.getUri());
                     outputStream.write(content.getBytes());
                     outputStream.close();
-                    Toast.makeText(context, getString(R.string.recaptcha_done_button),
+                    Toast.makeText(context, getString(R.string.done),
                             Toast.LENGTH_SHORT).show();
 
                     dismiss();

@@ -199,9 +199,7 @@
             android:name=".util.ImageViewerActivity"
             android:theme="@style/BlackTheme" />
 
-        <activity
-            android:name=".error.ReCaptchaActivity"
-            android:label="@string/recaptcha" />
+        
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -454,18 +452,10 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".views.YouTubeLoginWebViewActivity"
-                  android:configChanges="orientation|screenSize"
-                  android:theme="@style/Theme.AppCompat.NoActionBar" />
-        <activity android:name=".views.NicoNicoLoginWebViewActivity"
-            android:configChanges="orientation|screenSize"
-            android:theme="@style/Theme.AppCompat.NoActionBar" />
-        <activity android:name=".views.BiliBiliLoginWebViewActivity"
-                  android:configChanges="orientation|screenSize"
-                  android:theme="@style/Theme.AppCompat.NoActionBar" />
-        <activity android:name=".views.PluginLoginWebViewActivity"
-                  android:configChanges="orientation|screenSize"
-                  android:theme="@style/Theme.AppCompat.NoActionBar" />
+        
+        
+        
+        
 
         <activity
                 android:name=".settings.KeywordFilterListActivity"
@@ -499,9 +489,7 @@
                 android:taskAffinity=""
                 android:excludeFromRecents="true"/>
 
-        <!-- opting out of sending metrics to Google in Android System WebView -->
-        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
-        <!-- see https://github.com/TeamNewPipe/NewPipe/issues/3947 -->
+<!-- see https://github.com/TeamNewPipe/NewPipe/issues/3947 -->
         <!-- Version < 3.0. DeX Mode and Screen Mirroring support -->
         <meta-data android:name="com.samsung.android.keepalive.density" android:value="true"/>
         <!-- Version >= 3.0. DeX Dual Mode support -->

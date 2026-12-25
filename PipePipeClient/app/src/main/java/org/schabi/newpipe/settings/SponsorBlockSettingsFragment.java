@@ -1,13 +1,12 @@
 package org.schabi.newpipe.settings;
 
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 
 import androidx.annotation.Nullable;
 import androidx.preference.Preference;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.util.external_communication.ShareUtils;
 
 public class SponsorBlockSettingsFragment extends BasePreferenceFragment {
     @Override
@@ -23,9 +22,7 @@ public class SponsorBlockSettingsFragment extends BasePreferenceFragment {
                 findPreference(getString(R.string.sponsor_block_home_page_key));
         assert sponsorBlockWebsitePreference != null;
         sponsorBlockWebsitePreference.setOnPreferenceClickListener((Preference p) -> {
-            final Intent i = new Intent(Intent.ACTION_VIEW,
-                    Uri.parse(getString(R.string.sponsor_block_homepage_url)));
-            startActivity(i);
+            ShareUtils.copyToClipboard(requireContext(), getString(R.string.sponsor_block_homepage_url));
             return true;
         });
 
@@ -33,9 +30,7 @@ public class SponsorBlockSettingsFragment extends BasePreferenceFragment {
                 findPreference(getString(R.string.sponsor_block_privacy_key));
         assert sponsorBlockPrivacyPreference != null;
         sponsorBlockPrivacyPreference.setOnPreferenceClickListener((Preference p) -> {
-            final Intent i = new Intent(Intent.ACTION_VIEW,
-                    Uri.parse(getString(R.string.sponsor_block_privacy_policy_url)));
-            startActivity(i);
+            ShareUtils.copyToClipboard(requireContext(), getString(R.string.sponsor_block_privacy_policy_url));
             return true;
         });
     }

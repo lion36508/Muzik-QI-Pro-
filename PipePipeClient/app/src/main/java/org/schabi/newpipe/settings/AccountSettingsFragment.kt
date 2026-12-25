@@ -1,26 +1,22 @@
 package org.schabi.newpipe.settings
 
 import android.os.Bundle
-import android.webkit.CookieManager
-import android.webkit.CookieSyncManager
 import android.widget.Toast
 import androidx.preference.Preference
 import org.schabi.newpipe.R
+import org.schabi.newpipe.error.ChallengeCookies
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.plugin.PluginManager
 import org.schabi.newpipe.util.LoginSessions
 
 class AccountSettingsFragment : BasePreferenceFragment() {
-
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.account_settings)
-
-        val clearWebViewCookies = findPreference<Preference>("clear_webview_cookies")
-        // Keep account entries together, ahead of the clear-data category.
-        clearWebViewCookies?.parent?.order = Int.MAX_VALUE
         addPluginAccounts()
-        clearWebViewCookies?.setOnPreferenceClickListener {
-            clearWebViewCookies()
+        findPreference<Preference>("clear_account_cookies")?.setOnPreferenceClickListener {
+            LoginSessions.logoutAll(requireContext())
+            ChallengeCookies.clear()
+            Toast.makeText(requireContext(), R.string.account_cookies_cleared, Toast.LENGTH_SHORT).show()
             true
         }
     }
@@ -29,7 +25,6 @@ class AccountSettingsFragment : BasePreferenceFragment() {
         for (service in ServiceList.all()) {
             val manifest = PluginManager.getLoadedManifest(service.serviceId) ?: continue
             if (manifest.login == null) continue
-
             val preference = preferenceManager.createPreferenceScreen(preferenceManager.context).apply {
                 key = "plugin_account_${manifest.pluginId}"
                 title = manifest.name
@@ -42,17 +37,5 @@ class AccountSettingsFragment : BasePreferenceFragment() {
             }
             preferenceScreen.addPreference(preference)
         }
-    }
-
-    private fun clearWebViewCookies() {
-        CookieSyncManager.createInstance(requireContext())
-        LoginSessions.logoutAll(requireContext())
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.removeAllCookies {
-            context?.let {
-                Toast.makeText(it, R.string.webview_cookies_cleared, Toast.LENGTH_SHORT).show()
-            }
-        }
-        cookieManager.flush()
     }
 }
