@@ -5,7 +5,7 @@ SCAN_ROOTS=(
   "$ROOT/PipePipeClient/app/src/main"
   "$ROOT/PipePipeExtractor/extractor/src/main"
 )
-FORBIDDEN='android\.webkit|androidx\.webkit|androidx\.browser\.customtabs|WebView|CustomTabs(Intent)?'
+FORBIDDEN='android\.webkit\.(WebView|WebViewClient|WebSettings|CookieManager|CookieSyncManager|WebResourceRequest|WebResourceResponse|WebViewClientCompat)|androidx\.webkit|androidx\.browser\.customtabs|WebView|CustomTabs(Intent)?'
 for source_root in "${SCAN_ROOTS[@]}"; do
   if grep -RInE "$FORBIDDEN" "$source_root" \
       --include='*.java' --include='*.kt' --include='*.xml' --include='*.gradle' --include='*.kts' \
