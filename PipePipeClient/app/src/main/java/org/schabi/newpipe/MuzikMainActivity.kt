@@ -1008,6 +1008,7 @@ private fun ExternalDetailPage(
     var loadingMore by remember(url) { mutableStateOf(false) }
     var error by remember(url) { mutableStateOf<String?>(null) }
     var retryGeneration by remember(url) { mutableStateOf(0) }
+    var showDownloadSheet by remember(url) { mutableStateOf(false) }
 
     fun loadMore(detailItem: ExternalDetailData) {
         val page = detailItem.nextPage ?: return
@@ -1232,13 +1233,25 @@ private fun ExternalDetailPage(
             }
             item {
                 if (detailItem.playableStream != null) {
-                    Button(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            onPlayQueue(SinglePlayQueue(detailItem.playableStream))
-                        }
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(stringResource(R.string.muzik_play_now))
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                onPlayQueue(SinglePlayQueue(detailItem.playableStream))
+                            }
+                        ) {
+                            Text(stringResource(R.string.muzik_play_now))
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = { showDownloadSheet = true }
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null)
+                            Text(" Download")
+                        }
                     }
                 } else if (detailItem.contentItems.isNotEmpty()) {
                     Text(
@@ -1289,6 +1302,14 @@ private fun ExternalDetailPage(
                     }
                 }
             }
+        }
+    }
+    if (showDownloadSheet) {
+        detail?.playableStream?.let { stream ->
+            GigaDownloadQualitySheet(
+                info = stream,
+                onDismiss = { showDownloadSheet = false }
+            )
         }
     }
 }
