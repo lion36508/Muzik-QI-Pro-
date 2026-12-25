@@ -619,22 +619,31 @@ public class DownloadManagerService extends Service {
     }
 
     private StoredDirectoryHelper loadMainStorage(@StringRes int prefKey, String tag) {
-        String path = mPrefs.getString(getString(prefKey), null);
-
-        if (path == null || path.isEmpty()) return null;
-
-        if (path.charAt(0) == File.separatorChar) {
-            Log.i(TAG, "Old save path style present: " + path);
-
-            path = "";
-
-            mPrefs.edit().putString(getString(prefKey), "").apply();
+        final boolean audio = DownloadManager.TAG_AUDIO.equals(tag);
+        final String mediaDirectory = audio
+                ? android.os.Environment.DIRECTORY_MUSIC
+                : android.os.Environment.DIRECTORY_MOVIES;
+        File baseDirectory = getExternalFilesDir(mediaDirectory);
+        if (baseDirectory == null) {
+            baseDirectory = new File(getFilesDir(), mediaDirectory);
         }
+        final File managedDirectory = new File(baseDirectory, "Muzik QI Pro");
+        if ((!managedDirectory.isDirectory() && !managedDirectory.mkdirs())
+                || !managedDirectory.isDirectory() || !managedDirectory.canWrite()) {
+            Log.e(TAG, "Could not create or write to the app-managed download directory: "
+                    + managedDirectory.getAbsolutePath());
+            return null;
+        }
+
+        // Migrate any previous SAF/public-folder preference to the app-managed destination.
+        // Existing finished files are not deleted; their stored mission URIs remain unchanged.
+        final String path = Uri.fromFile(managedDirectory).toString();
+        mPrefs.edit().putString(getString(prefKey), path).apply();
 
         try {
             return new StoredDirectoryHelper(this, Uri.parse(path), tag);
         } catch (Exception e) {
-            Log.e(TAG, "Failed to load the storage of " + tag + " from " + path, e);
+            Log.e(TAG, "Failed to load the app-managed storage of " + tag + " from " + path, e);
             Toast.makeText(this, R.string.no_available_dir, Toast.LENGTH_LONG).show();
         }
 

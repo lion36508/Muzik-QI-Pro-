@@ -11,6 +11,7 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
 import java.util.Locale
 import androidx.compose.material.icons.filled.Mic
 import android.content.Context
@@ -2177,49 +2178,82 @@ private fun SearchPage(
 
         activeSearchJob = scope.launch {
             try {
-                val loaded = withContext(Dispatchers.IO) {
-                    if (searchServiceId == -1) {
-                        val services = searchEngines
-                        val attempts = coroutineScope {
-                            services.map { selected ->
-                                async {
-                                    try {
-                                        val searchHandler = createSearchHandler(selected, term)
-                                        val info = SearchInfo.getInfo(selected, searchHandler)
-                                        SearchProviderAttempt(
-                                            info.relatedItems,
-                                            info.nextPage?.let { page ->
-                                                SearchProviderPage(selected.serviceId, searchHandler, page)
-                                            }
-                                        )
-                                    } catch (cancel: CancellationException) {
-                                        throw cancel
-                                    } catch (failure: Throwable) {
-                                        Log.w("MuzikSearch", "All sources search failed for ${selected.serviceInfo.name}", failure)
-                                        SearchProviderAttempt(emptyList(), null, selected.serviceInfo.name)
+                val loaded = if (searchServiceId == -1) {
+                    val services = searchEngines
+                    if (services.isEmpty()) {
+                        LoadedSearch(
+                            null,
+                            emptyList(),
+                            null,
+                            "No approved search providers are currently available. Enable a supported provider in Platforms."
+                        )
+                    } else {
+                        // Do not let one slow provider block results from every other source.
+                        // Each provider runs on IO and publishes its page as soon as it completes.
+                        val outcomes = Channel<SearchProviderAttempt>(Channel.UNLIMITED)
+                        val failedProviders = mutableListOf<String>()
+                        try {
+                            coroutineScope {
+                                services.forEach { selected ->
+                                    launch(Dispatchers.IO) {
+                                        val attempt = try {
+                                            val searchHandler = createSearchHandler(selected, term)
+                                            val info = SearchInfo.getInfo(selected, searchHandler)
+                                            SearchProviderAttempt(
+                                                info.relatedItems,
+                                                info.nextPage?.let { page ->
+                                                    SearchProviderPage(selected.serviceId, searchHandler, page)
+                                                }
+                                            )
+                                        } catch (cancel: CancellationException) {
+                                            throw cancel
+                                        } catch (failure: Throwable) {
+                                            Log.w(
+                                                "MuzikSearch",
+                                                "All sources search failed for ${selected.serviceInfo.name}",
+                                                failure
+                                            )
+                                            SearchProviderAttempt(emptyList(), null, selected.serviceInfo.name)
+                                        }
+                                        outcomes.send(attempt)
                                     }
                                 }
-                            }.awaitAll()
+
+                                repeat(services.size) {
+                                    val attempt = outcomes.receive()
+                                    if (generation == searchGeneration && searchServiceId == serviceId) {
+                                        if (attempt.failedProvider != null) {
+                                            failedProviders += attempt.failedProvider
+                                        } else {
+                                            results = (results + attempt.items).distinctBy { it.url }
+                                            attempt.nextPage?.let { page ->
+                                                providerPages = (providerPages + page)
+                                                    .distinctBy { it.serviceId }
+                                            }
+                                            nextPage = providerPages.firstOrNull()?.page
+                                            resultsServiceId = searchServiceId
+                                            if (results.isNotEmpty()) error = null
+                                        }
+                                    }
+                                }
+                            }
+                        } finally {
+                            outcomes.close()
                         }
-                        val items = attempts.flatMap { it.items }.distinctBy { it.url }
-                        val failedProviders = attempts.mapNotNull { it.failedProvider }
+
                         val warning = when {
-                            services.isEmpty() ->
-                                "No approved search providers are currently available. Enable a supported provider in Platforms."
-                            items.isEmpty() && failedProviders.isNotEmpty() ->
+                            results.isEmpty() && failedProviders.isNotEmpty() ->
                                 "No provider could complete this search: ${failedProviders.joinToString()}. Check the platforms and retry."
+                            results.isEmpty() ->
+                                context.getString(R.string.muzik_search_no_results)
                             failedProviders.isNotEmpty() ->
                                 "Some providers were unavailable: ${failedProviders.joinToString()}."
                             else -> null
                         }
-                        LoadedSearch(
-                            null,
-                            items,
-                            null,
-                            warning,
-                            attempts.mapNotNull { it.nextPage }
-                        )
-                    } else {
+                        LoadedSearch(null, results, null, warning, providerPages)
+                    }
+                } else {
+                    withContext(Dispatchers.IO) {
                         val selected = ServiceList.getById(searchServiceId) ?: ServiceList.YouTube
                         val searchHandler = createSearchHandler(selected, term)
                         val info = SearchInfo.getInfo(selected, searchHandler)
@@ -2359,33 +2393,24 @@ private fun SearchPage(
     val noResultsMessage = error == context.getString(R.string.muzik_search_no_results)
 
     Column(
-        modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                stringResource(R.string.search),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                "Find videos, music and creators",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                "Search",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(
-                "Search sources",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.SemiBold
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
                 FilterChip(
                     selected = serviceId == -1,
                     onClick = { onServiceChanged(-1) },
@@ -2399,7 +2424,6 @@ private fun SearchPage(
                     )
                 }
                 AssistChip(onClick = onOpenPlatforms, label = { Text("＋ Add platforms") })
-            }
         }
 
         Card(
@@ -2716,39 +2740,41 @@ private fun StreamResultCard(
     providerName: String? = null,
     onClick: () -> Unit
 ) {
-    val thumbnailRatio = if (item.duration <= 0L) 1.32f else 1.62f
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant,
-                RoundedCornerShape(22.dp)
+                RoundedCornerShape(18.dp)
             )
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             AsyncImage(
                 model = item.thumbnailUrl,
                 contentDescription = item.name,
                 imageLoader = imageLoader,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(thumbnailRatio),
+                    .width(116.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp)),
                 contentScale = ContentScale.Crop
             )
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                modifier = Modifier.weight(1f).padding(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     item.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -2760,19 +2786,27 @@ private fun StreamResultCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!providerName.isNullOrBlank()) {
-                    Text(
-                        providerName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                if (item.duration > 0L) {
-                    Text(
-                        formatTime(item.duration),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!providerName.isNullOrBlank()) {
+                        Text(
+                            providerName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (item.duration > 0L) {
+                        Text(
+                            formatTime(item.duration),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                 }
                 FavoritePlaylistControls(item)
             }
@@ -4842,7 +4876,7 @@ private fun MuzikSeekBar(
     val inactive = if (fullscreen) Color.White.copy(alpha = 0.26f)
         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
     Canvas(
-        modifier = Modifier.fillMaxWidth().height(26.dp)
+        modifier = Modifier.fillMaxWidth().height(48.dp)
             .pointerInput(enabled) {
                 val width = size.width.toFloat().coerceAtLeast(1f)
                 detectTapGestures { offset ->

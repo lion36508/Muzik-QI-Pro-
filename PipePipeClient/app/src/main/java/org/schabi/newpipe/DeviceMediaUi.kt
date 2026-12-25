@@ -8,10 +8,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.exoplayer2.ExoPlayer as MediaStoreExoPlayer
 import com.google.android.exoplayer2.MediaItem as MediaStoreMediaItem
@@ -283,6 +286,11 @@ fun LocalDeviceMediaPlayerPage(
     var totalDuration by remember(uri) { mutableStateOf(0L) }
     var isPlaying by remember(uri) { mutableStateOf(false) }
     var scrubbing by remember(uri) { mutableStateOf<Float?>(null) }
+    var controlsVisible by remember(uri, isFullscreen) { mutableStateOf(true) }
+
+    val progress = if (totalDuration > 0L) {
+        (scrubbing ?: (currentPosition.toFloat() / totalDuration.toFloat())).coerceIn(0f, 1f)
+    } else 0f
 
     DisposableEffect(exoPlayer) {
         onDispose { exoPlayer.release() }
@@ -316,12 +324,23 @@ fun LocalDeviceMediaPlayerPage(
             delay(400)
         }
     }
+
+    LaunchedEffect(isVideo, isPlaying, controlsVisible) {
+        if (isVideo && isPlaying && controlsVisible) {
+            delay(2_800)
+            controlsVisible = false
+        }
+    }
+
     BackHandler(enabled = true) {
         if (isFullscreen) onFullscreenChange(false) else onBack()
     }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = if (isFullscreen) 0.dp else 14.dp, vertical = if (isFullscreen) 0.dp else 12.dp),
+        modifier = modifier.fillMaxSize().padding(
+            horizontal = if (isFullscreen) 0.dp else 14.dp,
+            vertical = if (isFullscreen) 0.dp else 12.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(if (isFullscreen) 0.dp else 12.dp)
     ) {
         if (!isFullscreen) {
@@ -333,25 +352,140 @@ fun LocalDeviceMediaPlayerPage(
                     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = { onFullscreenChange(true) }, enabled = isVideo) {
+                IconButton(onClick = { onFullscreenChange(true); controlsVisible = true }, enabled = isVideo) {
                     Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen")
                 }
             }
         }
 
         if (isVideo) {
-            AndroidView(
+            Box(
                 modifier = Modifier.fillMaxWidth().then(
                     if (isFullscreen) Modifier.weight(1f) else Modifier.aspectRatio(16f / 9f)
                 ).clip(RoundedCornerShape(if (isFullscreen) 0.dp else 22.dp)).background(Color.Black),
-                factory = { viewContext ->
-                    MediaStorePlayerView(viewContext).apply {
-                        useController = false
-                        player = exoPlayer
+                contentAlignment = Alignment.Center
+            ) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize().pointerInput(uri) {
+                        detectTapGestures(
+                            onTap = { controlsVisible = !controlsVisible },
+                            onDoubleTap = { offset ->
+                                val target = if (offset.x < size.width / 2f) {
+                                    (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                                } else {
+                                    (exoPlayer.currentPosition + 10_000L).coerceAtMost(
+                                        exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                                    )
+                                }
+                                exoPlayer.seekTo(target)
+                                controlsVisible = true
+                            }
+                        )
+                    },
+                    factory = { viewContext ->
+                        MediaStorePlayerView(viewContext).apply {
+                            useController = false
+                            player = exoPlayer
+                        }
+                    },
+                    update = { it.player = exoPlayer }
+                )
+
+                if (controlsVisible && !isFullscreen) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.FilledIconButton(
+                            onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
                     }
-                },
-                update = { it.player = exoPlayer }
-            )
+                }
+
+                if (controlsVisible && isFullscreen) {
+                    Column(
+                        modifier = Modifier.fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Black.copy(alpha = 0.76f), Color.Transparent, Color.Black.copy(alpha = 0.82f))
+                                )
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onFullscreenChange(false) }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Exit fullscreen", tint = Color.White)
+                            }
+                            Text(
+                                title,
+                                modifier = Modifier.weight(1f),
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "Hide",
+                                color = Color.White,
+                                modifier = Modifier.clickable { controlsVisible = false }.padding(12.dp)
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Slider(
+                                value = progress,
+                                onValueChange = { scrubbing = it },
+                                onValueChangeFinished = {
+                                    scrubbing?.let { exoPlayer.seekTo((it * totalDuration).toLong()) }
+                                    scrubbing = null
+                                },
+                                enabled = totalDuration > 0L
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatDeviceTime((progress * totalDuration).toLong()), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                Text(formatDeviceTime(totalDuration), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) },
+                                    modifier = Modifier.size(56.dp)
+                                ) { Text("−10", color = Color.White) }
+                                androidx.compose.material3.FilledIconButton(
+                                    onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                                    modifier = Modifier.size(64.dp)
+                                ) {
+                                    Icon(
+                                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (isPlaying) "Pause" else "Play",
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        exoPlayer.seekTo(
+                                            (exoPlayer.currentPosition + 10_000L).coerceAtMost(
+                                                exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.size(56.dp)
+                                ) { Text("+10", color = Color.White) }
+                            }
+                        }
+                    }
+                }
+            }
         } else if (!isFullscreen) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f)
@@ -366,11 +500,6 @@ fun LocalDeviceMediaPlayerPage(
         if (!isVideo || !isFullscreen) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        val progress = if (totalDuration > 0L) {
-            (scrubbing ?: (currentPosition.toFloat() / totalDuration.toFloat())).coerceIn(0f, 1f)
-        } else 0f
-        if (!isVideo || !isFullscreen) {
             Slider(
                 value = progress,
                 onValueChange = { scrubbing = it },
@@ -385,27 +514,14 @@ fun LocalDeviceMediaPlayerPage(
                 Text(formatDeviceTime(totalDuration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Text("−10") }
+                IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }, modifier = Modifier.size(56.dp)) { Text("−10") }
                 androidx.compose.material3.FilledIconButton(
                     onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                    modifier = Modifier.size(62.dp)
+                    modifier = Modifier.size(64.dp)
                 ) {
-                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play", modifier = Modifier.size(30.dp))
+                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play", modifier = Modifier.size(32.dp))
                 }
-                IconButton(onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }) { Text("+10") }
-            }
-        }
-        if (isFullscreen && isVideo) {
-            Row(
-                modifier = Modifier.fillMaxWidth().background(Color(0xCC0D0F17)).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                IconButton(onClick = { onFullscreenChange(false) }) {
-                    Icon(Icons.Default.FullscreenExit, contentDescription = "Exit fullscreen", tint = Color.White)
-                }
-                IconButton(onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() }) {
-                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "Play or pause", tint = Color.White)
-                }
+                IconButton(onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }, modifier = Modifier.size(56.dp)) { Text("+10") }
             }
         }
     }
