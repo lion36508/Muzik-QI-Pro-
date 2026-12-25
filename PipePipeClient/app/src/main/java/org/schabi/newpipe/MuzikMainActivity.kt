@@ -1721,7 +1721,6 @@ private fun ServiceCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 private fun availableSearchEngines(context: Context): List<StreamingService> {
     val builtInIds = ServiceList.builtIn().map { it.serviceId }.toSet()
     val installedPlugins = PluginManager.getInstalled(context)
@@ -1748,6 +1747,7 @@ private fun availableSearchEngines(context: Context): List<StreamingService> {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SearchPage(
     modifier: Modifier,
