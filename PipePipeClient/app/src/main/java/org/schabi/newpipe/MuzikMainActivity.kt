@@ -1811,7 +1811,7 @@ private fun HomePage(
     val context = LocalContext.current
     var quickQuery by rememberSaveable { mutableStateOf("") }
     var linkQuery by rememberSaveable { mutableStateOf("") }
-    var quickSearchServiceId by rememberSaveable { mutableStateOf(serviceId) }
+    var quickSearchServiceId by rememberSaveable { mutableStateOf(-1) }
     val homeScope = rememberCoroutineScope()
     val searchEngines = remember(context) { availableSearchEngines(context) }
     var feed by homeState.feed
@@ -2010,11 +2010,11 @@ private fun HomePage(
         feed = null
         feedError = null
         try {
-            val selectedServices = if (quickSearchServiceId == -1) {
+            val selectedServices = (if (quickSearchServiceId == -1) {
                 listOf(ServiceList.YouTube, ServiceList.BiliBili)
             } else {
                 listOf(ServiceList.getById(quickSearchServiceId) ?: ServiceList.YouTube)
-            }.distinctBy { it.serviceId }
+            }).distinctBy { it.serviceId }
             val loadedSources = withContext(Dispatchers.IO) {
                 coroutineScope {
                     selectedServices.map { selected ->
@@ -2075,8 +2075,6 @@ private fun HomePage(
                 } else {
                     context.getString(R.string.muzik_home_feed_empty)
                 }
-            } else if (failedProviders.isNotEmpty()) {
-                feedError = "Some sources are temporarily unavailable: ${failedProviders.joinToString()}."
             }
         } catch (cancel: CancellationException) {
             throw cancel
