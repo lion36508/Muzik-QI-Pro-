@@ -10,7 +10,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
-import androidx.core.net.toUri
 import androidx.preference.PreferenceManager
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -77,8 +76,10 @@ class NewVersionWorker(
         }
 
         // Only a compatible signed release asset reaches this method.
-        val intent = Intent(Intent.ACTION_VIEW, apkLocationUrl.toUri())
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // The update notification returns to the native app shell. The update link is
+        // copied from the in-app updater; no browser activity is launched from a notification.
+        val intent = Intent(applicationContext, MuzikMainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pendingIntent = PendingIntent.getActivity(
             applicationContext, 0, intent,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
