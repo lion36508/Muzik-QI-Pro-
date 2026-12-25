@@ -587,9 +587,9 @@ public class DownloadManager {
                 if (mission.isCorrupt() || mission.isPsRunning() || mission.isFinished()) {
                     continue;
                 }
-                if (mission.running && isMetered) {
+                if (mission.running && isBlocked) {
                     mission.pause();
-                } else if (!mission.running && !isMetered && mission.enqueued) {
+                } else if (!mission.running && !isBlocked && mission.enqueued) {
                     mission.start();
                     if (QUEUE_LIMIT_ENABLED) {
                         break;
