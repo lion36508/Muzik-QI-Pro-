@@ -27,7 +27,7 @@ import static us.shandian.giga.get.DownloadMission.ERROR_PROGRESS_LOST;
 public class DownloadManager {
     private static final String TAG = DownloadManager.class.getSimpleName();
 
-    enum NetworkState {Unavailable, Operating, MeteredOperating}
+    enum NetworkState {Unavailable, Operating, MeteredOperating, WifiOperating, WifiMeteredOperating}
 
     public final static int SPECIAL_NOTHING = 0;
     public final static int SPECIAL_PENDING = 1;
@@ -49,6 +49,7 @@ public class DownloadManager {
 
     int mPrefMaxRetry;
     boolean mPrefMeteredDownloads;
+    boolean mPrefWifiOnlyDownloads;
     private static final boolean QUEUE_LIMIT_ENABLED = true;
     private boolean mSelfMissionsControl;
 
@@ -512,9 +513,24 @@ public class DownloadManager {
         }
     }
 
+    private boolean isWifiNetwork() {
+        return mLastNetworkStatus == NetworkState.WifiOperating
+                || mLastNetworkStatus == NetworkState.WifiMeteredOperating;
+    }
+
+    private boolean isMeteredNetwork() {
+        return mLastNetworkStatus == NetworkState.MeteredOperating
+                || mLastNetworkStatus == NetworkState.WifiMeteredOperating;
+    }
+
+    private boolean isNetworkRestricted() {
+        return mLastNetworkStatus == NetworkState.Unavailable
+                || (mPrefWifiOnlyDownloads && !isWifiNetwork())
+                || (mPrefMeteredDownloads && isMeteredNetwork());
+    }
+
     private boolean canDownloadInCurrentNetwork() {
-        if (mLastNetworkStatus == NetworkState.Unavailable) return false;
-        return !(mPrefMeteredDownloads && mLastNetworkStatus == NetworkState.MeteredOperating);
+        return !isNetworkRestricted();
     }
 
     void handleConnectivityState(NetworkState currentStatus, boolean updateOnly) {
@@ -540,15 +556,15 @@ public class DownloadManager {
             return;// don't touch anything without the user interaction
         }
 
-        boolean isMetered = mPrefMeteredDownloads && mLastNetworkStatus == NetworkState.MeteredOperating;
+        boolean isBlocked = isNetworkRestricted();
 
         synchronized (this) {
             for (DownloadMission mission : mMissionsPending) {
                 if (mission.isCorrupt() || mission.isPsRunning()) continue;
 
-                if (mission.running && isMetered) {
+                if (mission.running && isBlocked) {
                     mission.pause();
-                } else if (!mission.running && !isMetered && mission.enqueued) {
+                } else if (!mission.running && !isBlocked && mission.enqueued) {
                     mission.start();
                     if (QUEUE_LIMIT_ENABLED) break;
                 }
@@ -565,8 +581,7 @@ public class DownloadManager {
             return;
         }
 
-        final boolean isMetered =
-                mPrefMeteredDownloads && mLastNetworkStatus == NetworkState.MeteredOperating;
+        final boolean isBlocked = isNetworkRestricted();
         synchronized (this) {
             for (DownloadMission mission : mMissionsPending) {
                 if (mission.isCorrupt() || mission.isPsRunning() || mission.isFinished()) {
