@@ -47,7 +47,11 @@ class PlayerErrorHandler(private val player: Player) {
     private val recoveryHandler = Handler(Looper.getMainLooper())
     private var recovery: Recovery? = null
 
-    private class Recovery(val itemId: String, val httpStatus: Int?) {
+    private class Recovery(
+        val itemId: String,
+        val httpStatus: Int?,
+        var attempts: Int = 1
+    ) {
         fun repeatedRejection(status: Int, youtube: Boolean): Type? {
             return if (youtube && httpStatus == 403 && status == 403) Type.ANTI_BOT else null
         }
@@ -70,13 +74,25 @@ class PlayerErrorHandler(private val player: Player) {
             ErrorUtil.createNotification(player.context, buildErrorInfo(error))
             return
         }
-        // Only one automatic recovery is allowed until playback becomes ready again.
-        if (recovery?.itemId == item.uuid) {
-            pauseAndReport(error)
-            return
+        val previousRecovery = recovery?.takeIf { it.itemId == item.uuid }
+        if (previousRecovery != null) {
+            // A second bounded attempt is useful for transient transport failures. Do not repeat
+            // server rejections (including 403/429): that can worsen throttling or anti-bot blocks.
+            val transientNetworkFailure = httpStatus == null && (
+                error.errorCode == ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                    error.errorCode == ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                    error.errorCode == ERROR_CODE_TIMEOUT
+                )
+            if (!transientNetworkFailure || previousRecovery.attempts >= MAX_TRANSIENT_NETWORK_RECOVERIES) {
+                pauseAndReport(error)
+                return
+            }
+            previousRecovery.attempts += 1
+            recoveryHandler.removeCallbacksAndMessages(null)
+        } else {
+            clearRecoveryReport()
+            recovery = Recovery(item.uuid, httpStatus)
         }
-        clearRecoveryReport()
-        recovery = Recovery(item.uuid, httpStatus)
         val report = buildErrorInfo(error)
         recoveryHandler.postDelayed({
             if (player.playQueue?.item?.uuid == item.uuid) {
@@ -330,6 +346,7 @@ class PlayerErrorHandler(private val player: Player) {
 
     companion object {
         private const val RECOVERY_GRACE_MS = 8_000L
+        private const val MAX_TRANSIENT_NETWORK_RECOVERIES = 2
         private const val SURFACE_ERROR_RECOVERY_COOLDOWN_MS = 10_000L
 
         // Recoveries further apart than this are independent lags, not a failing recovery, so the
