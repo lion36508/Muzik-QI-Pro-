@@ -112,6 +112,11 @@ fun GigaDownloadQualitySheet(
         HlsDownloadStreamHelper.addManifestFallbackIfNeeded(candidates, info)
         candidates
     }
+    val availableVideoHeights = remember(videoStreams) {
+        videoStreams.mapNotNull { stream ->
+            resolutionHeight(stream.resolution.orEmpty())
+        }.distinct().sortedDescending()
+    }
 
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -199,18 +204,27 @@ fun GigaDownloadQualitySheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) { Text("Music · Best Audio") }
-                listOf(1080, 720, 480).forEach { target ->
-                    val available = videoStreams.any { stream ->
-                        stream.format == MediaFormat.MPEG_4 &&
-                            resolutionHeight(stream.resolution.orEmpty())?.let { it <= target } == true
-                    }
-                    OutlinedButton(
-                        onClick = { beginDownload("$target" + "p MP4") },
-                        enabled = !loading && available && binder != null,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("$target" + "p MP4")
+                if (availableVideoHeights.isEmpty()) {
+                    Text(
+                        "This provider did not expose a downloadable video quality for the current stream.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    Text(
+                        "Available video qualities",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    availableVideoHeights.forEach { target ->
+                        OutlinedButton(
+                            onClick = { beginDownload("$target" + "p") },
+                            enabled = !loading && binder != null,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("$target" + "p · Best compatible format")
+                        }
                     }
                 }
                 if (loading) {
@@ -286,12 +300,15 @@ private fun startGigaMission(
         val targetHeight = quality.substringBefore(' ').removeSuffix("p").toInt()
         val withHeight = videoStreams.mapNotNull { stream ->
             val height = resolutionHeight(stream.resolution.orEmpty())
-            if (stream.format == MediaFormat.MPEG_4 && height != null) stream to height else null
+            if (height != null && stream.format != null) stream to height else null
         }
         val selectedVideo = withHeight
             .filter { it.second <= targetHeight }
-            .maxByOrNull { it.second }?.first
-            ?: throw IOException("No MP4 stream at or below ${targetHeight}p is available.")
+            .maxWithOrNull(
+                compareBy<Pair<VideoStream, Int>> { it.second }
+                    .thenBy { if (it.first.format == MediaFormat.MPEG_4) 1 else 0 }
+            )?.first
+            ?: throw IOException("No compatible video stream at or below " + targetHeight + "p is available.")
         selected = selectedVideo
         kind = 'v'
         if (selectedVideo.isVideoOnly) {
