@@ -553,7 +553,7 @@ private fun MuzikFloatingDock(
     val isExploreSelected = tab == MuzikTab.SEARCH ||
         (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH)
     val isPlatformsSelected = tab == MuzikTab.SETTINGS && settingsSection == "platforms"
-    val isBookmarksSelected = tab == MuzikTab.LIBRARY && librarySection == "favorites"
+    val isBookmarksSelected = tab == MuzikTab.LIBRARY
     val isSettingsSelected = tab == MuzikTab.SETTINGS && settingsSection != "platforms"
 
     NavigationBar(
@@ -878,7 +878,9 @@ private fun MuzikApplication() {
                         tab = MuzikTab.SETTINGS
                     },
                     onBookmarks = {
-                        librarySection = "favorites"
+                        // Open the saved-content hub so Favorites, playlists, history,
+                        // subscriptions and downloads remain reachable from this tab.
+                        librarySection = null
                         tab = MuzikTab.LIBRARY
                     },
                     onSettings = {
@@ -1582,16 +1584,15 @@ private fun HomePage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                MuzikMark(Modifier.size(38.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        "Muzik QI Pro",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
+                        "Discover",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "Discover across your sources",
+                        "Fresh picks from your sources",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
