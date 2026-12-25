@@ -5,6 +5,8 @@ import android.os.Bundle;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import org.schabi.newpipe.util.Constants;
+
 /**
  * Compatibility entry point for links and notifications created by older app versions.
  * All user-visible navigation is owned by MuzikMainActivity.
