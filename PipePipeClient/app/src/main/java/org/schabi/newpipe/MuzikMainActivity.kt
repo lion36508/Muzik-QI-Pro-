@@ -49,6 +49,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
@@ -75,6 +80,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -153,6 +159,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -168,6 +175,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -186,6 +196,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -279,13 +290,39 @@ private class SearchScreenState {
     val activeSearchMoreJob = mutableStateOf<Job?>(null)
 }
 
+private data class DiscoverFeedSource(
+    val serviceId: Int,
+    val url: String,
+    val page: Page
+)
+
+private data class HomeFeedSourceResult(
+    val serviceId: Int,
+    val url: String?,
+    val items: List<StreamInfoItem>,
+    val nextPage: Page?,
+    val failure: String? = null
+)
+
 private data class DiscoverFeed(
     val title: String,
-    val items: List<StreamInfoItem>,
-    val url: String,
-    val serviceId: Int,
-    val nextPage: Page?
-)
+    val itemsByService: Map<Int, List<StreamInfoItem>>,
+    val sources: List<DiscoverFeedSource>,
+    val serviceFilterId: Int
+) {
+    val items: List<StreamInfoItem>
+        get() {
+            val providerItems = itemsByService.values.toList()
+            val rowCount = providerItems.maxOfOrNull { it.size } ?: 0
+            return buildList {
+                for (index in 0 until rowCount) {
+                    providerItems.forEach { source ->
+                        source.getOrNull(index)?.let(::add)
+                    }
+                }
+            }.distinctBy { it.url }
+        }
+}
 
 private class HomeScreenState {
     val feed = mutableStateOf<DiscoverFeed?>(null)
