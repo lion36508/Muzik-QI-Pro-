@@ -70,6 +70,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -4289,7 +4290,7 @@ private fun NowPlayingPage(
                                     onDismissRequest = { fullscreenSpeedMenuExpanded = false }) {
                                     listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
                                         DropdownMenuItem(
-                                            text = { Text("\${speed}×") },
+                                            text = { Text("${speed}×") },
                                             onClick = {
                                                 player.setPlaybackSpeed(speed)
                                                 fullscreenSpeedMenuExpanded = false
@@ -4359,7 +4360,8 @@ private fun NowPlayingPage(
             }
         } else {
             Column(
-                modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (!isPictureInPicture) {
@@ -4413,12 +4415,12 @@ private fun NowPlayingPage(
                         verticalAlignment = Alignment.CenterVertically) {
                         Box {
                             OutlinedButton(onClick = { speedMenuExpanded = true }) {
-                                Text("Speed · \${"%.2f".format(player.playbackSpeed)}×")
+                                Text("Speed · ${"%.2f".format(player.playbackSpeed)}×")
                             }
                             DropdownMenu(expanded = speedMenuExpanded,
                                 onDismissRequest = { speedMenuExpanded = false }) {
                                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
-                                    DropdownMenuItem(text = { Text("\${speed}×") }, onClick = {
+                                    DropdownMenuItem(text = { Text("${speed}×") }, onClick = {
                                         player.setPlaybackSpeed(speed)
                                         speedMenuExpanded = false
                                     })
@@ -4435,7 +4437,7 @@ private fun NowPlayingPage(
                                     sleepMenuExpanded = false
                                 })
                                 listOf(15, 30, 45, 60).forEach { minutes ->
-                                    DropdownMenuItem(text = { Text("\${minutes} minutes") }, onClick = {
+                                    DropdownMenuItem(text = { Text("${minutes} minutes") }, onClick = {
                                         val timerIntent = Intent(context, SleepTimerService::class.java)
                                             .setAction(SleepTimerService.ACTION_START_TIMER)
                                             .putExtra("timeInMillis", minutes * 60_000)
@@ -4485,7 +4487,7 @@ private fun NowPlayingPage(
                     if (queueItems.isNotEmpty()) {
                         Text("Up next · " + queueItems.size + " items",
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(queueItems, key = { it.uuid }) { item ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
