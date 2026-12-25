@@ -3045,7 +3045,7 @@ private fun PlatformsAndPluginsPage(
 
         item {
             Text(
-                "Web-only destinations (TikTok, Facebook, Instagram, X, Reddit and Vimeo) open public search pages inside Muzik. They are not native media extractors, and provider login walls and regional restrictions still apply.",
+                "External social links (TikTok, Instagram, X and Facebook) are not exposed as native providers until a compatible extractor is available and verified. Sharing a supported YouTube or Bilibili link opens the in-app detail and player flow.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
