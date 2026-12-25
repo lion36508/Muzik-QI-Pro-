@@ -764,9 +764,9 @@ private fun MuzikApplication() {
         }
     }
 
-    LaunchedEffect(tab, playerFullscreen, launcherActivity, MaterialTheme.colorScheme.background) {
+    val windowColor = MaterialTheme.colorScheme.background
+    LaunchedEffect(tab, playerFullscreen, launcherActivity, windowColor) {
         val activity = launcherActivity ?: return@LaunchedEffect
-        val windowColor = MaterialTheme.colorScheme.background
         val useLightSystemBars = windowColor.luminance() > 0.5f
         activity.window.statusBarColor = windowColor.toArgb()
         activity.window.navigationBarColor = windowColor.toArgb()
