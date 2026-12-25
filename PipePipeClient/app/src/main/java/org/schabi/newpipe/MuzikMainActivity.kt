@@ -1921,24 +1921,76 @@ private fun HomePage(
 
     fun loadMoreFeed() {
         val currentFeed = feed ?: return
-        val page = currentFeed.nextPage ?: return
-        if (loadingMore || activeHomeMoreJob?.isActive == true) return
+        if (currentFeed.sources.isEmpty() || loadingMore || activeHomeMoreJob?.isActive == true) return
         loadingMore = true
         feedError = null
         activeHomeMoreJob = homeScope.launch {
             try {
-                val next = withContext(Dispatchers.IO) {
-                    val selected = ServiceList.getById(currentFeed.serviceId) ?: ServiceList.YouTube
-                    KioskInfo.getMoreItems(selected, currentFeed.url, page)
+                val pageResults = withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        currentFeed.sources.map { cursor ->
+                            async {
+                                try {
+                                    val selected = ServiceList.getById(cursor.serviceId)
+                                        ?: throw IllegalStateException("This video source is no longer available.")
+                                    val page = KioskInfo.getMoreItems(selected, cursor.url, cursor.page)
+                                    HomeFeedSourceResult(
+                                        serviceId = cursor.serviceId,
+                                        url = cursor.url,
+                                        items = page.items,
+                                        nextPage = page.nextPage
+                                    )
+                                } catch (cancel: CancellationException) {
+                                    throw cancel
+                                } catch (failure: Throwable) {
+                                    val name = ServiceList.getById(cursor.serviceId)?.serviceInfo?.name
+                                        ?: "Provider"
+                                    Log.w("MuzikHome", "Loading another page failed for $name", failure)
+                                    HomeFeedSourceResult(
+                                        serviceId = cursor.serviceId,
+                                        url = cursor.url,
+                                        items = emptyList(),
+                                        nextPage = cursor.page,
+                                        failure = name
+                                    )
+                                }
+                            }
+                        }.awaitAll()
+                    }
                 }
-                if (serviceId == currentFeed.serviceId && feed?.url == currentFeed.url) {
-                    feed = currentFeed.copy(items = currentFeed.items + next.items, nextPage = next.nextPage)
+                if (quickSearchServiceId == currentFeed.serviceFilterId
+                    && feed?.serviceFilterId == currentFeed.serviceFilterId
+                ) {
+                    val updatedItems = currentFeed.itemsByService.toMutableMap()
+                    pageResults.forEach { result ->
+                        if (result.items.isNotEmpty()) {
+                            updatedItems[result.serviceId] =
+                                updatedItems[result.serviceId].orEmpty() + result.items
+                        }
+                    }
+                    val updatedSources = pageResults.mapNotNull { result ->
+                        if (result.nextPage == null) {
+                            null
+                        } else {
+                            DiscoverFeedSource(result.serviceId, result.url.orEmpty(), result.nextPage)
+                        }
+                    }
+                    feed = currentFeed.copy(
+                        itemsByService = updatedItems,
+                        sources = updatedSources
+                    )
+                    val failedProviders = pageResults.mapNotNull { it.failure }.distinct()
+                    if (failedProviders.isNotEmpty()) {
+                        feedError = "Some sources could not load more videos: ${failedProviders.joinToString()}. Tap Retry to continue."
+                    }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (t: Throwable) {
-                if (serviceId == currentFeed.serviceId && feed?.url == currentFeed.url) {
-                    feedError = userFacingError(context, t, R.string.muzik_home_feed_error)
+            } catch (failure: Throwable) {
+                if (quickSearchServiceId == currentFeed.serviceFilterId
+                    && feed?.serviceFilterId == currentFeed.serviceFilterId
+                ) {
+                    feedError = userFacingError(context, failure, R.string.muzik_home_feed_error)
                 }
             } finally {
                 if (currentCoroutineContext().isActive) {
@@ -1949,8 +2001,8 @@ private fun HomePage(
         }
     }
 
-    LaunchedEffect(serviceId, retryGeneration) {
-        if (feed?.serviceId == serviceId && feedError == null) return@LaunchedEffect
+    LaunchedEffect(quickSearchServiceId, retryGeneration) {
+        if (feed?.serviceFilterId == quickSearchServiceId && feedError == null) return@LaunchedEffect
         activeHomeMoreJob?.cancel()
         activeHomeMoreJob = null
         loadingMore = false
@@ -1958,40 +2010,112 @@ private fun HomePage(
         feed = null
         feedError = null
         try {
-            val loaded = withContext(Dispatchers.IO) {
-                val selected = ServiceList.getById(serviceId) ?: ServiceList.YouTube
-                val extractor = selected.kioskList.defaultKioskExtractor
-                    ?: throw IllegalStateException("${selected.serviceInfo.name} does not provide a discovery feed. Use Search for this platform.")
-                extractor.fetchPage()
-                val info = KioskInfo.getInfo(extractor)
-                DiscoverFeed(
-                    title = "${selected.serviceInfo.name} discovery",
-                    items = info.relatedItems,
-                    url = extractor.url,
-                    serviceId = serviceId,
-                    nextPage = info.nextPage
-                )
+            val selectedServices = if (quickSearchServiceId == -1) {
+                listOf(ServiceList.YouTube, ServiceList.BiliBili)
+            } else {
+                listOf(ServiceList.getById(quickSearchServiceId) ?: ServiceList.YouTube)
+            }.distinctBy { it.serviceId }
+            val loadedSources = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    selectedServices.map { selected ->
+                        async {
+                            try {
+                                val extractor = selected.kioskList.defaultKioskExtractor
+                                    ?: throw IllegalStateException("No discovery feed is available.")
+                                extractor.fetchPage()
+                                val info = KioskInfo.getInfo(extractor)
+                                HomeFeedSourceResult(
+                                    serviceId = selected.serviceId,
+                                    url = extractor.url,
+                                    items = info.relatedItems,
+                                    nextPage = info.nextPage
+                                )
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (failure: Throwable) {
+                                Log.w("MuzikHome", "Initial feed failed for ${selected.serviceInfo.name}", failure)
+                                HomeFeedSourceResult(
+                                    serviceId = selected.serviceId,
+                                    url = null,
+                                    items = emptyList(),
+                                    nextPage = null,
+                                    failure = selected.serviceInfo.name
+                                )
+                            }
+                        }
+                    }.awaitAll()
+                }
             }
+            val itemsByService = loadedSources
+                .filter { it.items.isNotEmpty() }
+                .associate { it.serviceId to it.items }
+            val sources = loadedSources.mapNotNull { result ->
+                if (result.url != null && result.nextPage != null) {
+                    DiscoverFeedSource(result.serviceId, result.url, result.nextPage)
+                } else {
+                    null
+                }
+            }
+            val feedTitle = if (quickSearchServiceId == -1) {
+                "YouTube + BiliBili discovery"
+            } else {
+                "${selectedServices.first().serviceInfo.name} discovery"
+            }
+            val loaded = DiscoverFeed(
+                title = feedTitle,
+                itemsByService = itemsByService,
+                sources = sources,
+                serviceFilterId = quickSearchServiceId
+            )
             feed = loaded
-            if (loaded.items.isEmpty()) feedError = context.getString(R.string.muzik_home_feed_empty)
+            val failedProviders = loadedSources.mapNotNull { it.failure }.distinct()
+            if (loaded.items.isEmpty()) {
+                feedError = if (failedProviders.isNotEmpty()) {
+                    "No discovery feed could be loaded from: ${failedProviders.joinToString()}."
+                } else {
+                    context.getString(R.string.muzik_home_feed_empty)
+                }
+            } else if (failedProviders.isNotEmpty()) {
+                feedError = "Some sources are temporarily unavailable: ${failedProviders.joinToString()}."
+            }
         } catch (cancel: CancellationException) {
             throw cancel
-        } catch (t: Throwable) {
-            feedError = userFacingError(context, t, R.string.muzik_home_feed_error)
+        } catch (failure: Throwable) {
+            feedError = userFacingError(context, failure, R.string.muzik_home_feed_error)
         } finally {
             if (currentCoroutineContext().isActive) loading = false
         }
     }
 
-    val providerName = feed?.serviceId?.let { ServiceList.getById(it)?.serviceInfo?.name }
-        ?: ServiceList.getById(serviceId)?.serviceInfo?.name
-        ?: "Supported source"
+    val providerName = if (feed?.serviceFilterId == -1) {
+        "YouTube + BiliBili"
+    } else {
+        ServiceList.getById(quickSearchServiceId)?.serviceInfo?.name ?: "Supported source"
+    }
     val feedItems = feed?.items.orEmpty()
     val heroItem = feedItems.firstOrNull()
     val moreCards = feedItems.drop(1).take(2)
     val rowItems = feedItems.drop(3).take(5)
+    val homeListState = rememberLazyListState()
+
+    LaunchedEffect(
+        homeListState, feed?.items?.size, feed?.sources?.size,
+        loading, loadingMore, feedError, quickSearchServiceId
+    ) {
+        if (!loading && !loadingMore && feed?.sources?.isNotEmpty() == true && feedError == null) {
+            snapshotFlow {
+                val layout = homeListState.layoutInfo
+                layout.totalItemsCount to (layout.visibleItemsInfo.lastOrNull()?.index ?: -1)
+            }.collect { (totalItems, lastVisible) ->
+                if (totalItems > 0 && lastVisible >= totalItems - 3) {
+                    loadMoreFeed()
+                }
+            }
+        }
+    }
 
     LazyColumn(
+        state = homeListState,
         modifier = modifier.fillMaxSize().imePadding().flowRibbonBackdrop(isDark),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -2290,7 +2414,7 @@ private fun HomePage(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(feedError!!, color = MaterialTheme.colorScheme.onErrorContainer)
                         Button(
-                            onClick = { if (feed?.nextPage != null) loadMoreFeed() else retryGeneration += 1 },
+                            onClick = { if (feed?.sources?.isNotEmpty() == true) loadMoreFeed() else retryGeneration += 1 },
                             enabled = !loading && !loadingMore
                         ) { Text(stringResource(R.string.retry)) }
                     }
@@ -2423,7 +2547,7 @@ private fun HomePage(
             }
         }
 
-        if (feed?.nextPage != null) {
+        if (feed?.sources?.isNotEmpty() == true) {
             item {
                 Button(
                     onClick = { loadMoreFeed() },
