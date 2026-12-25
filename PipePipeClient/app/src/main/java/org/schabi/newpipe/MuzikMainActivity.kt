@@ -3141,7 +3141,7 @@ private fun SettingsSectionPage(
         return
     }
     if (section == "downloads") {
-        DownloadsPage(modifier = modifier, onBack = onBack)
+        DownloadPreferencesPage(modifier = modifier, onBack = onBack)
         return
     }
     val context = LocalContext.current
