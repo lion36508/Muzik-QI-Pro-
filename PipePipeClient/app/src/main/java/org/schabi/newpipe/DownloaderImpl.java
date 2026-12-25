@@ -55,9 +55,13 @@ public final class DownloaderImpl extends Downloader {
     public static final String YOUTUBE_RESTRICTED_MODE_COOKIE = "PREF=f2=8000000";
     public static final String YOUTUBE_DOMAIN = "youtube.com";
 
-    private static final int MAX_DNS_RETRIES = 2;
-    private static final long DNS_RETRY_DELAY_MS = 500L;
+    private static final int MAX_DNS_RETRIES = 3;
     private static final long API_CALL_TIMEOUT_SECONDS = 90L;
+
+    /** Bounded exponential backoff for transient device-DNS failures. */
+    private static long dnsRetryDelayMs(final int retryCount) {
+        return Math.min(1_200L, 300L << Math.max(0, retryCount - 1));
+    }
 
     /**
      * Name of a synthetic header carrying the page where the user can solve the challenge that
@@ -503,7 +507,7 @@ public final class DownloaderImpl extends Downloader {
                 if (retryCount <= maxRetries) {
                     System.err.println("DNS lookup failed. Retrying (attempt " + retryCount + ")...");
                     try {
-                        Thread.sleep(DNS_RETRY_DELAY_MS); // Wait before retrying (optional)
+                        Thread.sleep(dnsRetryDelayMs(retryCount)); // Wait briefly for transient DNS recovery
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt(); // Preserve interrupt status
                         break; // Exit retry loop if interrupted
@@ -615,7 +619,7 @@ public final class DownloaderImpl extends Downloader {
                     throw e;
                 }
                 try {
-                    Thread.sleep(DNS_RETRY_DELAY_MS);
+                    Thread.sleep(dnsRetryDelayMs(dnsRetryCount));
                 } catch (final InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     throw e;
@@ -701,7 +705,7 @@ public final class DownloaderImpl extends Downloader {
                         && !cancellableCall.isCancelled()) {
                     dnsRetryCount++;
                     try {
-                        Thread.sleep(DNS_RETRY_DELAY_MS);
+                        Thread.sleep(dnsRetryDelayMs(dnsRetryCount));
                         final Call retry = call.clone();
                         currentCall.set(retry);
                         if (cancellableCall.isCancelled()) {

@@ -35,6 +35,7 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import org.schabi.newpipe.App;
+import org.schabi.newpipe.AudioFxEngine;
 import org.schabi.newpipe.databinding.PlayerBinding;
 import org.schabi.newpipe.player.mediabrowser.MediaBrowserPlaybackPreparer;
 import org.schabi.newpipe.player.mediasession.PlayerServiceInterface;
@@ -215,6 +216,7 @@ public class PlayerService extends Service implements PlayerServiceInterface {
             player.stopActivityBinding();
             player.removePopupFromView();
             player.destroy();
+            AudioFxEngine.releaseActive();
 
             player = null;
         }

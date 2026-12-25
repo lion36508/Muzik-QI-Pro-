@@ -39,6 +39,21 @@ class PlayerSurfaceController(private val player: Player) {
         setupVideoSurface()
     }
 
+    /** Re-attach the Compose video output after the Activity returns from background/PiP. */
+    fun refreshTextureView() {
+        val textureView = composeTextureView ?: return
+        if (player.exoPlayerIsNull()) {
+            composeTextureAttached = false
+            return
+        }
+        if (composeTextureAttached) {
+            player.simpleExoPlayer.clearVideoTextureView(textureView)
+        }
+        composeTextureAttached = false
+        player.simpleExoPlayer.setVideoTextureView(textureView)
+        composeTextureAttached = true
+    }
+
     fun setupVideoSurface() {
         cleanupVideoSurface()
         val textureView = composeTextureView

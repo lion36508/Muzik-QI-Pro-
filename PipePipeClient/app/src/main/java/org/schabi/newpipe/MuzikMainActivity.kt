@@ -201,6 +201,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -242,7 +244,11 @@ private enum class MuzikTab { HOME, SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
 
 private object MuzikPipState {
     var isInPictureInPicture by mutableStateOf(false)
+    var restoreVideoOnForeground = false
 }
+
+/** Bound extractor requests to prevent All sources from bursting a mobile connection. */
+private val extractorRequestLimiter = Semaphore(permits = 3)
 
 private data class AvailablePluginEntry(
     val repositoryUrl: String,
@@ -866,11 +872,16 @@ private fun MuzikApplication() {
     val latestObservedPlayer = rememberUpdatedState(observedPlayer)
     DisposableEffect(playerObserver, processLifecycle) {
         val processObserver = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP
-                && PreferenceManager.getDefaultSharedPreferences(context)
+            if (event == Lifecycle.Event.ON_STOP && !MuzikPipState.isInPictureInPicture) {
+                val activePlayer = latestObservedPlayer.value
+                if (activePlayer?.isAudioOnlyPlayback() == true) {
+                    // Audio-only is a background transport mode. Restore the picture on return.
+                    MuzikPipState.restoreVideoOnForeground = true
+                } else if (PreferenceManager.getDefaultSharedPreferences(context)
                     .getBoolean("muzik_pause_video_on_exit", true)
-            ) {
-                pauseVideoPlayback(latestObservedPlayer.value)
+                ) {
+                    pauseVideoPlayback(activePlayer)
+                }
             }
         }
         processLifecycle.addObserver(processObserver)
@@ -885,6 +896,14 @@ private fun MuzikApplication() {
         if (!isResumed) {
             // Keep the process-wide snapshot while an Activity pauses or rotates.
             return@LaunchedEffect
+        }
+
+        if (MuzikPipState.restoreVideoOnForeground && observedPlayer != null) {
+            runCatching { observedPlayer.setVideoSourceEnabled(true) }
+                .onSuccess { MuzikPipState.restoreVideoOnForeground = false }
+                .onFailure { failure ->
+                    Log.w("MuzikPlayback", "Could not restore video after background audio", failure)
+                }
         }
 
         while (isResumed) {
@@ -1143,6 +1162,7 @@ private fun MuzikApplication() {
                     imageLoader = imageLoader,
                     isFullscreen = playerFullscreen,
                     isPictureInPicture = MuzikPipState.isInPictureInPicture,
+                    isAppResumed = isResumed,
                     onFullscreenChange = { playerFullscreen = it },
                     onBack = {
                         playerFullscreen = false
@@ -1963,7 +1983,9 @@ private fun HomePage(
                                 try {
                                     val selected = ServiceList.getById(cursor.serviceId)
                                         ?: throw IllegalStateException("This video source is no longer available.")
-                                    val page = KioskInfo.getMoreItems(selected, cursor.url, cursor.page)
+                                    val page = extractorRequestLimiter.withPermit {
+                                        KioskInfo.getMoreItems(selected, cursor.url, cursor.page)
+                                    }
                                     HomeFeedSourceResult(
                                         serviceId = cursor.serviceId,
                                         url = cursor.url,
@@ -2052,8 +2074,10 @@ private fun HomePage(
                             try {
                                 val extractor = selected.kioskList.defaultKioskExtractor
                                     ?: throw IllegalStateException("No discovery feed is available.")
-                                extractor.fetchPage()
-                                val info = KioskInfo.getInfo(extractor)
+                                val info = extractorRequestLimiter.withPermit {
+                                    extractor.fetchPage()
+                                    KioskInfo.getInfo(extractor)
+                                }
                                 HomeFeedSourceResult(
                                     serviceId = selected.serviceId,
                                     url = extractor.url,
@@ -2850,7 +2874,9 @@ private fun SearchPage(
                                     launch(Dispatchers.IO) {
                                         val attempt = try {
                                             val searchHandler = createSearchHandler(selected, term)
-                                            val info = SearchInfo.getInfo(selected, searchHandler)
+                                            val info = extractorRequestLimiter.withPermit {
+                                                SearchInfo.getInfo(selected, searchHandler)
+                                            }
                                             SearchProviderAttempt(
                                                 info.relatedItems,
                                                 info.nextPage?.let { page ->
@@ -2988,7 +3014,9 @@ private fun SearchPage(
                                 try {
                                     val pageService = ServiceList.getById(cursor.serviceId)
                                         ?: throw IllegalStateException("Search provider ${cursor.serviceId} is no longer available.")
-                                    val more = SearchInfo.getMoreItems(pageService, cursor.handler, cursor.page)
+                                    val more = extractorRequestLimiter.withPermit {
+                                        SearchInfo.getMoreItems(pageService, cursor.handler, cursor.page)
+                                    }
                                     SearchProviderAttempt(
                                         more.items,
                                         more.nextPage?.let { page ->
@@ -5346,11 +5374,22 @@ private fun NowPlayingPage(
     imageLoader: ImageLoader,
     isFullscreen: Boolean,
     isPictureInPicture: Boolean,
+    isAppResumed: Boolean,
     onFullscreenChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findMuzikActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(player, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                player?.refreshComposeTextureView()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var seekFraction by remember(player) { mutableStateOf<Float?>(null) }
     var speedMenuExpanded by remember(player) { mutableStateOf(false) }
     var fullscreenSpeedMenuExpanded by remember(player) { mutableStateOf(false) }
@@ -5362,8 +5401,10 @@ private fun NowPlayingPage(
     var fullscreenControlsVisible by remember(player) { mutableStateOf(true) }
     var screenLocked by remember(player) { mutableStateOf(false) }
 
-    LaunchedEffect(player, snapshot?.title) {
-        audioOnlyMode = player?.isAudioOnlyPlayback() == true
+    LaunchedEffect(player, snapshot?.title, isAppResumed) {
+        if (isAppResumed) {
+            audioOnlyMode = player?.isAudioOnlyPlayback() == true
+        }
     }
 
     BackHandler(enabled = true) {
@@ -5462,7 +5503,7 @@ private fun NowPlayingPage(
             seekFraction = null
         }
 
-        if (isFullscreen) {
+        if (isFullscreen || isPictureInPicture) {
             Box(
                 modifier = Modifier.fillMaxSize()
                     .background(Color.Black)

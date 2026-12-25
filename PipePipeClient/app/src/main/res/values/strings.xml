@@ -938,7 +938,7 @@
 <string name="advanced_formats_summary">If your device has support, enabling advanced formats can reduce data consumption and provide higher resolutions. \nWEBM or AV1 must be enabled to show 2k/4k contents on YouTube. \nUse a format that your device doesn\'t support will result in a black screen or crash.</string>
 <string name="advanced_formats_title">Enable advanced formats</string>
 <string name="preferred_audio_language_title">Preferred audio language</string>
-<string name="ip_blocked_summary">Your IP has been temporarily blocked by YouTube. For a period of time, you will experience issues when playing certain videos. If the error persists, please log in through Settings to continue.</string>
+<string name="ip_blocked_summary">YouTube has temporarily restricted requests from this network. Some videos may fail for a while. Repeated retries can prolong the restriction; wait before trying again or switch networks.</string>
 <string name="settings_category_filter_title">Content Filter</string>
 <string name="filter_by_keyword_title">Blocked keywords</string>
 <string name="filter_by_channel_title">Blocked channels</string>
@@ -1295,7 +1295,7 @@ Only add repositories you trust.</string>
 <string name="error_report_plugin_no_tracker">This failure comes from the %1$s plugin, so it is not a Muzik QI Pro issue. The plugin declares no issue tracker, so copy the report and send it to its author, %2$s.</string>
 <string name="error_report_plugin_open">Open tracker</string>
 <string name="anti_bot_hint">%1$s is limiting requests from your network. Try again later or switch to a different network.</string>
-<string name="anti_bot_login_hint">%1$s flagged requests from your network as unusual. Log in to continue, or try again later.</string>
+<string name="anti_bot_login_hint">%1$s temporarily flagged requests from this network as unusual. This is a service-side restriction, not a general internet outage. Try again later or switch networks.</string>
 <string name="anti_bot_login_action">Log in</string>
 <string name="anti_bot_captcha_hint">%1$s wants to verify you are not a bot.</string>
 <string name="anti_bot_captcha_action">Verify</string>

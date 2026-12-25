@@ -131,6 +131,13 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     }
 
     override fun close() {
+        synchronized(lock) {
+            if (activeEngine === this) activeEngine = null
+            releaseEffects()
+        }
+    }
+
+    private fun releaseEffects() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }
@@ -143,9 +150,30 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
         runCatching(factory).getOrNull()
 
     companion object {
-        fun create(audioSessionId: Int): AudioFxEngine? =
-            if (audioSessionId <= 0) null else runCatching {
-                AudioFxEngine(audioSessionId)
-            }.getOrNull()
+        private val lock = Any()
+        private var activeEngine: AudioFxEngine? = null
+
+        /** The panel is a controller; the ExoPlayer audio session owns the DSP lifetime. */
+        @JvmStatic
+        fun create(audioSessionId: Int): AudioFxEngine? = synchronized(lock) {
+            if (audioSessionId <= 0) return@synchronized null
+            val current = activeEngine
+            if (current?.audioSessionId == audioSessionId) {
+                return@synchronized current
+            }
+            current?.releaseEffects()
+            activeEngine = runCatching { AudioFxEngine(audioSessionId) }.getOrNull()
+            activeEngine
+        }
+
+        /** Release effects only when PlayerService releases its ExoPlayer session. */
+        @JvmStatic
+        fun releaseActive() {
+            synchronized(lock) {
+                val current = activeEngine
+                activeEngine = null
+                current?.releaseEffects()
+            }
+        }
     }
 }

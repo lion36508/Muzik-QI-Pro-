@@ -1363,6 +1363,11 @@ public final class Player {
         surfaceController.detachTextureView(textureView);
     }
 
+    /** Rebind the Compose video surface after Activity/PiP resume. */
+    public void refreshComposeTextureView() {
+        surfaceController.refreshTextureView();
+    }
+
     void setResizeMode(@AspectRatioFrameLayout.ResizeMode final int resizeMode) {
         menuController.setResizeMode(resizeMode);
     }
