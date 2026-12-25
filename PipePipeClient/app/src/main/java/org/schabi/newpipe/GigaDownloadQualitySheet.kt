@@ -254,7 +254,7 @@ private fun startGigaMission(
 ) {
     val preferences = PreferenceManager.getDefaultSharedPreferences(context)
     val crossNetworkKey = context.getString(R.string.downloads_cross_network)
-    if (!preferences.getBoolean(crossNetworkKey, false)) {
+    if (preferences.getBoolean(crossNetworkKey, false)) {
         val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val activeNetwork = connectivity.activeNetwork
         val capabilities = activeNetwork?.let(connectivity::getNetworkCapabilities)
