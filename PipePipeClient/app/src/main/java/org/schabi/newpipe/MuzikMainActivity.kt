@@ -1867,7 +1867,7 @@ private fun SearchPage(
                                     } catch (cancel: CancellationException) {
                                         throw cancel
                                     } catch (failure: Throwable) {
-                                        Log.w("MuzikSearch", "Skipping ${selected.serviceInfo.name} in Music search", failure)
+                                        Log.w("MuzikSearch", "Skipping ${selected.serviceInfo.name} in All sources search", failure)
                                         emptyList()
                                     }
                                 }
