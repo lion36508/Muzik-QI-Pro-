@@ -18,6 +18,10 @@ import android.content.Intent
 import android.util.Log
 import android.os.Bundle
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
@@ -31,6 +35,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -104,6 +109,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -156,7 +162,7 @@ import us.shandian.giga.get.FinishedMission
 import us.shandian.giga.get.Mission
 import us.shandian.giga.service.DownloadManagerService
 
-private enum class MuzikTab { HOME, SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
+private enum class MuzikTab { HOME, SEARCH, WEB_SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
 
 private data class LoadedSearch(
     val handler: SearchQueryHandler?,
@@ -297,19 +303,28 @@ class MuzikMainActivity : AppCompatActivity() {
 @Composable
 private fun MuzikTheme(content: @Composable () -> Unit) {
     val scheme = lightColorScheme(
-        primary = Color(0xFF6558D3),
+        primary = Color(0xFF3979C9),
         onPrimary = Color.White,
-        secondary = Color(0xFF159C83),
+        primaryContainer = Color(0xFFDCEBFF),
+        onPrimaryContainer = Color(0xFF163D6A),
+        secondary = Color(0xFF168F83),
         onSecondary = Color.White,
-        tertiary = Color(0xFFE27D9A),
-        background = Color(0xFFF7F7FC),
-        onBackground = Color(0xFF172038),
-        surface = Color.White,
-        onSurface = Color(0xFF172038),
-        surfaceVariant = Color(0xFFF0EFF8),
-        onSurfaceVariant = Color(0xFF717B91),
-        outline = Color(0xFFE1E3EE),
-        error = Color(0xFFD9576C)
+        secondaryContainer = Color(0xFFDDF5EE),
+        onSecondaryContainer = Color(0xFF14564D),
+        tertiary = Color(0xFFE89A51),
+        onTertiary = Color(0xFF38200B),
+        tertiaryContainer = Color(0xFFFFEAD7),
+        onTertiaryContainer = Color(0xFF673B16),
+        background = Color(0xFFF4F9FD),
+        onBackground = Color(0xFF162A40),
+        surface = Color(0xEFFFFFFF),
+        onSurface = Color(0xFF162A40),
+        surfaceVariant = Color(0xFFEAF3F8),
+        onSurfaceVariant = Color(0xFF687B8E),
+        outline = Color(0xFFD8E6EF),
+        error = Color(0xFFB95A4B),
+        errorContainer = Color(0xFFFFEBDD),
+        onErrorContainer = Color(0xFF713A28)
     )
     MaterialTheme(colorScheme = scheme, content = content)
 }
@@ -387,6 +402,8 @@ private fun MuzikApplication() {
         )
     }
     var pendingQuery by rememberSaveable { mutableStateOf(incomingQuery) }
+    var webSearchTitle by rememberSaveable { mutableStateOf("") }
+    var webSearchUrl by rememberSaveable { mutableStateOf("") }
     var librarySection by rememberSaveable {
         mutableStateOf(incomingLibrarySection.takeIf { it.isNotBlank() })
     }
@@ -484,7 +501,18 @@ private fun MuzikApplication() {
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFF2F8FF),
+                        Color(0xFFF2FAF8),
+                        Color(0xFFFFF8F0)
+                    )
+                )
+            ),
+        containerColor = Color.Transparent,
         topBar = {
             playerSnapshot?.let { snapshot ->
                 PlayerMiniBar(
@@ -498,7 +526,7 @@ private fun MuzikApplication() {
         },
         bottomBar = {
             NavigationBar(
-                containerColor = Color.White,
+                containerColor = Color(0xEFFFFFFF),
                 tonalElevation = 0.dp
             ) {
                 NavigationBarItem(
@@ -509,7 +537,7 @@ private fun MuzikApplication() {
                     label = { Text(stringResource(R.string.muzik_nav_home)) }
                 )
                 NavigationBarItem(
-                    selected = tab == MuzikTab.SEARCH
+                    selected = tab == MuzikTab.SEARCH || tab == MuzikTab.WEB_SEARCH
                         || (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH),
                     onClick = { tab = MuzikTab.SEARCH },
                     icon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -570,7 +598,18 @@ private fun MuzikApplication() {
                     detailUrl = url
                     detailReturnTab = MuzikTab.SEARCH
                     tab = MuzikTab.DETAIL
+                },
+                onOpenWebSearch = { title, url ->
+                    webSearchTitle = title
+                    webSearchUrl = url
+                    tab = MuzikTab.WEB_SEARCH
                 }
+            )
+            MuzikTab.WEB_SEARCH -> EmbeddedWebSearchPage(
+                modifier = Modifier.padding(padding),
+                title = webSearchTitle,
+                url = webSearchUrl,
+                onBack = { tab = MuzikTab.SEARCH }
             )
             MuzikTab.DETAIL -> ExternalDetailPage(
                 modifier = Modifier.padding(padding),
@@ -1101,7 +1140,7 @@ private fun HomePage(
                 extractor.fetchPage()
                 val info = KioskInfo.getInfo(extractor)
                 DiscoverFeed(
-                    title = extractor.name,
+                    title = if (serviceId == ServiceList.BiliBili.serviceId) "Bilibili picks" else "YouTube picks",
                     items = info.relatedItems,
                     url = extractor.url,
                     serviceId = serviceId,
@@ -1285,7 +1324,8 @@ private fun SearchPage(
     onServiceChanged: (Int) -> Unit,
     initialQuery: String,
     onQueryConsumed: () -> Unit,
-    onOpenDetail: (String) -> Unit
+    onOpenDetail: (String) -> Unit,
+    onOpenWebSearch: (String, String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1353,8 +1393,7 @@ private fun SearchPage(
         if (term.isEmpty() || loading) return
         if (serviceId == -2) {
             val url = "https://www.tiktok.com/search?q=" + android.net.Uri.encode(term)
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
-                .onFailure { error = "Could not open TikTok search. Check that a browser is installed." }
+            onOpenWebSearch("TikTok search", url)
             return
         }
         rememberSearch(term)
@@ -1522,7 +1561,7 @@ private fun SearchPage(
             FilterChip(selected = serviceId == ServiceList.YouTube.serviceId, onClick = { onServiceChanged(ServiceList.YouTube.serviceId) }, label = { Text("YouTube") })
             FilterChip(selected = serviceId == ServiceList.BiliBili.serviceId, onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) }, label = { Text("Bilibili") })
             FilterChip(selected = serviceId == ServiceList.NicoNico.serviceId, onClick = { onServiceChanged(ServiceList.NicoNico.serviceId) }, label = { Text("NicoNico") })
-            FilterChip(selected = serviceId == -2, onClick = { onServiceChanged(-2) }, label = { Text("TikTok · Web") })
+            FilterChip(selected = serviceId == -2, onClick = { onServiceChanged(-2) }, label = { Text("TikTok") })
         }
 
         OutlinedTextField(
@@ -1628,6 +1667,17 @@ private fun SearchPage(
                         ) {
                             Icon(Icons.Default.Search, contentDescription = null)
                             Text("Retry", modifier = Modifier.padding(start = 6.dp))
+                        }
+                        if (serviceId == ServiceList.YouTube.serviceId && query.isNotBlank()) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    val url = "https://www.youtube.com/results?search_query=" +
+                                        android.net.Uri.encode(query.trim())
+                                    onOpenWebSearch("YouTube web results", url)
+                                }
+                            ) {
+                                Text("Open YouTube results in Muzik")
+                            }
                         }
                     }
                 }
@@ -1739,6 +1789,79 @@ private fun SearchPage(
 }
 
 @Composable
+private fun EmbeddedWebSearchPage(
+    modifier: Modifier,
+    title: String,
+    url: String,
+    onBack: () -> Unit
+) {
+    var webView by remember { mutableStateOf<WebView?>(null) }
+
+    BackHandler(enabled = true) {
+        val current = webView
+        if (current?.canGoBack() == true) current.goBack() else onBack()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webView?.let { browser ->
+                browser.stopLoading()
+                (browser.parent as? ViewGroup)?.removeView(browser)
+                browser.destroy()
+            }
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "Results stay inside Muzik",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        AndroidView(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(18.dp)),
+            factory = { viewContext ->
+                CookieManager.getInstance().setAcceptCookie(true)
+                WebView(viewContext).apply {
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    settings.setSupportMultipleWindows(false)
+                    webViewClient = WebViewClient()
+                    webChromeClient = WebChromeClient()
+                    tag = url
+                    webView = this
+                    loadUrl(url)
+                }
+            },
+            update = { browser ->
+                if (browser.tag != url) {
+                    browser.tag = url
+                    browser.loadUrl(url)
+                }
+            }
+        )
+    }
+}
+
+@Composable
 private fun TextButtonCompat(label: String, onClick: () -> Unit) {
     androidx.compose.material3.TextButton(onClick = onClick) {
         Text(label, color = MaterialTheme.colorScheme.primary)
@@ -1798,7 +1921,21 @@ private fun StreamResultCard(
     onClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.95f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
+                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f)
+                    )
+                ),
+                RoundedCornerShape(22.dp)
+            )
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
