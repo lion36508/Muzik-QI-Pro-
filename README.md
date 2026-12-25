@@ -6,17 +6,17 @@ The project combines a new Muzik UI with the existing PipePipe playback and extr
 
 ## What is included
 
-- **Home / Discover** — a custom Compose discovery feed with a Q+Wave mark, high-contrast white/slate palette, a low-alpha mint/sky/pink backdrop, a player-linked Dynamic Island pill and a floating three-tab dock.
+- **Home / Discover** — a calmer, premium Compose layout with a featured video card, two compact recommendations, a source picker, rounded search and a paginated feed. Feed cards use real extractor metadata; the UI does not invent views or trending rankings. The bottom navigation has five destinations: Home, Explore, Platforms, Bookmarks and Settings. The Player remains reachable from the playback pill.
 - **Search** — the visible native picker is intentionally limited to **Music** (combined YouTube + Bilibili results), **YouTube**, and **Bilibili**. Results use full-width cards, cancellation-safe pagination and filters for videos, channels and playlists. Empty YouTube content-filter selections now fall back to the extractor's declared **All** filter rather than indexing an empty list.
-- **Native platforms** — YouTube and Bilibili are the native providers exposed in the current Search/Discover UI. NicoNico and optional plugin services are not shown as native pills until their search/playback paths are surfaced and QA-verified.
+- **Native platforms** — the vendored extractor registry includes YouTube, Bilibili and NicoNico. A provider is selectable for search only when it exposes a usable search filter. Installed service plugins can be surfaced when they are signed, loaded and expose a compatible search path.
 - **Plugin manager** — opt-in plugin loading, the official and optional community repositories, compatible plugin listing, signature/hash verification, install/remove and restart guidance. Plugins execute in-process with app permissions; install only from repositories you trust.
-- **No social-site search stubs** — TikTok, Facebook, Instagram, X, Reddit and Vimeo are not presented as native providers or fake in-app WebView search tabs. The upstream JavaScript WebView decoder/account challenge components remain as engine dependencies where YouTube extraction or sign-in flows require them; they are not social-video player screens.
+- **Social-source status** — TikTok, Instagram and Facebook extractor implementations are not bundled in this repository. They may appear in the source picker only after a compatible signed service plugin has been installed and loaded; this change does not claim that their engines already work. X, Reddit and Vimeo are not exposed as fake in-app WebView search tabs.
 - **Shared links and playback** — supported YouTube/Bilibili stream links open a Muzik detail page and play through PipePipe's ExoPlayer/PlayerService. The player retains its native queue, media session, background playback path and fullscreen mode.
 - **Library** — subscriptions, feed, bookmarks and Room-backed remote watch history, plus MediaStore scans for audio/video on phone storage and Android-exposed removable SD-card volumes. Local-file plays are kept in a separate on-device history list because `content://` media URIs are not remote extractor stream records.
 - **Downloads** — a Compose quality picker (Best Audio, 1080p MP4, 720p MP4, 480p MP4) starts real Giga missions, including stream selection, video/audio mux metadata and HLS/SABR resource metadata. The Downloads page displays Giga mission progress and pause/resume controls.
 - **Bilibili networking** — Cloudflare DoH with Google DoH fallback is scoped to Bilibili-owned service/API/short-link/CDN hosts. YouTube and unrelated hosts keep the original system DNS path. Existing Bilibili Referer/cookie headers and non-MCDN backup selection remain in the extractor.
 
-The Dynamic Island is a Compose control surface over the existing PlayerService snapshot; it does not create a second remote-stream media engine.
+The Dynamic Island is a Compose control surface over the existing PlayerService snapshot; it does not create a second remote-stream media engine. The TextureView player surface is attached without setting a background drawable on TextureView, which Android does not support.
 
 ## Download
 
