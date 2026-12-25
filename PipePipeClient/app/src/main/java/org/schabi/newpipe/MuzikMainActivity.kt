@@ -797,19 +797,19 @@ private fun PlayerMiniBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                    )
+                ),
+                RoundedCornerShape(28.dp)
+            )
             .clickable(onClick = onExpand),
         shape = RoundedCornerShape(28.dp),
-        modifier = Modifier.border(
-            1.dp,
-            Brush.linearGradient(
-                listOf(
-                    Color.White,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-                )
-            ),
-            RoundedCornerShape(28.dp)
-        ),
         colors = CardDefaults.cardColors(containerColor = Color(0xF7FFFFFF)),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
