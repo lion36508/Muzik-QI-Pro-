@@ -53,10 +53,10 @@ fun AudioFxPanel(
         shape = RoundedCornerShape(28.dp),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Audio DSP", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("DJ Audio Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
                     if (engine == null) "No compatible hardware effects are available for this player session."
-                    else "Connected to ExoPlayer audio session $audioSessionId",
+                    else "Live DSP controls · ExoPlayer audio session $audioSessionId",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -100,22 +100,8 @@ fun AudioFxPanel(
                                     onClick = {
                                         selectedPreset = preset
                                         engine?.applyPreset(preset)
-                                        bassStrength = when (preset) {
-                                            AudioFxPreset.FLAT -> 0f
-                                            AudioFxPreset.DEEP_BASS -> 68f
-                                            AudioFxPreset.CLEAR_VOCALS -> 8f
-                                            AudioFxPreset.LO_FI_WARM -> 28f
-                                            AudioFxPreset.ANIME_JPOP -> 25f
-                                            AudioFxPreset.CLUB_PUNCH -> 82f
-                                        }
-                                        surroundStrength = when (preset) {
-                                            AudioFxPreset.FLAT -> 0f
-                                            AudioFxPreset.DEEP_BASS -> 18f
-                                            AudioFxPreset.CLEAR_VOCALS -> 12f
-                                            AudioFxPreset.LO_FI_WARM -> 8f
-                                            AudioFxPreset.ANIME_JPOP -> 22f
-                                            AudioFxPreset.CLUB_PUNCH -> 38f
-                                        }
+                                        bassStrength = preset.bassBoostPercent.toFloat()
+                                        surroundStrength = preset.virtualizerPercent.toFloat()
                                         if (masterEnabled) engine?.setEnabled(true)
                                     },
                                     enabled = engine != null,
@@ -182,7 +168,12 @@ fun AudioFxPanel(
                     )
                 }
 
-                Text("Equalizer bands", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Frequency mixer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Adjust each frequency band exposed by your Android audio hardware. Supported band counts vary by device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (bands.isEmpty()) {
                     Text(
                         "This device does not expose a controllable multiband equalizer for the active audio session.",
