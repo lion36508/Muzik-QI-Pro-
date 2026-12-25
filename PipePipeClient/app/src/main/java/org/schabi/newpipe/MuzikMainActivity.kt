@@ -198,6 +198,7 @@ import org.schabi.newpipe.extractor.plugin.PluginRepository
 import org.schabi.newpipe.player.Player
 import org.schabi.newpipe.player.PlayerService
 import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
+import org.schabi.newpipe.local.history.HistoryRecordManager
 import org.schabi.newpipe.sleep.SleepTimerService
 import org.schabi.newpipe.plugin.PluginManager
 import org.schabi.newpipe.player.playqueue.PlayQueue
@@ -3152,6 +3153,10 @@ private fun SettingsSectionPage(
     var updateError by remember { mutableStateOf<String?>(null) }
     var pauseVideoOnExit by remember { mutableStateOf(prefs.getBoolean("muzik_pause_video_on_exit", true)) }
     var saveSearchHistory by remember { mutableStateOf(prefs.getBoolean("muzik_save_search_history", true)) }
+    val watchHistoryKey = remember(context) { context.getString(R.string.enable_watch_history_key) }
+    var saveWatchHistory by remember { mutableStateOf(prefs.getBoolean(watchHistoryKey, true)) }
+    var clearingHistory by remember { mutableStateOf(false) }
+    var historyActionMessage by remember { mutableStateOf<String?>(null) }
     var rememberLastPlatform by remember { mutableStateOf(prefs.getBoolean("muzik_remember_last_platform", true)) }
     var reduceMotion by remember { mutableStateOf(prefs.getBoolean("muzik_reduce_motion", false)) }
     val title = when (section) {
@@ -3239,6 +3244,12 @@ private fun SettingsSectionPage(
             }
             "privacy" -> {
                 item {
+                    SettingSwitchRow("Save watch history", "Record online streams in Room and local MediaStore playback on this device.", saveWatchHistory) {
+                        saveWatchHistory = it
+                        prefs.edit().putBoolean(watchHistoryKey, it).apply()
+                    }
+                }
+                item {
                     SettingSwitchRow("Save recent searches", "Store search history locally on this device.", saveSearchHistory) {
                         saveSearchHistory = it
                         prefs.edit().putBoolean("muzik_save_search_history", it).apply()
@@ -3246,7 +3257,38 @@ private fun SettingsSectionPage(
                     }
                 }
                 item {
-                    Text("Muzik does not send search history to a Muzik account. Provider requests are sent directly to the selected platform.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(
+                        onClick = {
+                            clearingHistory = true
+                            historyActionMessage = null
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        val history = HistoryRecordManager(context)
+                                        history.deleteWholeStreamHistory().blockingGet()
+                                        history.deleteCompleteStreamStateHistory().blockingGet()
+                                        DeviceMediaHistoryStore.clear(context)
+                                    }
+                                    historyActionMessage = "Watch and local-device history cleared."
+                                } catch (failure: Throwable) {
+                                    historyActionMessage = failure.localizedMessage ?: "Could not clear history."
+                                } finally {
+                                    clearingHistory = false
+                                }
+                            }
+                        },
+                        enabled = !clearingHistory,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (clearingHistory) CircularProgressIndicator(Modifier.size(18.dp))
+                        else Text("Clear watch history")
+                    }
+                    if (historyActionMessage != null) {
+                        Text(historyActionMessage.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                item {
+                    Text("Muzik does not send history to a Muzik account. Online provider requests are sent directly to the selected platform.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             else -> {
