@@ -69,9 +69,4 @@ sealed class ErrorAction : Parcelable {
             .putExtra(SettingsActivity.EXTRA_ACCOUNT_SERVICE_ID, serviceId)
     }
 
-    data class Verify(val challengeUrl: String) : Recovery() {
-        override val label get() = R.string.anti_bot_captcha_action
-        override fun intent(context: Context) = Intent(context, ReCaptchaActivity::class.java)
-            .putExtra(ReCaptchaActivity.RECAPTCHA_URL_EXTRA, challengeUrl)
-    }
 }
