@@ -71,7 +71,7 @@ public final class DownloaderImpl extends Downloader {
      * too many follow-up requests after more than twenty requests which make the rate limit worse,
      * so the redirect is turned into a rate limit answer here instead. The bot check page is kept
      * in {@link #CHALLENGE_URL_HEADER}, as it is where the captcha can be solved: the requested
-     * URL is often an API endpoint which shows no captcha when opened in a WebView.
+     * URL is commonly an API endpoint; challenge responses are reported to the caller.
      */
     private static final Interceptor BOT_CHECK_INTERCEPTOR = chain -> {
         final okhttp3.Response response = chain.proceed(chain.request());
@@ -319,7 +319,6 @@ public final class DownloaderImpl extends Downloader {
             return new ReCaptchaException(-1, "Bot check requested", url, challengeUrl);
         }
         if ("challenge".equalsIgnoreCase(response.header("cf-mitigated"))) {
-            // a WebView can only GET, and the clearance cookie is valid for the whole site
             final HttpUrl requestUrl = response.request().url();
             return new ReCaptchaException(-1, "Cloudflare challenge requested", url,
                     "GET".equals(response.request().method())
