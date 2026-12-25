@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,9 +32,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.preference.PreferenceManager
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.ServiceList
@@ -46,6 +53,7 @@ import org.schabi.newpipe.util.AudioStreamSelector
 import org.schabi.newpipe.util.SecondaryStreamHelper
 import org.schabi.newpipe.util.VideoStreamSelector
 import us.shandian.giga.get.DownloadMetadata
+import us.shandian.giga.get.FinishedMission
 import us.shandian.giga.get.HlsDownloadStreamHelper
 import us.shandian.giga.get.MissionRecoveryInfo
 import us.shandian.giga.get.SabrDownloadStreamHelper
@@ -67,13 +75,15 @@ import java.util.Locale
 @Composable
 fun GigaDownloadQualitySheet(
     info: StreamInfo,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenDownloads: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var binder by remember { mutableStateOf<DownloadManagerService.DownloadManagerBinder?>(null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var notice by remember(info.url) { mutableStateOf<DownloadNotice?>(null) }
 
     val connection = remember(context) {
         object : ServiceConnection {
@@ -119,22 +129,46 @@ fun GigaDownloadQualitySheet(
     }
 
     fun beginDownload(quality: String) {
-        if (binder == null) {
+        if (loading) return
+        val manager = binder?.downloadManager
+        if (manager == null) {
             message = "Download manager is connecting. Retry in a moment."
             return
         }
         val isAudio = quality == "Music Best Audio"
+        val kind = if (isAudio) 'a' else 'v'
         val preferredStorage = if (isAudio) binder?.mainStorageAudio else binder?.mainStorageVideo
         val fallbackStorage = if (isAudio) binder?.mainStorageVideo else binder?.mainStorageAudio
         if (preferredStorage == null && fallbackStorage == null) {
             message = "Muzik's managed download folder is unavailable. Restart the app and retry."
             return
         }
+
+        loading = true
+        message = null
+        notice = null
         scope.launch {
-            loading = true
-            message = null
             try {
-                val existing = preferredStorage ?: withContext(Dispatchers.IO) {
+                // Check the source identity before createUniqueFile(): a destination-name-only
+                // check previously allowed a new copy every time the button was pressed.
+                val duplicate = withContext(Dispatchers.IO) {
+                    manager.findExistingMission(info.url, kind)
+                }
+                if (duplicate != null) {
+                    val completed = duplicate is FinishedMission
+                    notice = DownloadNotice(
+                        title = if (completed) "Already downloaded" else "Already in Downloads",
+                        message = if (completed) {
+                            "This media is already saved on your device. No second file was created."
+                        } else {
+                            "A download for this media is already queued, downloading, or paused. No second file was created."
+                        },
+                        actionLabel = "Open Downloads"
+                    )
+                    return@launch
+                }
+
+                val destination = preferredStorage ?: withContext(Dispatchers.IO) {
                     val fallback = checkNotNull(fallbackStorage)
                     val uri = fallback.uri
                     val tag = if (isAudio) DownloadManager.TAG_AUDIO else DownloadManager.TAG_VIDEO
@@ -146,8 +180,12 @@ fun GigaDownloadQualitySheet(
                         .apply()
                     StoredDirectoryHelper(context, uri, tag)
                 }
-                startGigaMission(context, info, quality, existing, audioStreams, videoStreams)
-                message = "Download added to Giga. Reusing your saved download folder."
+                startGigaMission(context, info, quality, destination, audioStreams, videoStreams)
+                notice = DownloadNotice(
+                    title = "Added to Downloads",
+                    message = "The transfer has been added to your download queue. You can follow its progress and play it when it finishes.",
+                    actionLabel = "View Downloads"
+                )
             } catch (failure: Throwable) {
                 message = failure.localizedMessage ?: "The selected stream could not be queued."
             } finally {
@@ -176,13 +214,35 @@ fun GigaDownloadQualitySheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
+                Text(
+                    "Choose one download format",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 val audioAvailable = audioStreams.isNotEmpty()
-                Button(
+                OutlinedButton(
                     onClick = { beginDownload("Music Best Audio") },
                     enabled = !loading && audioAvailable && binder != null,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) { Text("Music · Best Audio") }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(Icons.Default.LibraryMusic, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Music · Best Audio", fontWeight = FontWeight.SemiBold)
+                            Text("Audio only · best available bitrate",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Default.Download, contentDescription = null)
+                    }
+                }
                 if (availableVideoHeights.isEmpty()) {
                     Text(
                         "This provider did not expose a downloadable video quality for the current stream.",
@@ -199,10 +259,25 @@ fun GigaDownloadQualitySheet(
                         OutlinedButton(
                             onClick = { beginDownload("$target" + "p") },
                             enabled = !loading && binder != null,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            Text("$target" + "p · Best compatible format")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.VideoLibrary, contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("$target" + "p · Video", fontWeight = FontWeight.SemiBold)
+                                    Text("Best compatible video and audio streams",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(Icons.Default.Download, contentDescription = null)
+                            }
                         }
                     }
                 }
@@ -235,7 +310,39 @@ fun GigaDownloadQualitySheet(
             OutlinedButton(onClick = onDismiss, enabled = !loading) { Text("Close") }
         }
     )
+
+    val currentNotice = notice
+    if (currentNotice != null) {
+        AlertDialog(
+            onDismissRequest = { notice = null; onDismiss() },
+            title = { Text(currentNotice.title, fontWeight = FontWeight.Bold) },
+            text = { Text(currentNotice.message) },
+            confirmButton = {
+                Button(onClick = {
+                    notice = null
+                    onDismiss()
+                    onOpenDownloads()
+                }) {
+                    Text(currentNotice.actionLabel)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = {
+                    notice = null
+                    onDismiss()
+                }) {
+                    Text("Done")
+                }
+            }
+        )
+    }
 }
+
+private data class DownloadNotice(
+    val title: String,
+    val message: String,
+    val actionLabel: String
+)
 
 private fun startGigaMission(
     context: Context,

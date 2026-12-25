@@ -620,12 +620,16 @@ public class DownloadMission extends Mission {
         SponsorBlockChapterWriter.cleanup(this);
         DownloadMetadataWriter.cleanup(this);
 
+        // Do not discard resumable metadata until the actual downloaded file is gone.
+        if (storage != null && storage.existsAsFile() && !super.delete()) {
+            return false;
+        }
+        if (!deleteThisFromFile()) {
+            return false;
+        }
+
         notify(DownloadManagerService.MESSAGE_DELETED);
-
-        boolean res = deleteThisFromFile();
-
-        if (!super.delete()) return false;
-        return res;
+        return true;
     }
 
 
@@ -864,9 +868,15 @@ public class DownloadMission extends Mission {
 
     private boolean deleteThisFromFile() {
         synchronized (LOCK) {
-            boolean res = metadata.delete();
+            if (metadata == null || !metadata.exists()) {
+                metadata = null;
+                return true;
+            }
+            if (!metadata.delete()) {
+                return false;
+            }
             metadata = null;
-            return res;
+            return true;
         }
     }
 

@@ -89,6 +89,33 @@ public class DownloadManager {
         return snapshot;
     }
 
+    /**
+     * Finds an existing transfer or saved file for this original media source and output kind.
+     * A missing completed file is ignored so the user can download it again.
+     */
+    @Nullable
+    public synchronized Mission findExistingMission(@Nullable final String source, final char kind) {
+        if (source == null || source.trim().isEmpty()) return null;
+
+        for (final DownloadMission mission : mMissionsPending) {
+            if (!mission.deleted && DownloadDuplicatePolicy.matches(
+                    mission.source, mission.kind, source, kind)) {
+                return mission;
+            }
+        }
+
+        for (final FinishedMission mission : mMissionsFinished) {
+            if (DownloadDuplicatePolicy.matches(mission.source, mission.kind, source, kind)
+                    && mission.storage != null
+                    && mission.storage.existsAsFile()
+                    && mission.storage.length() > 0L) {
+                return mission;
+            }
+        }
+
+        return null;
+    }
+
     private static File getPendingDir(@NonNull Context context) {
         File dir = context.getExternalFilesDir(DOWNLOADS_METADATA_FOLDER);
         if (testDir(dir)) return dir;
@@ -238,8 +265,19 @@ public class DownloadManager {
      *
      * @param mission the new download mission to add and run (if possible)
      */
-    void startMission(DownloadMission mission) {
+    boolean startMission(DownloadMission mission) {
         synchronized (this) {
+            // The picker performs a user-facing check, but this final atomic guard prevents
+            // multiple entry points or rapid repeated taps from creating parallel copies.
+            if (findExistingMission(mission.source, mission.kind) != null) {
+                if (mission.storage != null && mission.storage.existsAsFile()
+                        && !mission.storage.delete()) {
+                    Log.w(TAG, "Unable to remove duplicate destination file: "
+                            + mission.storage.getName());
+                }
+                return false;
+            }
+
             mission.timestamp = System.currentTimeMillis();
             mission.mHandler = mHandler;
             mission.maxRetry = mPrefMaxRetry;
@@ -270,7 +308,7 @@ public class DownloadManager {
                 mission.errCode = DownloadMission.ERROR_FILE_CREATION;
                 if (mission.errObject != null)
                     mission.errObject = new IOException("DownloadMission.storage == NULL");
-                return;
+                return true;
             }
 
             boolean start = !QUEUE_LIMIT_ENABLED || getRunningMissionsCount() < 1;
@@ -278,6 +316,7 @@ public class DownloadManager {
             if (canDownloadInCurrentNetwork() && start) {
                 mission.start();
             }
+            return true;
         }
     }
 
@@ -302,17 +341,40 @@ public class DownloadManager {
         }
     }
 
-    public void deleteMission(Mission mission) {
+    public boolean deleteMission(Mission mission) {
         synchronized (this) {
             if (mission instanceof DownloadMission) {
+                final DownloadMission download = (DownloadMission) mission;
+                if (download.running) {
+                    download.setEnqueued(false);
+                    download.pause();
+                }
+
+                // Remove before MESSAGE_DELETED is dispatched; restore the row if the
+                // underlying file or its metadata cannot be removed.
                 mMissionsPending.remove(mission);
-            } else if (mission instanceof FinishedMission) {
-                mMissionsFinished.remove(mission);
-                mFinishedMissionStore.deleteMission(mission);
+                if (!download.delete()) {
+                    mMissionsPending.add(download);
+                    if (mMissionsPending.size() > 1) {
+                        Collections.sort(mMissionsPending, Comparator.comparingLong(Mission::getTimestamp));
+                    }
+                    return false;
+                }
+                return true;
             }
 
-            mission.delete();
+            if (mission instanceof FinishedMission) {
+                if (mission.storage != null && mission.storage.existsAsFile()
+                        && !mission.delete()) {
+                    return false;
+                }
+                mMissionsFinished.remove(mission);
+                mFinishedMissionStore.deleteMission(mission);
+                return true;
+            }
         }
+
+        return false;
     }
 
     public void forgetMission(StoredFileHelper storage) {

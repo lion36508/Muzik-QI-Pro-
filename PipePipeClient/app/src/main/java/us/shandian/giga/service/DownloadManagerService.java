@@ -502,7 +502,12 @@ public class DownloadManagerService extends Service {
 
         handleConnectivityState(true);// first check the actual network status
 
-        mManager.startMission(mission);
+        if (!mManager.startMission(mission)) {
+            Log.i(TAG, "Skipped duplicate download for source " + source);
+            Toast.makeText(this,
+                    "This video is already in your downloads. No extra file was created.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private String[] normalizeResourceMetadata(String[] metadata, String[] urls) {

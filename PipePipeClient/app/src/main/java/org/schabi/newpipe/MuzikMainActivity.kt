@@ -29,6 +29,7 @@ import android.os.Bundle
 import android.os.Build
 import android.content.res.Configuration
 import android.util.Rational
+import android.webkit.MimeTypeMap
 import android.view.TextureView
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -1091,6 +1092,10 @@ private fun MuzikApplication() {
                     detailUrl = ""
                     tab = detailReturnTab
                 },
+                onOpenDownloads = {
+                    librarySection = "downloads"
+                    tab = MuzikTab.LIBRARY
+                },
                 onPlayQueue = playMainQueue
             )
             MuzikTab.LIBRARY -> if (librarySection == null) {
@@ -1165,6 +1170,10 @@ private fun MuzikApplication() {
                     isPictureInPicture = MuzikPipState.isInPictureInPicture,
                     isAppResumed = isResumed,
                     onFullscreenChange = { playerFullscreen = it },
+                    onOpenDownloads = {
+                        librarySection = "downloads"
+                        tab = MuzikTab.LIBRARY
+                    },
                     onBack = {
                         playerFullscreen = false
                         tab = playerReturnTab
@@ -1293,6 +1302,7 @@ private fun ExternalDetailPage(
     autoPlay: Boolean,
     onAutoPlayConsumed: () -> Unit,
     onBack: () -> Unit,
+    onOpenDownloads: () -> Unit,
     onPlayQueue: (PlayQueue) -> Unit
 ) {
     val context = LocalContext.current
@@ -1602,7 +1612,8 @@ private fun ExternalDetailPage(
         detail?.playableStream?.let { stream ->
             GigaDownloadQualitySheet(
                 info = stream,
-                onDismiss = { showDownloadSheet = false }
+                onDismiss = { showDownloadSheet = false },
+                onOpenDownloads = onOpenDownloads
             )
         }
     }
@@ -5122,6 +5133,9 @@ private fun DownloadsPage(
     var rows by remember { mutableStateOf<List<DownloadMissionRow>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var connectionError by remember { mutableStateOf<String?>(null) }
+    var deleteTarget by remember { mutableStateOf<DownloadMissionRow?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
 
     val serviceConnection = remember(context) {
         object : ServiceConnection {
@@ -5164,7 +5178,7 @@ private fun DownloadsPage(
                     val snapshot = withContext(Dispatchers.IO) {
                         currentBinder.downloadManager.missionsSnapshot
                     }
-                    rows = snapshot.mapIndexed { index, mission ->
+                    val refreshedRows = snapshot.mapIndexed { index, mission ->
                         val storageName = runCatching { mission.storage?.name }.getOrNull().orEmpty()
                         val title = storageName.ifBlank {
                             mission.source?.substringBefore("?")?.substringAfterLast("/")?.ifBlank {
@@ -5185,7 +5199,7 @@ private fun DownloadsPage(
                             runCatching { mission.storage?.length() }.getOrNull()?.coerceAtLeast(0L) ?: 0L
                         }
                         DownloadMissionRow(
-                            key = "${mission.timestamp}_${index}_$title",
+                            key = "${mission.timestamp}_${mission.kind}_$title",
                             mission = mission,
                             title = title,
                             downloadedBytes = done,
@@ -5196,7 +5210,8 @@ private fun DownloadsPage(
                             errorCode = download?.errCode ?: DownloadMission.ERROR_NOTHING
                         )
                     }
-                    val activeMission = rows.firstOrNull { it.isRunning || it.isEnqueued }
+                    rows = refreshedRows
+                    val activeMission = refreshedRows.firstOrNull { it.isRunning || it.isEnqueued }
                     MuzikDownloadBridge.publish(
                         activeMission?.let { active ->
                             val percent = if (active.totalBytes > 0L) {
@@ -5250,6 +5265,14 @@ private fun DownloadsPage(
             }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (deleteError != null) {
+            Text(
+                deleteError.orEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         if (connectionError != null && rows.isEmpty()) {
             Text(
                 connectionError!!,
@@ -5318,8 +5341,8 @@ private fun DownloadsPage(
                                     }
                                 }
                                 IconButton(onClick = {
-                                    val manager = binder?.downloadManager ?: return@IconButton
-                                    scope.launch(Dispatchers.IO) { manager.deleteMission(row.mission) }
+                                    deleteError = null
+                                    deleteTarget = row
                                 }) {
                                     Icon(Icons.Default.Delete, contentDescription = "Delete download", tint = MaterialTheme.colorScheme.error)
                                 }
@@ -5337,14 +5360,30 @@ private fun DownloadsPage(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(formatBytes(row.downloadedBytes), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    if (row.isFinished) "Saved" else if (row.totalBytes > 0L) formatBytes(row.totalBytes) else "Size unknown",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(formatBytes(row.downloadedBytes),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (row.isFinished) "Saved on this device"
+                                        else if (row.totalBytes > 0L) "of ${formatBytes(row.totalBytes)}"
+                                        else "Total size unknown",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (row.isFinished) {
+                                    Button(
+                                        onClick = { openDownloadedMission(context, row.mission) },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                        Text(" Play")
+                                    }
+                                }
                             }
                         }
                     }
@@ -5352,6 +5391,84 @@ private fun DownloadsPage(
             }
         }
     }
+
+    val selectedDeleteTarget = deleteTarget
+    if (selectedDeleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = { if (!deleting) deleteTarget = null },
+            title = { Text("Delete download?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    if (selectedDeleteTarget.isFinished) {
+                        "This permanently removes ${selectedDeleteTarget.title} from the device."
+                    } else {
+                        "This stops the transfer and removes its partial download file."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !deleting,
+                    onClick = {
+                        val target = selectedDeleteTarget
+                        deleting = true
+                        scope.launch {
+                            val removed = withContext(Dispatchers.IO) {
+                                binder?.downloadManager?.deleteMission(target.mission) == true
+                            }
+                            if (removed) {
+                                rows = rows.filterNot { it.key == target.key }
+                                deleteError = null
+                                Toast.makeText(context, "Download deleted.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                deleteError = "Could not delete this file. Check the app's storage-folder access and try again."
+                            }
+                            deleting = false
+                            deleteTarget = null
+                        }
+                    }
+                ) {
+                    Text(if (deleting) "Deleting…" else "Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }, enabled = !deleting) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+private fun openDownloadedMission(context: Context, mission: Mission) {
+    val storage = mission.storage
+    if (storage == null || !storage.existsAsFile()) {
+        Toast.makeText(context, "The downloaded file is missing or its storage permission has expired.",
+            Toast.LENGTH_LONG).show()
+        return
+    }
+
+    val name = storage.name.orEmpty()
+    val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val storedMime = runCatching { storage.type.orEmpty() }.getOrDefault("")
+    val mimeType = if (mission.kind == 'a') {
+        storedMime.takeIf { it.startsWith("audio/") } ?: when (extension) {
+            "m4a", "mp4" -> "audio/mp4"
+            "webm" -> "audio/webm"
+            "opus", "ogg" -> "audio/ogg"
+            "mp3" -> "audio/mpeg"
+            "flac" -> "audio/flac"
+            "wav" -> "audio/wav"
+            else -> "audio/mp4"
+        }
+    } else {
+        storedMime.takeIf { it.startsWith("video/") }
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+                ?.takeIf { it.startsWith("video/") }
+            ?: "video/mp4"
+    }
+
+    MuzikPlaybackHub.requestLocalMedia(storage.uri.toString(), name, mimeType)
 }
 
 private fun formatBytes(bytes: Long): String {
@@ -5377,6 +5494,7 @@ private fun NowPlayingPage(
     isPictureInPicture: Boolean,
     isAppResumed: Boolean,
     onFullscreenChange: (Boolean) -> Unit,
+    onOpenDownloads: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -5886,7 +6004,8 @@ private fun NowPlayingPage(
             currentStreamInfo?.let { info ->
                 GigaDownloadQualitySheet(
                     info = info,
-                    onDismiss = { showDownloadSheet = false }
+                    onDismiss = { showDownloadSheet = false },
+                    onOpenDownloads = onOpenDownloads
                 )
             }
         }
