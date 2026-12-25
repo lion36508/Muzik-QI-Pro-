@@ -1507,14 +1507,12 @@ private fun HomePage(
         }
     }
 
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(2),
+    LazyColumn(
         modifier = modifier.fillMaxSize().imePadding(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalItemSpacing = 12.dp
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(span = StaggeredGridItemSpan.FullLine) {
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1537,7 +1535,7 @@ private fun HomePage(
             }
         }
 
-        item(span = StaggeredGridItemSpan.FullLine) {
+        item {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1589,12 +1587,17 @@ private fun HomePage(
             }
         }
 
-        item(span = StaggeredGridItemSpan.FullLine) {
+        item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    FilterChip(
+                        selected = false,
+                        onClick = { onSearch(-1, "Music") },
+                        label = { Text("Music") }
+                    )
                     FilterChip(selected = serviceId == ServiceList.YouTube.serviceId, onClick = { onServiceChanged(ServiceList.YouTube.serviceId) }, label = { Text("YouTube") })
                     FilterChip(selected = serviceId == ServiceList.BiliBili.serviceId, onClick = { onServiceChanged(ServiceList.BiliBili.serviceId) }, label = { Text("Bilibili") })
                 }
@@ -1605,7 +1608,7 @@ private fun HomePage(
             }
         }
 
-        item(span = StaggeredGridItemSpan.FullLine) {
+        item {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1622,7 +1625,7 @@ private fun HomePage(
             }
         }
 
-        item(span = StaggeredGridItemSpan.FullLine) {
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1646,7 +1649,7 @@ private fun HomePage(
         }
 
         if (feedError != null) {
-            item(span = StaggeredGridItemSpan.FullLine) {
+            item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -1664,7 +1667,7 @@ private fun HomePage(
                 }
             }
         } else if (loading && feed?.items.isNullOrEmpty()) {
-            item(span = StaggeredGridItemSpan.FullLine) {
+            item {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -1676,7 +1679,7 @@ private fun HomePage(
             }
         }
 
-        staggeredGridItems(feed?.items.orEmpty(), key = { it.url }) { item ->
+        items(feed?.items.orEmpty(), key = { it.url }) { item ->
             StreamResultCard(
                 item = item,
                 imageLoader = imageLoader,
@@ -1685,7 +1688,7 @@ private fun HomePage(
         }
 
         if (feed?.nextPage != null) {
-            item(span = StaggeredGridItemSpan.FullLine) {
+            item {
                 Button(
                     onClick = { loadMoreFeed() },
                     modifier = Modifier.fillMaxWidth(),
