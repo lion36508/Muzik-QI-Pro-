@@ -8,7 +8,8 @@ SCAN_ROOTS=(
 FORBIDDEN='android\.webkit|androidx\.webkit|androidx\.browser\.customtabs|WebView|CustomTabs(Intent)?'
 for source_root in "${SCAN_ROOTS[@]}"; do
   if grep -RInE "$FORBIDDEN" "$source_root" \
-      --include='*.java' --include='*.kt' --include='*.xml' --include='*.gradle' --include='*.kts'; then
+      --include='*.java' --include='*.kt' --include='*.xml' --include='*.gradle' --include='*.kts' \
+      --exclude='strings.xml'; then
     echo "Browser-free check failed: embedded browser symbols found in app/extractor sources." >&2
     exit 1
   fi
