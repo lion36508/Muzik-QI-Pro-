@@ -2965,6 +2965,38 @@ private fun SearchPage(
         }
     }
     val noResultsMessage = error == context.getString(R.string.muzik_search_no_results)
+    var searchBarVisible by rememberSaveable { mutableStateOf(true) }
+    val resultsListState = rememberLazyListState()
+    val searchScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -8f) {
+                    searchBarVisible = false
+                } else if (available.y > 8f) {
+                    searchBarVisible = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    LaunchedEffect(
+        resultsListState, visibleResults.size, providerPages.size,
+        loading, loadingMore, error, serviceId, resultFilter
+    ) {
+        if (visibleResults.isNotEmpty() && providerPages.isNotEmpty()
+            && !loading && !loadingMore && error == null
+        ) {
+            snapshotFlow {
+                val layout = resultsListState.layoutInfo
+                layout.totalItemsCount to (layout.visibleItemsInfo.lastOrNull()?.index ?: -1)
+            }.collect { (totalItems, lastVisible) ->
+                if (totalItems > 0 && lastVisible >= totalItems - 2) {
+                    loadMore()
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 16.dp),
@@ -3010,13 +3042,20 @@ private fun SearchPage(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        AnimatedVisibility(
+            visible = searchBarVisible,
+            enter = fadeIn(animationSpec = tween(160)) +
+                slideInVertically(animationSpec = tween(180)) { -it / 3 },
+            exit = fadeOut(animationSpec = tween(120)) +
+                slideOutVertically(animationSpec = tween(140)) { -it / 3 }
         ) {
-        OutlinedTextField(
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                OutlinedTextField(
             value = query,
             onValueChange = {
                 query = it
@@ -3059,7 +3098,8 @@ private fun SearchPage(
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submitSearch() })
-        )
+                )
+            }
         }
 
         if (query.trim().length >= 2 && query.trim() != submittedQuery
@@ -3241,7 +3281,8 @@ private fun SearchPage(
 
         if (visibleResults.isNotEmpty()) {
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                state = resultsListState,
+                modifier = Modifier.weight(1f).fillMaxWidth().nestedScroll(searchScrollConnection),
                 contentPadding = PaddingValues(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
