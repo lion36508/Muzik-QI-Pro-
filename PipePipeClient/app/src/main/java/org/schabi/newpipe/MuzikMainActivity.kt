@@ -1519,6 +1519,30 @@ private fun HomePage(
     var retryGeneration by homeState.retryGeneration
     var quickSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var suggestionsLoading by remember { mutableStateOf(false) }
+    var recentlyWatched by remember { mutableStateOf<List<StreamInfoItem>>(emptyList()) }
+
+    LaunchedEffect(context) {
+        val preferences = PreferenceManager.getDefaultSharedPreferences(context)
+        val historyEnabled = preferences.getBoolean(
+            context.getString(R.string.enable_watch_history_key), true
+        )
+        if (!historyEnabled) {
+            recentlyWatched = emptyList()
+            return@LaunchedEffect
+        }
+        recentlyWatched = withContext(Dispatchers.IO) {
+            try {
+                HistoryRecordManager(context).getStreamHistory()
+                    .blockingFirst()
+                    .take(8)
+                    .map { it.toStreamInfoItem() }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+    }
 
     LaunchedEffect(quickQuery, quickSearchServiceId) {
         val term = quickQuery.trim()
@@ -1842,6 +1866,75 @@ private fun HomePage(
                         },
                         label = { Text(topic) }
                     )
+                }
+            }
+        }
+
+        if (recentlyWatched.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Recently watched",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Open a video you watched on this device",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        recentlyWatched.forEach { watched ->
+                            Card(
+                                modifier = Modifier.width(250.dp).clickable { onOpenDetail(watched.url) },
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AsyncImage(
+                                        model = watched.thumbnailUrl,
+                                        imageLoader = imageLoader,
+                                        contentDescription = watched.name,
+                                        modifier = Modifier.size(width = 92.dp, height = 66.dp)
+                                            .clip(RoundedCornerShape(12.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            watched.name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            watched.uploaderName.orEmpty(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
