@@ -430,9 +430,11 @@ fun LocalDeviceMediaPlayerPage(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            IconButton(onClick = { controlsVisible = false }) {
-                                Icon(Icons.Default.FolderOpen, contentDescription = "Hide controls", tint = Color.White)
-                            }
+                            Text(
+                                "Hide",
+                                color = Color.White,
+                                modifier = Modifier.clickable { controlsVisible = false }.padding(12.dp)
+                            )
                         }
                         Spacer(Modifier.weight(1f))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
