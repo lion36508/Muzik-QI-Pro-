@@ -2017,6 +2017,48 @@ private fun HomePage(
         }
 
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    "LINK SEARCH",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = linkQuery,
+                        onValueChange = { linkQuery = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text("Paste a video URL…") },
+                        leadingIcon = { Text("URL", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { submitVideoLink() })
+                    )
+                    Button(
+                        onClick = { submitVideoLink() },
+                        enabled = linkQuery.isNotBlank(),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.height(54.dp)
+                    ) {
+                        Text("Open")
+                    }
+                }
+                Text(
+                    "Paste a supported video link to open its details and download options.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(50.dp),
@@ -2168,6 +2210,11 @@ private fun HomePage(
                         onClick = onOpenPlatforms,
                         label = { Text("＋ Platforms") },
                         leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) }
+                    )
+                    AssistChip(
+                        onClick = onOpenDeviceMedia,
+                        label = { Text("Phone Gallery") },
+                        leadingIcon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) }
                     )
                 }
             }
