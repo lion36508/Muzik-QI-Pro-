@@ -191,21 +191,24 @@ fun GigaDownloadQualitySheet(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 val audioAvailable = audioStreams.isNotEmpty()
-                val hasAnyVideo = videoStreams.isNotEmpty()
                 Button(
                     onClick = { beginDownload("Music Best Audio") },
                     enabled = !loading && audioAvailable && binder != null,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) { Text("Music · Best Audio") }
-                listOf("1080p MP4", "720p MP4", "480p MP4").forEach { quality ->
+                listOf(1080, 720, 480).forEach { target ->
+                    val available = videoStreams.any { stream ->
+                        stream.format == MediaFormat.MPEG_4 &&
+                            resolutionHeight(stream.resolution.orEmpty())?.let { it <= target } == true
+                    }
                     OutlinedButton(
-                        onClick = { beginDownload(quality) },
-                        enabled = !loading && hasAnyVideo && binder != null,
+                        onClick = { beginDownload("$target" + "p MP4") },
+                        enabled = !loading && available && binder != null,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text(quality)
+                        Text("$target" + "p MP4")
                     }
                 }
                 if (loading) {
@@ -270,16 +273,13 @@ private fun startGigaMission(
     } else {
         val targetHeight = quality.substringBefore(' ').removeSuffix("p").toInt()
         val withHeight = videoStreams.mapNotNull { stream ->
-            val height = Regex("(\\d{3,4})p").find(stream.resolution.orEmpty())
-                ?.groupValues?.getOrNull(1)?.toIntOrNull()
-            if (height == null) null else stream to height
+            val height = resolutionHeight(stream.resolution.orEmpty())
+            if (stream.format == MediaFormat.MPEG_4 && height != null) stream to height else null
         }
         val selectedVideo = withHeight
             .filter { it.second <= targetHeight }
             .maxByOrNull { it.second }?.first
-            ?: withHeight.minByOrNull { it.second }?.first
-            ?: videoStreams.firstOrNull()
-            ?: throw IOException("No downloadable video stream is available.")
+            ?: throw IOException("No MP4 stream at or below ${targetHeight}p is available.")
         selected = selectedVideo
         kind = 'v'
         if (selectedVideo.isVideoOnly) {
@@ -296,7 +296,7 @@ private fun startGigaMission(
         }
     }
 
-    if (!selected.isUrl && selected.getContent().isBlank()) {
+    if (selected.content.isBlank()) {
         throw IOException("The selected stream has no downloadable URL.")
     }
     if (!mainStorage.mkdirs()) throw IOException("The selected download folder is not writable.")
@@ -356,3 +356,10 @@ private fun startGigaMission(
         DownloadMetadata.from(info)
     )
 }
+
+private fun resolutionHeight(resolution: String): Int? =
+    Regex("(\\d{3,4})p", RegexOption.IGNORE_CASE)
+        .find(resolution)
+        ?.groupValues?.getOrNull(1)
+        ?.toIntOrNull()
+
