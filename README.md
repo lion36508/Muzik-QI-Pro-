@@ -6,18 +6,17 @@ The project combines a new Muzik UI with the existing PipePipe playback and extr
 
 ## What is included
 
-- **Home / Discover** — a two-column staggered feed with live discovery from the currently selected native provider. Installed plugin providers appear automatically after a full app restart.
-- **Search** — searches all active native services, including installed plugins, or one selected provider. Results are filtered by videos, channels and playlists and use cancellation-safe pagination.
-- **Native platforms** — YouTube, Bilibili and NicoNico are built in. Additional native services are installed from the signed PipePipe plugin catalogue: official plugins include SoundCloud, Bandcamp, PeerTube and media.ccc.de. The optional community catalogue currently lists services such as Twitch.
-- **Web search destinations** — TikTok, Facebook, Instagram, X, Reddit and Vimeo open their public search pages inside Muzik. These are WebView destinations, not native extractors; login prompts and regional/site restrictions still apply.
-- **Plugin manager** — opt-in plugin loading, official and optional community repositories, compatible plugin listing, signature/hash verification, install/remove, and restart guidance. Plugins execute in-process with app permissions; install only from trusted repositories.
-- **Shared links** — supported native stream/channel/playlist links open Muzik detail pages. Stream thumbnails and Play actions route to the in-app video player; channel and playlist pages include paginated video lists.
-- **Library** — subscriptions, feed, bookmarks, watch history, downloads, and Now Playing routes.
-- **Playback** — the established ExoPlayer-based playback service, queue, media session, background playback path, in-app viewing page and fullscreen control.
-- **Downloads** — the existing download manager and post-processing pipeline.
-- **Bilibili networking** — a hostname-scoped DNS-over-HTTPS resolver for Bilibili service/API domains, short links and media CDNs (`b23.tv`, `bilivideo.cn`, `mountaintoys.cn`, `hdslb.com`, `bilivideo.com`, plus Bilibili UPOS Akamai hosts). Other Akamai hosts, YouTube and unrelated services retain the original resolver.
+- **Home / Discover** — a custom Compose discovery feed with a Q+Wave mark, high-contrast white/slate palette, a low-alpha mint/sky/pink backdrop, a player-linked Dynamic Island pill and a floating three-tab dock.
+- **Search** — the visible native picker is intentionally limited to **Music** (combined YouTube + Bilibili results), **YouTube**, and **Bilibili**. Results use full-width cards, cancellation-safe pagination and filters for videos, channels and playlists. Empty YouTube content-filter selections now fall back to the extractor's declared **All** filter rather than indexing an empty list.
+- **Native platforms** — YouTube and Bilibili are the native providers exposed in the current Search/Discover UI. NicoNico and optional plugin services are not shown as native pills until their search/playback paths are surfaced and QA-verified.
+- **Plugin manager** — opt-in plugin loading, the official and optional community repositories, compatible plugin listing, signature/hash verification, install/remove and restart guidance. Plugins execute in-process with app permissions; install only from repositories you trust.
+- **No social-site search stubs** — TikTok, Facebook, Instagram, X, Reddit and Vimeo are not presented as native providers or fake in-app WebView search tabs. The upstream JavaScript WebView decoder/account challenge components remain as engine dependencies where YouTube extraction or sign-in flows require them; they are not social-video player screens.
+- **Shared links and playback** — supported YouTube/Bilibili stream links open a Muzik detail page and play through PipePipe's ExoPlayer/PlayerService. The player retains its native queue, media session, background playback path and fullscreen mode.
+- **Library** — subscriptions, feed, bookmarks and Room-backed remote watch history, plus MediaStore scans for audio/video on phone storage and Android-exposed removable SD-card volumes. Local-file plays are kept in a separate on-device history list because `content://` media URIs are not remote extractor stream records.
+- **Downloads** — a Compose quality picker (Best Audio, 1080p MP4, 720p MP4, 480p MP4) starts real Giga missions, including stream selection, video/audio mux metadata and HLS/SABR resource metadata. The Downloads page displays Giga mission progress and pause/resume controls.
+- **Bilibili networking** — Cloudflare DoH with Google DoH fallback is scoped to Bilibili-owned service/API/short-link/CDN hosts. YouTube and unrelated hosts keep the original system DNS path. Existing Bilibili Referer/cookie headers and non-MCDN backup selection remain in the extractor.
 
-The Compose mini-player is a control surface over the existing player service; it does not create a second media engine.
+The Dynamic Island is a Compose control surface over the existing PlayerService snapshot; it does not create a second remote-stream media engine.
 
 ## Download
 
