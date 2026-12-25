@@ -75,6 +75,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -92,6 +97,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -111,6 +117,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -2324,8 +2331,167 @@ private fun StreamResultCard(
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
+                FavoritePlaylistControls(item)
             }
         }
+    }
+}
+
+@Composable
+private fun FavoritePlaylistControls(item: StreamInfoItem) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isFavorite by remember(item.url) { mutableStateOf(false) }
+    var loading by remember(item.url) { mutableStateOf(true) }
+    var error by remember(item.url) { mutableStateOf<String?>(null) }
+    var showPlaylistPicker by remember(item.url) { mutableStateOf(false) }
+    var playlists by remember(item.url) { mutableStateOf<List<MuzikPlaylistSummary>>(emptyList()) }
+    var newPlaylistName by remember(item.url) { mutableStateOf("") }
+    var saving by remember(item.url) { mutableStateOf(false) }
+
+    LaunchedEffect(item.url) {
+        loading = true
+        error = null
+        try {
+            val data = withContext(Dispatchers.IO) {
+                MuzikPlaylistRepository.isFavorite(context, item) to
+                    MuzikPlaylistRepository.playlists(context)
+            }
+            isFavorite = data.first
+            playlists = data.second.filterNot { it.isFavorites }
+        } catch (failure: Throwable) {
+            error = failure.localizedMessage ?: "Could not read the local playlist database."
+        } finally {
+            loading = false
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = {
+                if (!loading && !saving) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            isFavorite = withContext(Dispatchers.IO) {
+                                MuzikPlaylistRepository.toggleFavorite(context, item)
+                            }
+                        } catch (failure: Throwable) {
+                            error = failure.localizedMessage ?: "Could not update Favorites."
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            },
+            enabled = !loading && !saving
+        ) {
+            if (saving) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                    tint = if (isFavorite) Color(0xFFDB2777) else MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = { showPlaylistPicker = true },
+            enabled = !loading && !saving,
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Icon(Icons.Default.PlaylistAdd, contentDescription = null)
+            Text(" Playlist")
+        }
+    }
+    if (error != null) {
+        Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+    }
+
+    if (showPlaylistPicker) {
+        AlertDialog(
+            onDismissRequest = { if (!saving) showPlaylistPicker = false },
+            title = { Text("Add to playlist", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    if (playlists.isEmpty()) {
+                        Text("You have no custom playlists yet. Create one below.")
+                    } else {
+                        playlists.forEach { playlist ->
+                            TextButton(
+                                onClick = {
+                                    if (!saving) {
+                                        saving = true
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) {
+                                                    MuzikPlaylistRepository.appendToPlaylist(context, playlist.id, item)
+                                                }
+                                                showPlaylistPicker = false
+                                                error = null
+                                            } catch (failure: Throwable) {
+                                                error = failure.localizedMessage ?: "Could not add this item."
+                                            } finally {
+                                                saving = false
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(playlist.name)
+                                    Text("${playlist.itemCount}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = newPlaylistName,
+                        onValueChange = { newPlaylistName = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("New playlist name") },
+                        singleLine = true
+                    )
+                    Button(
+                        onClick = {
+                            if (!saving && newPlaylistName.isNotBlank()) {
+                                saving = true
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            val id = MuzikPlaylistRepository.createPlaylist(context, newPlaylistName)
+                                            MuzikPlaylistRepository.appendToPlaylist(context, id, item)
+                                        }
+                                        newPlaylistName = ""
+                                        showPlaylistPicker = false
+                                        error = null
+                                    } catch (failure: Throwable) {
+                                        error = failure.localizedMessage ?: "Could not create that playlist."
+                                    } finally {
+                                        saving = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !saving && newPlaylistName.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (saving) "Saving…" else "Create and add")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPlaylistPicker = false }, enabled = !saving) {
+                    Text("Done")
+                }
+            }
+        )
     }
 }
 
@@ -2452,8 +2618,15 @@ private fun LibraryPage(
         }
         item {
             LibraryAction(
-                stringResource(R.string.muzik_library_bookmarks),
-                stringResource(R.string.muzik_library_bookmarks_summary),
+                "Favorites",
+                "Liked songs and videos saved in the Room playlist database",
+                Icons.Default.Favorite
+            ) { onOpenSection("favorites") }
+        }
+        item {
+            LibraryAction(
+                "Playlists",
+                "Create and manage your own local playlists",
                 Icons.Default.LibraryMusic
             ) { onOpenSection("bookmarks") }
         }
@@ -3116,6 +3289,56 @@ private fun LibrarySectionPage(
     onOpenPlaylist: (Long) -> Unit,
     onOpenDeviceMedia: (DeviceMediaItem) -> Unit
 ) {
+    if (section == "favorites") {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var favoriteItems by remember { mutableStateOf<List<StreamInfoItem>>(emptyList()) }
+        var loadingFavorites by remember { mutableStateOf(true) }
+        var favoriteError by remember { mutableStateOf<String?>(null) }
+        var refreshFavorites by remember { mutableStateOf(0) }
+        BackHandler(enabled = true, onBack = onBack)
+        LaunchedEffect(section, refreshFavorites) {
+            loadingFavorites = true
+            favoriteError = null
+            try {
+                favoriteItems = withContext(Dispatchers.IO) {
+                    val favorite = MuzikPlaylistRepository.playlists(context)
+                        .firstOrNull { it.isFavorites }
+                    favorite?.let { MuzikPlaylistRepository.playlistItems(context, it.id) }.orEmpty()
+                }
+            } catch (failure: Throwable) {
+                favoriteError = failure.localizedMessage ?: "Could not load Favorites."
+            } finally {
+                loadingFavorites = false
+            }
+        }
+        Column(modifier = modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                Column(Modifier.weight(1f)) {
+                    Text("Favorites", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("${favoriteItems.size} liked items", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                IconButton(onClick = { refreshFavorites += 1 }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh Favorites") }
+            }
+            if (loadingFavorites) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (favoriteError != null) {
+                Text(favoriteError.orEmpty(), modifier = Modifier.padding(18.dp), color = MaterialTheme.colorScheme.error)
+            } else if (favoriteItems.isEmpty() && !loadingFavorites) {
+                Text("Tap the heart on any video to save it here.", modifier = Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(favoriteItems, key = { it.url }) { item ->
+                    StreamResultCard(item, imageLoader) { onOpenUrl(item.url) }
+                }
+            }
+        }
+        return
+    }
     if (section == "device-audio" || section == "device-video") {
         DeviceMediaSectionPage(
             modifier = modifier,
@@ -3136,7 +3359,7 @@ private fun LibrarySectionPage(
     val sectionTitle = when {
         section == "subscriptions" -> "Subscriptions"
         section == "history" -> "Watch history"
-        section == "bookmarks" -> "Bookmarks"
+        section == "bookmarks" -> "Playlists"
         section == "downloads" -> "Downloads"
         section == "feed" -> "Your feed"
         section.startsWith("playlist:") -> "Playlist"
@@ -3186,14 +3409,17 @@ private fun LibrarySectionPage(
                         }
                         localHistory + remoteHistory
                     }
-                    section == "bookmarks" -> db.playlistStreamDAO().getPlaylistMetadata().firstOrError().blockingGet().map {
-                        LibraryEntry(
-                            title = it.name,
-                            subtitle = "${it.streamCount} saved videos",
-                            thumbnailUrl = it.thumbnailUrl,
-                            playlistId = it.uid
-                        )
-                    }
+                    section == "bookmarks" -> db.playlistStreamDAO().getPlaylistMetadata()
+                        .firstOrError().blockingGet()
+                        .filterNot { it.name.equals(MuzikPlaylistRepository.FAVORITES_NAME, ignoreCase = true) }
+                        .map {
+                            LibraryEntry(
+                                title = it.name,
+                                subtitle = "${it.streamCount} saved items",
+                                thumbnailUrl = it.thumbnailUrl,
+                                playlistId = it.uid
+                            )
+                        }
                     section == "feed" -> db.feedDAO().getLiveOrNotPlayedStreams().blockingGet().orEmpty().map {
                         val item = it.stream.toStreamInfoItem()
                         LibraryEntry(
