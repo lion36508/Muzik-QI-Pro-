@@ -16,6 +16,8 @@ import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.content.Intent
+import android.media.audiofx.AudioEffect
+import android.widget.Toast
 import android.util.Log
 import android.os.Bundle
 import android.view.ViewGroup
@@ -68,6 +70,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Delete
@@ -413,8 +416,9 @@ private fun MuzikMark(modifier: Modifier = Modifier) {
 private fun MuzikTopBar(
     snapshot: PlayerSnapshot?, imageLoader: ImageLoader,
     onOpenPlayer: () -> Unit, onTogglePlayback: () -> Unit,
-    onOpenSearch: () -> Unit, onToggleTheme: () -> Unit,
-    onOpenSettings: () -> Unit, darkMode: Boolean
+    onOpenSearch: () -> Unit, onOpenEqualizer: () -> Unit,
+    onToggleTheme: () -> Unit, onOpenSettings: () -> Unit,
+    darkMode: Boolean
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.94f))
@@ -469,6 +473,9 @@ private fun MuzikTopBar(
         }
         IconButton(onClick = onOpenSearch) {
             Icon(Icons.Default.Search, contentDescription = "Search", tint = Color(0xFF0F172A))
+        }
+        IconButton(onClick = onOpenEqualizer) {
+            Icon(Icons.Default.Equalizer, contentDescription = "Equalizer", tint = Color(0xFF0F172A))
         }
         IconButton(onClick = onToggleTheme) {
             Text(if (darkMode) "☀" else "◐", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold)
@@ -724,6 +731,26 @@ private fun MuzikApplication(darkMode: Boolean, onToggleTheme: () -> Unit) {
                     onOpenPlayer = { tab = MuzikTab.PLAYER },
                     onTogglePlayback = { observedPlayer?.playPause() },
                     onOpenSearch = { tab = MuzikTab.SEARCH },
+                    onOpenEqualizer = {
+                        val audioSessionId = observedPlayer?.audioSessionId ?: 0
+                        if (audioSessionId <= 0) {
+                            Toast.makeText(context, "Start audio playback to open the equalizer.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
+                                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                            }
+                            if (intent.resolveActivity(context.packageManager) != null) {
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure {
+                                        Toast.makeText(context, "No compatible equalizer panel is available.", Toast.LENGTH_SHORT).show()
+                                    }
+                            } else {
+                                Toast.makeText(context, "This device does not provide a system equalizer panel.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
                     onToggleTheme = onToggleTheme,
                     onOpenSettings = {
                         settingsSection = null
