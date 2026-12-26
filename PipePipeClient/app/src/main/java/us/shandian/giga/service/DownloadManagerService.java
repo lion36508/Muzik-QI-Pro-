@@ -104,7 +104,7 @@ public class DownloadManagerService extends Service {
     private DownloadManagerBinder mBinder;
     @Nullable private volatile DownloadManager mManager;
     @Nullable private volatile String mInitializationError;
-    @Volatile private boolean mManagerReady;
+    private volatile boolean mManagerReady;
     private final ExecutorService mInitializationExecutor = Executors.newSingleThreadExecutor(runnable -> {
         final Thread thread = new Thread(runnable, "QPlay-DownloadInit");
         thread.setDaemon(true);
@@ -447,7 +447,7 @@ public class DownloadManagerService extends Service {
         } else if (key.equals(getString(R.string.download_path_video_key))) {
             manager.mMainStorageVideo = loadMainVideoStorage();
         } else if (key.equals(getString(R.string.download_path_audio_key))) {
-            manager.mMainStorageAudio = loadMainStorageAudio();
+            manager.mMainStorageAudio = loadMainAudioStorage();
         }
     }
 
