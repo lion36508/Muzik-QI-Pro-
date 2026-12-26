@@ -340,3 +340,25 @@ gradle.buildFinished { result ->
         }
     }
 }
+
+// Capture compiler error log lines and re-emit as annotations.
+def qplayErrorLines = Collections.synchronizedList([])
+try {
+    def loggingManager = gradle.services.get(org.gradle.internal.logging.LoggingManagerInternal)
+    loggingManager.addOutputEventListener({ event ->
+        try {
+            String text = String.valueOf(event.message)
+            if (text.contains('error:') || text.startsWith('e: ')) {
+                qplayErrorLines.add(text.replace('\n', ' | '))
+            }
+        } catch (Throwable ignored) {}
+    } as org.gradle.internal.logging.events.OutputEventListener)
+} catch (Throwable ignored) {}
+gradle.buildFinished { result ->
+    if (result.failure != null) {
+        qplayErrorLines.unique().take(40).each { line ->
+            String msg = line.length() > 900 ? line.substring(0, 900) : line
+            println "::error::KOTLIN ${msg}"
+        }
+    }
+}
