@@ -35,6 +35,9 @@ internal class HlsDownloader(
 
     override fun run() {
         try {
+            if (mission.urls.isNullOrEmpty() || mission.storage == null) {
+                throw IOException("HLS mission has no urls/storage")
+            }
             ensureRunning()
             if (mission.hlsCheckpoint == null) {
                 mission.hlsCheckpoint = HlsDownloadCheckpoint()
@@ -177,6 +180,7 @@ internal class HlsDownloader(
 
         val maxRetries = transferConfig.maxRetries
         var attempt = 0
+        var rangeRestarts = 0
         while (true) {
             ensureRunning()
             // The file is the ground truth for resume: never claim bytes it lacks.
@@ -201,7 +205,7 @@ internal class HlsDownloader(
                             )
                         }
                         if (statusCode < 200 || statusCode > 299) {
-                            throw TransferHttpException(statusCode)
+                            throw TransferHttpException(statusCode, retryAfterMs.takeIf { it > 0 })
                         }
                         if (statusCode == 200 && written > 0) {
                             // Server ignored the resume range: body starts at byte 0.
@@ -244,9 +248,11 @@ internal class HlsDownloader(
                 // pause or process death resumes instead of restarting the companion.
                 checkpoint(complete = false)
                 val statusCode = (error as? TransferHttpException)?.statusCode
-                if (statusCode == 416 && written > 0) {
-                    // Resume offset is beyond what the server will serve (e.g. the
-                    // resource changed): restart this companion from byte 0 once.
+                if (statusCode == 416 && written > 0 && rangeRestarts < MAX_RANGE_RESTARTS) {
+                    // Resume offset beyond what server will serve: restart from 0,
+                    // but bounded — a server that 416s every resume must not loop
+                    // download/416/restart forever.
+                    rangeRestarts++
                     mission.notifyProgress(-written)
                     written = 0
                     targetFile.delete()
@@ -259,7 +265,7 @@ internal class HlsDownloader(
                     throw error
                 }
                 attempt++
-                sleepCompanionBackoff(attempt, retryAfterMs)
+                sleepCompanionBackoff(attempt, maxOf(retryAfterMs, (error as? TransferHttpException)?.retryAfterMillis ?: 0L))
             }
         }
         checkpoint(complete = true)
@@ -449,7 +455,7 @@ internal class HlsDownloader(
     }
 
     private fun outputExtension(): String {
-        val name = mission.storage.name ?: return "mp4"
+        val name = mission.storage?.name ?: return "mp4"
         val extension = name.substringAfterLast('.', missingDelimiterValue = "")
         return extension.takeIf { it.isNotBlank() && it.all { char -> char.isLetterOrDigit() } } ?: "mp4"
     }
@@ -465,6 +471,7 @@ internal class HlsDownloader(
         private const val TAG = "HlsDownloader"
         private const val MAX_PARALLELISM = 6
         private const val MAX_RETRIES = 15
+        private const val MAX_RANGE_RESTARTS = 2
         private const val COMPANION_CHECKPOINT_BYTES = 4L * 1024 * 1024
         private const val HTTP_NOT_FOUND = 404
         private const val HTTP_GONE = 410
@@ -480,12 +487,27 @@ internal class HlsDownloader(
 
         private fun workDirectory(mission: DownloadMission): File {
             val base = mission.context.getExternalFilesDir(null) ?: mission.context.filesDir
-            val missionId = if (mission.timestamp > 0) {
-                mission.timestamp.toString()
-            } else {
-                mission.storage.name.hashCode().toString()
+            val root = File(base, "hls-downloader").absoluteFile
+            // Resume compat: an existing checkpoint already points into its
+            // work dir; keep using exactly that dir.
+            val checkpointPath = mission.hlsCheckpoint?.remuxOutputPath
+                ?: mission.hlsCheckpoint?.resources?.firstOrNull()?.tempFilePath
+            if (checkpointPath != null) {
+                val parent = File(checkpointPath).absoluteFile.parentFile
+                if (parent != null && parent.parentFile == root) return parent
             }
-            return File(base, "hls-downloader/$missionId")
+            // Timestamp alone collides for missions created in the same ms;
+            // name hash alone collides across same-named downloads. Combine
+            // timestamp + hash of urls/name/kind for a stable unique dir.
+            val identity = (mission.urls?.joinToString("|").orEmpty() + "|" +
+                (mission.storage?.name ?: "") + "|" + mission.kind).hashCode()
+                .toUInt().toString(16)
+            val missionId = if (mission.timestamp > 0) {
+                "${mission.timestamp}-$identity"
+            } else {
+                identity
+            }
+            return File(root, missionId)
         }
     }
 }

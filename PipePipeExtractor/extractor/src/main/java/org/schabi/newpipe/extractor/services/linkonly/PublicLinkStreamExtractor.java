@@ -40,15 +40,19 @@ public abstract class PublicLinkStreamExtractor extends StreamExtractor {
 
     protected void requireStream(final String serviceName, final String hint)
             throws ContentNotAvailableException {
+        streamUrls.removeIf(url -> url == null || url.isEmpty());
+        final String label = serviceName == null || serviceName.isEmpty()
+                ? getService().getServiceInfo().getName() : serviceName;
         if (streamUrls.isEmpty()) {
-            throw new ContentNotAvailableException(serviceName
-                    + ": no public video stream found for this link. " + hint);
+            throw new ContentNotAvailableException(label
+                    + ": no public video stream found for this link. "
+                    + (hint == null ? "" : hint));
         }
         if (title == null || title.isEmpty()) {
-            title = serviceName + " video";
+            title = label + " video";
         }
         if (uploaderName == null || uploaderName.isEmpty()) {
-            uploaderName = serviceName;
+            uploaderName = label;
         }
         if (uploaderUrl == null || uploaderUrl.isEmpty()) {
             uploaderUrl = getService().getBaseUrl();
@@ -74,19 +78,27 @@ public abstract class PublicLinkStreamExtractor extends StreamExtractor {
 
     @Override
     public long getLength() throws ParsingException {
-        return durationSeconds;
+        return Math.max(0, durationSeconds);
     }
 
     @Nonnull
     @Override
     public String getUploaderUrl() throws ParsingException {
-        return uploaderUrl == null ? getService().getBaseUrl() : uploaderUrl;
+        if (uploaderUrl != null && !uploaderUrl.isEmpty()) {
+            return uploaderUrl;
+        }
+        final String base = getService().getBaseUrl();
+        return base == null ? "" : base;
     }
 
     @Nonnull
     @Override
     public String getUploaderName() throws ParsingException {
-        return uploaderName == null ? getService().getServiceInfo().getName() : uploaderName;
+        if (uploaderName != null && !uploaderName.isEmpty()) {
+            return uploaderName;
+        }
+        final String name = getService().getServiceInfo().getName();
+        return name == null ? "" : name;
     }
 
     @Override
@@ -97,15 +109,24 @@ public abstract class PublicLinkStreamExtractor extends StreamExtractor {
     @Override
     public List<VideoStream> getVideoStreams() {
         final List<VideoStream> streams = new ArrayList<>();
+        final String name = getService().getServiceInfo().getName();
+        final String prefix = name == null || name.isEmpty()
+                ? "stream" : name.toLowerCase(java.util.Locale.ROOT);
         int index = 0;
         for (final String url : streamUrls) {
+            if (url == null || url.isEmpty()) {
+                continue;
+            }
             streams.add(new VideoStream.Builder()
-                    .setId(getService().getServiceInfo().getName().toLowerCase() + "-" + index++)
+                    .setId(prefix + "-" + index++)
                     .setContent(url, true)
                     .setIsVideoOnly(false)
                     .setResolution(VideoStream.RESOLUTION_UNKNOWN)
                     .setMediaFormat(MediaFormat.MPEG_4)
-                    .setDeliveryMethod(DeliveryMethod.PROGRESSIVE_HTTP)
+                    // .m3u8 references are HLS playlists, not progressive files.
+                    .setDeliveryMethod(url.contains(".m3u8")
+                            ? DeliveryMethod.HLS
+                            : DeliveryMethod.PROGRESSIVE_HTTP)
                     .build());
         }
         return streams;
@@ -123,6 +144,9 @@ public abstract class PublicLinkStreamExtractor extends StreamExtractor {
 
     @Nullable
     protected static String firstNonEmpty(@Nullable final String... values) {
+        if (values == null) {
+            return null;
+        }
         for (final String value : values) {
             if (value != null && !value.isEmpty()) {
                 return value;

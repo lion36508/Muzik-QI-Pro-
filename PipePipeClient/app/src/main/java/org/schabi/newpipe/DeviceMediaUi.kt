@@ -6,6 +6,24 @@ import android.provider.Settings
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
+import android.app.PictureInPictureParams
+import android.graphics.Bitmap
+import android.os.Build
+import android.util.Rational
+import android.util.Size
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,7 +103,8 @@ fun DeviceMediaSectionPage(
     modifier: Modifier,
     section: String,
     onBack: () -> Unit,
-    onPlay: (DeviceMediaItem) -> Unit
+    onPlay: (DeviceMediaItem) -> Unit,
+    onPlayQueue: (List<DeviceMediaItem>, Int) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -95,6 +114,13 @@ fun DeviceMediaSectionPage(
     var rows by remember(section) { mutableStateOf<List<DeviceMediaItem>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var query by remember(section) { mutableStateOf("") }
+    var folderFilter by remember(section) { mutableStateOf<String?>(null) }
+    val folders = remember(rows) { rows.groupingBy { it.folder }.eachCount().entries.sortedByDescending { it.value } }
+    val visibleRows = remember(rows, query, folderFilter) {
+        rows.filter { (folderFilter == null || it.folder == folderFilter) &&
+            (query.isBlank() || it.title.contains(query, true) || it.folder.contains(query, true)) }
+    }
 
     fun scanNow() {
         if (!DeviceMediaStore.hasReadPermissions(context)) {
@@ -160,6 +186,27 @@ fun DeviceMediaSectionPage(
             }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (hasPermission && rows.isNotEmpty()) {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it },
+                label = { Text("Search ${if (isVideo) "videos" else "music"} / folders") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(selected = folderFilter == null, onClick = { folderFilter = null },
+                    label = { Text("All (${rows.size})") })
+                folders.forEach { (folder, count) ->
+                    FilterChip(selected = folderFilter == folder,
+                        onClick = { folderFilter = if (folderFilter == folder) null else folder },
+                        label = { Text("$folder ($count)") })
+                }
+            }
+        }
 
         if (!hasPermission) {
             Card(
@@ -238,9 +285,9 @@ fun DeviceMediaSectionPage(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                items(rows, key = { it.uri.toString() }) { item ->
+                items(visibleRows, key = { it.uri.toString() }) { item ->
                     Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onPlay(item) },
+                        modifier = Modifier.fillMaxWidth().clickable { onPlayQueue(visibleRows, visibleRows.indexOf(item)); onPlay(item) },
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
@@ -254,14 +301,15 @@ fun DeviceMediaSectionPage(
                                     .background(Brush.linearGradient(listOf(Color(0xFFD1FAE5), Color(0xFFDCEBFF)))),
                                 contentAlignment = Alignment.Center
                             ) {
+                                DeviceThumbnail(item)
                                 Icon(
                                     if (item.isVideo) Icons.Default.VideoLibrary else Icons.Default.MusicNote,
-                                    contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(28.dp)
+                                    contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp)
                                 )
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                Text(item.folder + " · " + item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                                 Text(
                                     listOf(
                                         if (item.durationMs > 0L) formatDeviceTime(item.durationMs) else null,
@@ -289,7 +337,10 @@ fun LocalDeviceMediaPlayerPage(
     isVideo: Boolean,
     isFullscreen: Boolean,
     onFullscreenChange: (Boolean) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    playlist: List<DeviceMediaItem> = emptyList(),
+    playlistIndex: Int = -1,
+    onSelectPlaylistItem: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     // Resume where left off (same toggle as online playback; on unless the
@@ -298,8 +349,18 @@ fun LocalDeviceMediaPlayerPage(
         androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
     }
     val resumeKey = remember(uri) { "qplay_local_resume_" + uri.hashCode() }
+    // Own DJ DSP (39-band biquad) inside this player's audio pipeline.
+    val djProcessor = remember(uri) {
+        org.schabi.newpipe.dj.DjEqualizerProcessor().also {
+            org.schabi.newpipe.dj.DjDspController.register(it)
+        }
+    }
     val exoPlayer = remember(uri) {
-        MediaStoreExoPlayer.Builder(context).build().apply {
+        MediaStoreExoPlayer.Builder(context)
+            .setRenderersFactory(
+                org.schabi.newpipe.dj.DjRenderersFactory(context, djProcessor)
+            )
+            .build().apply {
             setMediaItem(MediaStoreMediaItem.fromUri(Uri.parse(uri)))
             prepare()
             playbackParameters = PlaybackParameters(
@@ -348,6 +409,20 @@ fun LocalDeviceMediaPlayerPage(
         }
     }
 
+    var showDj by remember(uri) { mutableStateOf(false) }
+    var audioSessionId by remember(uri) { mutableStateOf(0) }
+    fun enterPip() {
+        if (!isVideo || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val activity = context as? Activity ?: return
+        runCatching {
+            activity.enterPictureInPictureMode(
+                PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+            )
+        }
+    }
+    fun playNext() { if (playlistIndex in 0 until playlist.lastIndex) onSelectPlaylistItem(playlistIndex + 1) }
+    fun playPrevious() { if (playlistIndex > 0) onSelectPlaylistItem(playlistIndex - 1) }
+
     fun toggleSubtitles() {
         subtitlesOn = !subtitlesOn
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
@@ -370,6 +445,7 @@ fun LocalDeviceMediaPlayerPage(
             (context as? Activity)?.window?.let { w ->
                 w.attributes = w.attributes.apply { screenBrightness = -1f }
             }
+            org.schabi.newpipe.dj.DjDspController.unregister(djProcessor)
             exoPlayer.release()
         }
     }
@@ -380,6 +456,10 @@ fun LocalDeviceMediaPlayerPage(
             totalDuration = exoPlayer.duration.takeIf { it > 0L } ?: 0L
             isPlaying = exoPlayer.isPlaying
             isBuffering = exoPlayer.playbackState == ExoPlayerState.STATE_BUFFERING
+            audioSessionId = exoPlayer.audioSessionId
+            if (exoPlayer.playbackState == ExoPlayerState.STATE_ENDED &&
+                playlistIndex in 0 until playlist.lastIndex
+            ) { playNext(); break }
             playbackError = exoPlayer.playerError?.let {
                 "This file could not be played on this device."
             }
@@ -419,6 +499,19 @@ fun LocalDeviceMediaPlayerPage(
         }
     }
 
+    // Background audio: audio files always continue; video continues only if
+    // the user turned Background audio ON (default OFF = pause on exit).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, exoPlayer, isVideo) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                val backgroundOn = !resumePrefs.getBoolean("muzik_pause_video_on_exit", true)
+                if (isVideo && !backgroundOn) exoPlayer.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     BackHandler(enabled = true) {
         if (isFullscreen) onFullscreenChange(false) else onBack()
     }
@@ -511,31 +604,27 @@ fun LocalDeviceMediaPlayerPage(
                     update = { it.player = exoPlayer; it.resizeMode = resizeMode }
                 )
 
-                if (controlsVisible && !isFullscreen) {
+                QPlayChromeVisibility(visible = controlsVisible && !isFullscreen) {
                     Box(
-                        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f)),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        androidx.compose.material3.FilledIconButton(
-                            onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                            modifier = Modifier.size(64.dp)
-                        ) {
-                            Icon(
-                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                modifier = Modifier.size(34.dp)
-                            )
-                        }
+                        QPlayTransportRow(
+                            isPlaying = isPlaying,
+                            onRewind = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) },
+                            onPlayPause = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                            onFastForward = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }
+                        )
                     }
                 }
 
                 gestureLabel?.let { label ->
-                    Text(label, color = Color.White,
-                        modifier = Modifier.background(Color(0x99000000), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp))
+                    Text(label, color = Color.White, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.qplayGlassPill()
+                            .padding(horizontal = 14.dp, vertical = 7.dp))
                 }
                 if (isBuffering && playbackError == null) {
-                    androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+                    QPlayBufferingSpinner()
                 }
                 if (playbackError != null) {
                     Text(
@@ -581,65 +670,35 @@ fun LocalDeviceMediaPlayerPage(
                             )
                         }
                         Spacer(Modifier.weight(1f))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Slider(
-                                value = progress,
-                                onValueChange = { scrubbing = it },
-                                onValueChangeFinished = {
-                                    scrubbing?.let { exoPlayer.seekTo((it * totalDuration).toLong()) }
-                                    scrubbing = null
-                                },
-                                enabled = totalDuration > 0L
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            QPlayScrubBar(
+                                progress = progress,
+                                buffered = if (totalDuration > 0L)
+                                    (exoPlayer.bufferedPosition.toFloat() / totalDuration).coerceIn(0f, 1f) else 0f,
+                                durationMs = totalDuration,
+                                enabled = totalDuration > 0L,
+                                onScrub = { scrubbing = it },
+                                onScrubFinished = { exoPlayer.seekTo((it * totalDuration).toLong()); scrubbing = null }
                             )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatDeviceTime((progress * totalDuration).toLong()), color = Color.White, style = MaterialTheme.typography.labelSmall)
-                                Text(formatDeviceTime(totalDuration), color = Color.White, style = MaterialTheme.typography.labelSmall)
-                            }
+                            QPlayTimeRow((progress * totalDuration).toLong(), totalDuration)
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(
-                                    onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) },
-                                    modifier = Modifier.size(56.dp)
-                                ) { Text("−10", color = Color.White) }
-                                androidx.compose.material3.FilledIconButton(
-                                    onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                                    modifier = Modifier.size(64.dp)
-                                ) {
-                                    Icon(
-                                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (isPlaying) "Pause" else "Play",
-                                        modifier = Modifier.size(34.dp)
-                                    )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    QPlayGlassChip(speed.qplaySpeedLabel()) { cycleSpeed() }
+                                    QPlayGlassChip("Fit") { cycleResize() }
+                                    QPlayGlassChip(if (subtitlesOn) "CC" else "cc", active = subtitlesOn) { toggleSubtitles() }
                                 }
-                                IconButton(
-                                    onClick = {
-                                        exoPlayer.seekTo(
-                                            (exoPlayer.currentPosition + 10_000L).coerceAtMost(
-                                                exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-                                            )
-                                        )
-                                    },
-                                    modifier = Modifier.size(56.dp)
-                                ) { Text("+10", color = Color.White) }
-                                IconButton(onClick = { cycleSpeed() }) {
-                                    Text("${speed}x", color = Color.White)
-                                }
-                                IconButton(onClick = { cycleResize() }) {
-                                    Text("Fit", color = Color.White)
-                                }
-                                IconButton(onClick = { toggleSubtitles() }) {
-                                    Text(if (subtitlesOn) "CC" else "cc",
-                                        color = if (subtitlesOn) Color.White else Color.Gray)
-                                }
-                                IconButton(onClick = {
-                                    screenLocked = !screenLocked
-                                    if (screenLocked) controlsVisible = false
-                                }) {
-                                    Text(if (screenLocked) "Unlock" else "Lock",
-                                        color = Color.White)
+                                QPlayTransportRow(
+                                    isPlaying = isPlaying,
+                                    onRewind = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) },
+                                    onPlayPause = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                                    onFastForward = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }
+                                )
+                                QPlayGlassChip("Lock") {
+                                    screenLocked = true; controlsVisible = false
                                 }
                             }
                         }
@@ -660,18 +719,25 @@ fun LocalDeviceMediaPlayerPage(
         if (!isVideo || !isFullscreen) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(
-                value = progress,
-                onValueChange = { scrubbing = it },
-                onValueChangeFinished = {
-                    scrubbing?.let { exoPlayer.seekTo((it * totalDuration).toLong()) }
-                    scrubbing = null
-                },
-                enabled = totalDuration > 0L
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatDeviceTime(currentPosition), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(formatDeviceTime(totalDuration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            scrubbing?.let { fraction ->
+                Text(
+                    "Seek to " + formatDeviceTime((fraction * totalDuration).toLong()),
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Box(Modifier.qplayGlassCard().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                Column {
+                    QPlayScrubBar(
+                        progress = progress,
+                        buffered = if (totalDuration > 0L)
+                            (exoPlayer.bufferedPosition.toFloat() / totalDuration).coerceIn(0f, 1f) else 0f,
+                        durationMs = totalDuration,
+                        enabled = totalDuration > 0L,
+                        onScrub = { scrubbing = it },
+                        onScrubFinished = { exoPlayer.seekTo((it * totalDuration).toLong()); scrubbing = null }
+                    )
+                    QPlayTimeRow(currentPosition, totalDuration)
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }, modifier = Modifier.size(56.dp)) { Text("−10") }
@@ -682,6 +748,14 @@ fun LocalDeviceMediaPlayerPage(
                     Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play", modifier = Modifier.size(32.dp))
                 }
                 IconButton(onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }, modifier = Modifier.size(56.dp)) { Text("+10") }
+                IconButton(onClick = { playPrevious() }, enabled = playlistIndex > 0) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous")
+                }
+                IconButton(onClick = { playNext() }, enabled = playlistIndex in 0 until playlist.lastIndex) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "Next")
+                }
+                IconButton(onClick = { showDj = true }, modifier = Modifier.size(56.dp)) { Text("DJ") }
+                if (isVideo) IconButton(onClick = { enterPip() }, modifier = Modifier.size(56.dp)) { Text("PiP") }
                 IconButton(onClick = { cycleSpeed() }, modifier = Modifier.size(56.dp)) { Text("${speed}x") }
                 if (isVideo) {
                     IconButton(onClick = { cycleResize() }, modifier = Modifier.size(56.dp)) { Text("Fit") }
@@ -694,6 +768,16 @@ fun LocalDeviceMediaPlayerPage(
                 Text(playbackError!!, color = MaterialTheme.colorScheme.error)
             }
         }
+    }
+    if (showDj) {
+        AudioFxPanel(
+            audioSessionId = audioSessionId,
+            onDismiss = { showDj = false },
+            showDjPresets = true,
+            onJogSeek = { deltaMs ->
+                exoPlayer.seekTo((exoPlayer.currentPosition + deltaMs).coerceAtLeast(0L))
+            }
+        )
     }
 }
 
@@ -717,4 +801,23 @@ private fun formatDeviceBytes(bytes: Long): String {
         index++
     }
     return "%.1f %s".format(Locale.ROOT, value, units[index.coerceAtLeast(0)])
+}
+
+/** Real MediaStore thumbnail (video frame / album art), loaded off-main, cached by Compose. */
+@Composable
+private fun DeviceThumbnail(item: DeviceMediaItem) {
+    val context = LocalContext.current
+    val bitmap by produceState<Bitmap?>(initialValue = null, item.uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    context.contentResolver.loadThumbnail(item.uri, Size(256, 256), null)
+                } else null
+            }.getOrNull()
+        }
+    }
+    bitmap?.let {
+        Image(it.asImageBitmap(), contentDescription = null,
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
 }

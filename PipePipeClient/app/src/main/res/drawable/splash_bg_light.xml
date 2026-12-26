@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- White glass base with subtle blue / red / green classical tint. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:startColor="#EAF4FF"
+                android:centerColor="#FFFFFF"
+                android:endColor="#E9FBF1"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item
+        android:width="340dp"
+        android:height="340dp"
+        android:gravity="top|end"
+        android:top="-120dp"
+        android:end="-120dp">
+        <shape android:shape="oval">
+            <gradient
+                android:startColor="#263A86FF"
+                android:endColor="#003A86FF"
+                android:gradientRadius="170dp"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item
+        android:width="320dp"
+        android:height="320dp"
+        android:gravity="bottom|start"
+        android:bottom="-130dp"
+        android:start="-130dp">
+        <shape android:shape="oval">
+            <gradient
+                android:startColor="#222FBF71"
+                android:endColor="#002FBF71"
+                android:gradientRadius="160dp"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item
+        android:width="260dp"
+        android:height="260dp"
+        android:gravity="center_vertical|end"
+        android:end="-150dp">
+        <shape android:shape="oval">
+            <gradient
+                android:startColor="#1AE5484D"
+                android:endColor="#00E5484D"
+                android:gradientRadius="130dp"
+                android:type="radial" />
+        </shape>
+    </item>
+</layer-list>

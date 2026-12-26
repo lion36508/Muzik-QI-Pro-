@@ -623,9 +623,10 @@ public class NiconicoStreamExtractor extends StreamExtractor {
                     throw new IOException("Failed to decompress gzip response", e);
                 }
             }
-            response = downloader.get(new JSONObject(responseBody2).getJSONObject("data").getString("contentUrl"), NiconicoService.getStreamHeaders(niconicoWatchDataCache.getStreamCookie()));
+            final String contentUrl = new JSONObject(responseBody2).getJSONObject("data").getString("contentUrl");
+            response = downloader.get(contentUrl, NiconicoService.getStreamHeaders(niconicoWatchDataCache.getStreamCookie()));
             if (response.responseCode() / 100 == 2) {
-                streamSources = M3U8Parser.parseMasterM3U8(utils.decompressBrotli(response.rawResponseBody()), niconicoWatchDataCache.getStreamCookie(), getLength());
+                streamSources = M3U8Parser.parseMasterM3U8(utils.decompressBrotli(response.rawResponseBody()), niconicoWatchDataCache.getStreamCookie(), getLength(), contentUrl);
             }
             headers.put("Cookie", Collections.singletonList(niconicoWatchDataCache.getStreamCookie()));
             if (response.responseCode() / 100 != 2) {
@@ -651,11 +652,12 @@ public class NiconicoStreamExtractor extends StreamExtractor {
                         throw new IOException("Failed to decompress gzip response", e);
                     }
                 }
-                response = downloader.get(new JSONObject(responseBody).getJSONObject("data").getString("contentUrl"), NiconicoService.getStreamHeaders(niconicoWatchDataCache.getStreamCookie()));
+                final String retryContentUrl = new JSONObject(responseBody).getJSONObject("data").getString("contentUrl");
+                response = downloader.get(retryContentUrl, NiconicoService.getStreamHeaders(niconicoWatchDataCache.getStreamCookie()));
                 if (response.responseCode() / 100 != 2) {
                     throw new ParsingException("Failed to get stream source");
                 }
-                streamSources = M3U8Parser.parseMasterM3U8(utils.decompressBrotli(response.rawResponseBody()), niconicoWatchDataCache.getStreamCookie(), getLength());
+                streamSources = M3U8Parser.parseMasterM3U8(utils.decompressBrotli(response.rawResponseBody()), niconicoWatchDataCache.getStreamCookie(), getLength(), retryContentUrl);
             }
 
         } catch (final ExtractionException | IOException e) {

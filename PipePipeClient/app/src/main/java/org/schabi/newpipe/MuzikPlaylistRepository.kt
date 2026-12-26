@@ -26,6 +26,28 @@ data class MuzikPlaylistSummary(
 object MuzikPlaylistRepository {
     const val FAVORITES_NAME = "Favorites"
 
+    // Per-card isFavorite() used to load every playlist join for every card
+    // (N+1 on scroll). Cache the favourite URL set once; toggle/append/delete
+    // invalidate it. Synchronized: cards query from IO threads in parallel.
+    @Volatile private var favoriteUrlsCache: Set<String>? = null
+
+    @Synchronized
+    private fun favoriteUrls(context: Context): Set<String> {
+        favoriteUrlsCache?.let { return it }
+        val db = database(context)
+        val playlistId = findFavorites(db)?.uid ?: return emptySet<String>().also {
+            favoriteUrlsCache = it
+        }
+        val urls = db.playlistStreamDAO().getOrderedStreamsOf(playlistId)
+            .firstOrError().blockingGet().orEmpty()
+            .map { it.streamEntity.url }.toSet()
+        favoriteUrlsCache = urls
+        return urls
+    }
+
+    @Synchronized
+    private fun invalidateFavoriteCache() { favoriteUrlsCache = null }
+
     private fun database(context: Context): AppDatabase =
         NewPipeDatabase.getInstance(context.applicationContext)
 
@@ -54,16 +76,8 @@ object MuzikPlaylistRepository {
         return id
     }
 
-    fun isFavorite(context: Context, item: StreamInfoItem): Boolean {
-        val db = database(context)
-        val playlistId = findFavorites(db)?.uid ?: return false
-        val streamId = findStreamId(db, item) ?: return false
-        return db.playlistStreamDAO().getAll()
-            .firstOrError()
-            .blockingGet()
-            .orEmpty()
-            .any { it.playlistUid == playlistId && it.streamUid == streamId }
-    }
+    fun isFavorite(context: Context, item: StreamInfoItem): Boolean =
+        item.url in favoriteUrls(context)
 
     /** Returns the new favourite state after the Room transaction-like DAO sequence. */
     fun toggleFavorite(context: Context, item: StreamInfoItem): Boolean {
@@ -78,6 +92,7 @@ object MuzikPlaylistRepository {
         }
         if (existing != null) {
             db.playlistStreamDAO().delete(existing)
+            invalidateFavoriteCache()
             return false
         }
 
@@ -88,6 +103,7 @@ object MuzikPlaylistRepository {
         db.playlistStreamDAO().insert(
             PlaylistStreamEntity(playlistId, streamId, maxIndex + 1)
         )
+        invalidateFavoriteCache()
         return true
     }
 
@@ -127,6 +143,7 @@ object MuzikPlaylistRepository {
     }
 
     fun deletePlaylist(context: Context, playlistId: Long) {
+        invalidateFavoriteCache()
         val db = database(context)
         val playlist = db.playlistDAO().getPlaylist(playlistId)
             .firstOrError()
@@ -139,6 +156,7 @@ object MuzikPlaylistRepository {
     }
 
     fun appendToPlaylist(context: Context, playlistId: Long, item: StreamInfoItem) {
+        invalidateFavoriteCache()
         require(playlistId != 0L)
         val db = database(context)
         val existing = db.playlistStreamDAO().getPlaylistDuplicatesMetadata(item.url)

@@ -50,8 +50,8 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     private val loudness: LoudnessEnhancer? = createEffect { LoudnessEnhancer(audioSessionId) }
 
     /**
-     * Real 12-band EQ via DynamicsProcessing pre-EQ (Android 9+). The system
-     * Equalizer only exposes ~5 hardware bands, so 12 bands need this DSP.
+     * Real 39-band EQ via DynamicsProcessing pre-EQ (Android 9+). The system
+     * Equalizer only exposes ~5 hardware bands, so 39 bands need this DSP.
      * On older Android the panel falls back to the hardware bands honestly.
      */
     private val dynamics: DynamicsProcessing? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -59,7 +59,7 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
             val config = DynamicsProcessing.Config.Builder(
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                 2, // stereo channels
-                true, EQ12_FREQUENCIES_HZ.size, // pre-EQ in use, 12 bands
+                true, EQ39_FREQUENCIES_HZ.size, // pre-EQ in use, 39 bands
                 false, 0, // multiband compressor unused
                 false, 0, // post-EQ unused
                 true // limiter in use
@@ -78,31 +78,45 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     val hasVirtualizer: Boolean
         get() = virtualizer?.let { it.hasControl() && it.strengthSupported } == true
     val hasLimiter: Boolean get() = dynamics != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-    val has12BandEq: Boolean get() = hasLimiter
+    val has39BandEq: Boolean get() = hasLimiter
+    val has12BandEq: Boolean get() = has39BandEq // legacy alias
     val hasLevel: Boolean get() = loudness != null
 
-    /** The 12 log-spaced EQ bands (31 Hz to ~15.7 kHz), real DSP bands. */
-    fun eq12Bands(): List<AudioFxBand> = EQ12_FREQUENCIES_HZ.mapIndexed { index, hz ->
+    /** The 39 log-spaced EQ bands (20 Hz to 20 kHz), real DSP bands. */
+    fun eq39Bands(): List<AudioFxBand> = EQ39_FREQUENCIES_HZ.mapIndexed { index, hz ->
         AudioFxBand(index, hz, -1200, 1200, 0)
     }
+    fun eq12Bands(): List<AudioFxBand> = eq39Bands() // legacy alias, now 39
 
-    fun setEq12BandLevel(index: Int, levelMb: Int) {
+    fun setEq39BandLevel(index: Int, levelMb: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         val effect = dynamics ?: return
-        val hz = EQ12_FREQUENCIES_HZ.getOrNull(index) ?: return
+        val hz = EQ39_FREQUENCIES_HZ.getOrNull(index) ?: return
         runCatching {
             effect.setPreEqBandAllChannelsTo(
                 index,
-                DynamicsProcessing.EqBand(true, hz.toFloat(), levelMb / 100f)
+                DynamicsProcessing.EqBand(true, hz.toFloat(), (levelMb.coerceIn(-1200,1200)) / 100f)
             )
         }
     }
 
-    /** Level control: overall loudness gain in dB (-12..+12), 0 = unity. */
-    fun setLevelDb(db: Float) {
-        val effect = loudness ?: return
-        runCatching { effect.setTargetGain((db.coerceIn(-12f, 12f) * 100f).toInt()) }
+    fun setEq12BandLevel(index: Int, levelMb: Int) = setEq39BandLevel(index, levelMb)
+
+    /**
+     * Boost 0..300% (100 = unity, 300 = +9.5 dB). Safety: above 100% the
+     * DynamicsProcessing limiter is forced on with a -1 dB ceiling so peaks
+     * cannot blast the speaker; LoudnessEnhancer gain is capped at +9.5 dB.
+     */
+    fun setBoostPercent(percent: Float) {
+        val bounded = percent.coerceIn(0f, 300f)
+        val db = if (bounded <= 0f) -24f
+            else (20.0 * kotlin.math.log10(bounded / 100.0)).toFloat()
+        runCatching { loudness?.setTargetGain((db.coerceIn(-24f, 9.54f) * 100f).toInt()) }
+        if (bounded > 100f) enableLimiter(true)
     }
+
+    fun setLevelDb(db: Float) =
+        setBoostPercent(100f * Math.pow(10.0, db.coerceIn(-24f, 9.54f) / 20.0).toFloat())
 
     fun bands(): List<AudioFxBand> {
         val effect = equalizer ?: return emptyList()
@@ -133,7 +147,7 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
 
     private fun updateDynamicsEnabled() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // DynamicsProcessing carries both the 12-band EQ and the limiter.
+            // DynamicsProcessing carries both the 39-band EQ and the limiter.
             runCatching { dynamics?.enabled = masterOn && hasLimiter }
         }
     }
@@ -171,14 +185,42 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
             }
             setBandLevel(band.index, (gainDb * 100f).toInt())
         }
+        // DJ preset curve linearly interpolated onto all 39 DSP bands (log-frequency).
+        val anchors = preset.gainsDb.sortedBy { it.first }
+        eq39Bands().forEach { band ->
+            val x = kotlin.math.ln(band.centerFrequencyHz.toDouble())
+            val gainDb = when {
+                preset == AudioFxPreset.FLAT || anchors.isEmpty() -> 0f
+                x <= kotlin.math.ln(anchors.first().first.toDouble()) -> anchors.first().second
+                x >= kotlin.math.ln(anchors.last().first.toDouble()) -> anchors.last().second
+                else -> {
+                    val hi = anchors.first { kotlin.math.ln(it.first.toDouble()) >= x }
+                    val lo = anchors.last { kotlin.math.ln(it.first.toDouble()) <= x }
+                    if (hi.first == lo.first) hi.second else {
+                        val t = ((x - kotlin.math.ln(lo.first.toDouble())) /
+                            (kotlin.math.ln(hi.first.toDouble()) - kotlin.math.ln(lo.first.toDouble()))).toFloat()
+                        lo.second + (hi.second - lo.second) * t
+                    }
+                }
+            }
+            setEq39BandLevel(band.index, (gainDb * 100f).toInt())
+        }
         setBassStrength(preset.bassBoostPercent)
         setVirtualizerStrength(preset.virtualizerPercent)
     }
 
     fun enableLimiter(enabled: Boolean) {
         limiterOn = enabled
-        // The limiter lives inside DynamicsProcessing with the 12-band EQ;
-        // the effect stays on while the master DSP is on.
+        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Brick-wall safety limiter: fast attack, -1 dB threshold ceiling.
+            runCatching {
+                dynamics?.setLimiterAllChannelsTo(
+                    DynamicsProcessing.Limiter(
+                        true, 0, 1f, 60f, 20f, -1f, 0f
+                    )
+                )
+            }
+        }
         updateDynamicsEnabled()
     }
 
@@ -203,10 +245,11 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
         runCatching(factory).getOrNull()
 
     companion object {
-        /** 12 log-spaced centre frequencies, 31 Hz to ~15.7 kHz. */
-        val EQ12_FREQUENCIES_HZ = listOf(
-            31, 55, 96, 169, 298, 525, 925, 1630, 2870, 5055, 8900, 15680
+        /** 39 log-spaced centre frequencies, 20 Hz to 20 kHz. */
+        val EQ39_FREQUENCIES_HZ = listOf(
+            20, 24, 29, 35, 41, 50, 60, 71, 86, 103, 123, 148, 177, 212, 255, 306, 367, 440, 527, 632, 759, 910, 1091, 1309, 1570, 1882, 2258, 2708, 3248, 3895, 4671, 5603, 6720, 8059, 9666, 11593, 13904, 16676, 20000
         )
+        val EQ12_FREQUENCIES_HZ = EQ39_FREQUENCIES_HZ // legacy alias
         private val lock = Any()
         private var activeEngine: AudioFxEngine? = null
 

@@ -1,6 +1,14 @@
 package org.schabi.newpipe.extractor;
 
+import org.schabi.newpipe.extractor.services.acfun.AcFunService;
 import org.schabi.newpipe.extractor.services.bilibili.BilibiliService;
+import org.schabi.newpipe.extractor.services.dailymotion.DailymotionService;
+import org.schabi.newpipe.extractor.services.douyu.DouyuService;
+import org.schabi.newpipe.extractor.services.iqiyi.IqiyiService;
+import org.schabi.newpipe.extractor.services.sohu.SohuService;
+import org.schabi.newpipe.extractor.services.odysee.OdyseeService;
+import org.schabi.newpipe.extractor.services.rumble.RumbleService;
+import org.schabi.newpipe.extractor.services.vimeo.VimeoService;
 import org.schabi.newpipe.extractor.services.weibo.WeiboService;
 import org.schabi.newpipe.extractor.services.xiaohongshu.XiaohongshuService;
 import org.schabi.newpipe.extractor.services.youtube.YoutubeService;
@@ -51,6 +59,17 @@ public final class ServiceList {
     // Link-only services: pasted public links work, no search/feed.
     public static final XiaohongshuService Xiaohongshu;
     public static final WeiboService Weibo;
+    // Global Hub sources: native feed + search + stream, no login/browser.
+    public static final DailymotionService Dailymotion;
+    public static final OdyseeService Odysee;
+    public static final AcFunService AcFun;
+    public static final RumbleService Rumble;
+    public static final VimeoService Vimeo;
+    // Link-only probe sources: pasted public links only; DRM/VIP/geo/login
+    // content fails clearly, never bypassed.
+    public static final IqiyiService Iqiyi;
+    public static final SohuService Sohu;
+    public static final DouyuService Douyu;
 
     /**
      * Built-in services. When creating a new built-in service, give it the next free id
@@ -62,7 +81,15 @@ public final class ServiceList {
                     BiliBili = new BilibiliService(5),
                     NicoNico = new NiconicoService(6),
                     Xiaohongshu = new XiaohongshuService(7),
-                    Weibo = new WeiboService(8)
+                    Weibo = new WeiboService(8),
+                    Dailymotion = new DailymotionService(9),
+                    Odysee = new OdyseeService(10),
+                    AcFun = new AcFunService(11),
+                    Rumble = new RumbleService(12),
+                    Vimeo = new VimeoService(13),
+                    Iqiyi = new IqiyiService(14),
+                    Sohu = new SohuService(15),
+                    Douyu = new DouyuService(16)
             ));
 
     /**
@@ -91,13 +118,17 @@ public final class ServiceList {
      * @throws IllegalArgumentException if a service with the same id or name already exists
      */
     public static void register(@Nonnull final StreamingService service) {
+        if (service == null || service.getServiceInfo() == null) {
+            throw new IllegalArgumentException("Service must not be null");
+        }
         synchronized (LOCK) {
             for (final StreamingService s : services) {
                 if (s.getServiceId() == service.getServiceId()) {
                     throw new IllegalArgumentException(
                             "Service id already registered: " + service.getServiceId());
                 }
-                if (s.getServiceInfo().getName().equals(service.getServiceInfo().getName())) {
+                if (java.util.Objects.equals(s.getServiceInfo().getName(),
+                        service.getServiceInfo().getName())) {
                     throw new IllegalArgumentException(
                             "Service name already registered: "
                                     + service.getServiceInfo().getName());

@@ -14,6 +14,10 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import javax.annotation.Nonnull;
 
@@ -29,6 +33,14 @@ public class NicoWebSocketClient  {
     private volatile int retryTimes = 0;
     private volatile boolean disconnected = false;
     private static final int MAX_RECONNECT_ATTEMPTS = 5;
+    // Backoff between reconnect attempts (1s/2s/4s/8s/16s), not immediate.
+    private final ScheduledExecutorService reconnectExecutor =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "nico-ws-reconnect");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private volatile ScheduledFuture<?> pendingReconnect;
     private Map<String, String> pageIndicators;
 
     private final ArrayList<JsonObject> messages  = new ArrayList<>();
@@ -117,11 +129,22 @@ public class NicoWebSocketClient  {
             if(type != 0 && code != -1 && !disconnected
                     && retryTimes < MAX_RECONNECT_ATTEMPTS){
                 retryTimes++;
-                try {
-                    wrappedReconnect();
-                } catch (URISyntaxException | InterruptedException | RuntimeException ignored) {
-                    // Give up quietly; the caller times out and can retry.
+                long delayMs = Math.min(16_000L, 1_000L << (retryTimes - 1));
+                ScheduledFuture<?> previous = pendingReconnect;
+                if (previous != null) {
+                    previous.cancel(false);
                 }
+                pendingReconnect = reconnectExecutor.schedule(() -> {
+                    if (disconnected) {
+                        return;
+                    }
+                    try {
+                        wrappedReconnect();
+                    } catch (URISyntaxException | InterruptedException
+                            | RuntimeException ignored) {
+                        // Give up quietly; the caller times out and can retry.
+                    }
+                }, delayMs, TimeUnit.MILLISECONDS);
             }
         }
 
@@ -154,6 +177,10 @@ public class NicoWebSocketClient  {
     }
     public void disconnect(){
         disconnected = true;
+        ScheduledFuture<?> previous = pendingReconnect;
+        if (previous != null) {
+            previous.cancel(false);
+        }
         final WrappedWebSocketClient client = webSocketClient;
         if (client != null) {
             client.closeConnection(-1, "Scheduled terminate");

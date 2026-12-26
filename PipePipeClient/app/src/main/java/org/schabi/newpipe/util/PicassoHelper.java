@@ -100,6 +100,7 @@ public final class PicassoHelper {
                         512 * 1024 * 1024))
                 // this should already be the default timeout in OkHttp3, but just to be sure...
                 .callTimeout(15, TimeUnit.SECONDS)
+                .fastFallback(true) // Happy Eyeballs, same as DownloaderImpl
                 .addInterceptor(PicassoHelper::addServiceImageHeaders)
                 .build();
 

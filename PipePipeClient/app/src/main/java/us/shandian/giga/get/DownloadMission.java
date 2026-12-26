@@ -36,14 +36,14 @@ public class DownloadMission extends Mission {
 
     static final int BUFFER_SIZE = 64 * 1024;
     static final int BLOCK_SIZE = 512 * 1024;
-    static final int CONNECT_TIMEOUT_MS = 15_000;
-    static final int READ_TIMEOUT_MS = 30_000;
-    static final int PROBE_TIMEOUT_MS = 15_000;
+    static final int CONNECT_TIMEOUT_MS = 30_000;
+    static final int READ_TIMEOUT_MS = 90_000;
+    static final int PROBE_TIMEOUT_MS = 30_000;
     public static final int MAX_RETRY_LIMIT = 15;
     static final int MAX_THREAD_COUNT = 8;
-    private static final long STALL_TIMEOUT_MS = 90_000;
+    private static final long STALL_TIMEOUT_MS = 180_000;
     private static final long STALL_CHECK_MS = 15_000;
-    private static final int MAX_STALL_RESTARTS = 3;
+    private static final int MAX_STALL_RESTARTS = 6;
 
     private static final String TAG = "DownloadMission";
 
@@ -618,8 +618,10 @@ public class DownloadMission extends Mission {
     }
 
     synchronized void notifyFinished() {
+        if (urls == null) return;
+        if (current < 0) current = 0;
         if (current < urls.length) {
-            if (++finishCount < threads.length) return;
+            if (threads != null && threads.length > 1 && ++finishCount < threads.length) return;
 
             if (DEBUG) {
                 Log.d(TAG, "onFinish: downloaded " + (current + 1) + "/" + urls.length);
@@ -628,6 +630,7 @@ public class DownloadMission extends Mission {
             current++;
             if (current < urls.length) {
                 // prepare next sub-mission
+                if (offsets == null || offsets.length != urls.length) offsets = new long[urls.length];
                 offsets[current] = offsets[current - 1] + length;
                 initializer();
                 return;
@@ -679,7 +682,7 @@ public class DownloadMission extends Mission {
                 action = "Failed";
         }
 
-        Log.d(TAG, action + " postprocessing on " + storage.getName());
+        Log.d(TAG, action + " postprocessing on " + (storage == null ? "?" : storage.getName()));
 
         if (state == 2) {
             psState = state;
@@ -702,7 +705,7 @@ public class DownloadMission extends Mission {
         // without this two concurrent start() calls (e.g. resume + connectivity) could
         // both pass the running check and spawn duplicate workers for one mission.
         synchronized (LOCK) {
-            if (starting || running || isFinished() || urls.length < 1) return;
+            if (starting || running || isFinished() || urls == null || urls.length < 1) return;
             starting = true;
         }
         try {
@@ -713,7 +716,7 @@ public class DownloadMission extends Mission {
     }
 
     private void startInternal() {
-        if (running || isFinished() || urls.length < 1) return;
+        if (running || isFinished() || urls == null || urls.length < 1) return;
 
         // ensure that the previous state is completely paused.
         joinForThreads(10000);
@@ -816,7 +819,10 @@ public class DownloadMission extends Mission {
 
     private void pauseThreads() {
         running = false;
-        joinForThreads(-1);
+        // Bounded join (same budget as start()): joinForThreads(-1) only
+        // interrupted the workers and returned immediately, so
+        // writeThisToFile() raced workers still writing blocks/state.
+        joinForThreads(10000);
         writeThisToFile();
     }
 
@@ -899,7 +905,7 @@ public class DownloadMission extends Mission {
      * @return true, otherwise, false
      */
     public boolean isFinished() {
-        return current >= urls.length && (psAlgorithm == null || psState == 2)
+        return urls == null || current >= urls.length && (psAlgorithm == null || psState == 2)
                 && !writingChapters && chapterOutputPath == null
                 && !writingMediaMetadata && !DownloadMetadataWriter.isNeeded(this);
     }
@@ -987,7 +993,7 @@ public class DownloadMission extends Mission {
         psState = 1;
         errCode = recover ? ERROR_NOTHING : ERROR_POSTPROCESSING;
         if (recover) errorNotified = false;
-        threads[0].interrupt();
+        if (threads != null && threads.length > 0 && threads[0] != null) threads[0].interrupt();
     }
 
     /**
@@ -1006,7 +1012,7 @@ public class DownloadMission extends Mission {
      * @return {@code true} is this mission its "healthy", otherwise, {@code false}
      */
     public boolean isCorrupt() {
-        if (urls.length < 1) return false;
+        if (urls == null || urls.length < 1) return false;
         return (isPsFailed() || errCode == ERROR_POSTPROCESSING_HOLD) || isFinished();
     }
 
@@ -1016,7 +1022,7 @@ public class DownloadMission extends Mission {
      * @return {@code true} if the mission is running a recovery procedure, otherwise, {@code false}
      */
     public boolean isRecovering() {
-        return threads.length > 0 && threads[0] instanceof DownloadMissionRecover && threads[0].isAlive();
+        return threads != null && threads.length > 0 && threads[0] instanceof DownloadMissionRecover && threads[0].isAlive();
     }
 
     private void doPostprocessing() {
@@ -1028,7 +1034,7 @@ public class DownloadMission extends Mission {
         notifyPostProcessing(1);
 
         if (DEBUG) {
-            thread.setName("[" + TAG + "]  ps = " + psAlgorithm + "  filename = " + storage.getName());
+            thread.setName("[" + TAG + "]  ps = " + psAlgorithm + "  filename = " + (storage == null ? "?" : storage.getName()));
         }
 
         Exception exception = null;
@@ -1065,7 +1071,7 @@ public class DownloadMission extends Mission {
      * @param errorCode error code which trigger the recovery procedure
      */
     void doRecover(int errorCode) {
-        Log.i(TAG, "Attempting to recover the mission: " + storage.getName());
+        Log.i(TAG, "Attempting to recover the mission: " + (storage == null ? "?" : storage.getName()));
 
         if (recoveryInfo == null) {
             notifyError(errorCode, null);
@@ -1119,7 +1125,7 @@ public class DownloadMission extends Mission {
         //  >=1:     any download thread
 
         if (DEBUG) {
-            who.setName(String.format("%s[%s] %s", TAG, id, storage.getName()));
+            who.setName(String.format("%s[%s] %s", TAG, id, storage == null ? "?" : storage.getName()));
         }
 
         who.start();
@@ -1162,7 +1168,10 @@ public class DownloadMission extends Mission {
 
         try {
             for (Thread thread : threads) {
-                if (!thread.isAlive()) continue;
+                // Never join ourselves: notifyError() -> pauseThreads() runs
+                // on a worker thread, and a self-join would stall it for the
+                // whole budget.
+                if (!thread.isAlive() || thread == currentThread) continue;
                 if (DEBUG) {
                     Log.w(TAG, "thread alive: " + thread.getName());
                 }
@@ -1173,7 +1182,10 @@ public class DownloadMission extends Mission {
                 }
             }
         } catch (InterruptedException e) {
-            throw new RuntimeException("A download thread is still running", e);
+            // Caller was interrupted while waiting: restore the flag and
+            // stop waiting instead of crashing the pause/start path.
+            Thread.currentThread().interrupt();
+            Log.w(TAG, "Interrupted while waiting for download threads", e);
         }
     }
 

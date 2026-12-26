@@ -19,7 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Adaptive metadata/search concurrency. ExoPlayer media loads keep their existing controller. */
 object QPlayNetworkRequestGate {
     /** Maximum time a request may wait for a concurrency permit before failing fast. */
-    private const val GATE_TIMEOUT_MS = 30_000L
+    private const val GATE_TIMEOUT_MS = 10_000L
 
     private val mutex = Mutex()
     private val activeChanged = MutableStateFlow(0L)

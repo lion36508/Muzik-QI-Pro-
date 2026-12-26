@@ -60,7 +60,7 @@ public final class DownloaderImpl extends Downloader {
     public static final String YOUTUBE_RESTRICTED_MODE_COOKIE = "PREF=f2=8000000";
     public static final String YOUTUBE_DOMAIN = "youtube.com";
 
-    private static final long API_CALL_TIMEOUT_SECONDS = 90L;
+    private static final long API_CALL_TIMEOUT_SECONDS = 180L;
 
     /** Retry delays never occupy OkHttp dispatcher threads. */
     private static final ScheduledThreadPoolExecutor RETRY_SCHEDULER = createRetryScheduler();
@@ -184,9 +184,15 @@ public final class DownloaderImpl extends Downloader {
                 // between service/media hosts reuses connections instead of re-handshaking.
                 // Idle sockets only; this never queues or delays a request.
                 .connectionPool(new ConnectionPool(8, 5, TimeUnit.MINUTES))
+                // Happy Eyeballs: race IPv4/IPv6 connects, first wins. On dual-stack
+                // mobile networks a dead IPv6 route otherwise stalls every connect
+                // until timeout; this only speeds connects, never delays success.
+                .fastFallback(true) // OkHttp 5.4.0 (pinned): Builder.fastFallback exists, default-on in 5.x
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
+                // Read timeout is inactivity, not total time: slow mobile (tens of
+                // KB/s with multi-second gaps) must not be killed mid-body.
+                .readTimeout(45, TimeUnit.SECONDS)
                 .build();
 
         // DNS-over-HTTPS is restricted to Bilibili-owned service and media domains.
@@ -234,7 +240,7 @@ public final class DownloaderImpl extends Downloader {
         this.streamingClient = this.client.newBuilder()
                 .callTimeout(0, TimeUnit.MILLISECONDS)
                 .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
                 .build();
         this.mCookies = new ConcurrentHashMap<>();
     }
@@ -716,7 +722,13 @@ public final class DownloaderImpl extends Downloader {
                         "Extraction deadline of " + API_CALL_TIMEOUT_SECONDS
                                 + "s exceeded for " + safeHost(url));
             }
+            // Adaptive: first attempt snappy, retries get longer connect/read
+            // budgets so a slow link succeeds instead of timing out repeatedly.
+            final int attempt = retryCount + statusRetryCount;
             final OkHttpClient.Builder requestClientBuilder = client.newBuilder()
+                    .connectTimeout(attempt == 0 ? 15 : attempt == 1 ? 25 : 40, TimeUnit.SECONDS)
+                    .readTimeout(attempt == 0 ? 45 : attempt == 1 ? 60 : 90, TimeUnit.SECONDS)
+                    .writeTimeout(attempt == 0 ? 30 : 60, TimeUnit.SECONDS)
                     .callTimeout(remainingMs, TimeUnit.MILLISECONDS)
                     .followRedirects(request.followRedirects())
                     .followSslRedirects(request.followRedirects());
@@ -741,6 +753,9 @@ public final class DownloaderImpl extends Downloader {
                 Log.w("DownloaderImpl", "Transient " + httpMethod + " network failure; retry "
                         + retryCount + "/" + NetworkRetryPolicy.MAX_RETRIES
                         + " in " + delayMs + "ms for " + safeHost(url), failure);
+                // Stale/dead socket is the usual mid-way crash: drop idle pooled
+                // connections so the retry dials fresh instead of reusing a corpse.
+                recoverNetworkConnections("transport failure before retry");
                 sleepBeforeRetry(delayMs, "network request");
                 continue;
             }

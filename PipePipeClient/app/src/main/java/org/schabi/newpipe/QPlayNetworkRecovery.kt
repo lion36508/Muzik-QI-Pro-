@@ -15,16 +15,16 @@ import kotlinx.coroutines.launch
  * has Internet capability but Android has not validated working connectivity.
  */
 internal object QPlayNetworkRecoveryPolicy {
-    const val RESET_AFTER_MS = 150_000L
+    const val RESET_AFTER_MS = 15_000L
 
     /** Consecutive provider failures required before server errors count as an outage. */
-    const val MIN_SERVER_FAILURES = 3
+    const val MIN_SERVER_FAILURES = 2
 
     /** Minimum gap between two connection-pool evictions while an outage continues. */
-    const val RETRY_GAP_MS = 30_000L
+    const val RETRY_GAP_MS = 5_000L
 
     /** A failure streak with no new failure for this long is stale and forgotten. */
-    const val STALE_FAILURE_MS = 150_000L
+    const val STALE_FAILURE_MS = 60_000L
 
     /**
      * @param alreadyReset true while still inside the [RETRY_GAP_MS] gap after the last
@@ -45,7 +45,7 @@ internal object QPlayNetworkRecoveryPolicy {
 }
 
 /**
- * Refreshes Android's network view and evicts QPlay's idle HTTP connections after 150s
+ * Refreshes Android's network view and evicts QPlay's idle HTTP connections after 15s
  * of network loss or at least [QPlayNetworkRecoveryPolicy.MIN_SERVER_FAILURES] consecutive
  * provider transport/server failures spanning that window. Evictions repeat at most once
  * per [QPlayNetworkRecoveryPolicy.RETRY_GAP_MS] while the outage continues, and the server
@@ -56,7 +56,7 @@ internal object QPlayNetworkRecoveryPolicy {
 object QPlayNetworkRecovery {
     private const val TAG = "QPlayNetworkRecovery"
     private const val POLL_INTERVAL_MS = 5_000L
-    private const val REFRESH_INTERVAL_MS = 30_000L
+    private const val REFRESH_INTERVAL_MS = 5_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -122,7 +122,7 @@ object QPlayNetworkRecovery {
      * streak (below that count) expires after
      * [QPlayNetworkRecoveryPolicy.STALE_FAILURE_MS] without a new failure; a full streak
      * is left for the eviction path, which clears it, so expiry cannot pre-empt the
-     * eviction that is due at the same 150s mark.
+     * eviction that is due at the same reset mark.
      */
     @Synchronized
     private fun serverFailureStreakStartedAt(now: Long): Long {
@@ -201,7 +201,7 @@ object QPlayNetworkRecovery {
                         )
                         val evicted = runCatching {
                             DownloaderImpl.getInstance()?.recoverNetworkConnections(
-                                "150-second network/server outage"
+                                "fast network/server outage recovery"
                             )
                         }.onFailure { failure ->
                             Log.w(TAG, "QPlay HTTP connection recovery failed.", failure)
@@ -214,7 +214,7 @@ object QPlayNetworkRecovery {
                         }
                         // On failure the streak is kept (not marked reset), so eviction
                         // is retried once the RETRY_GAP_MS gap above has passed instead
-                        // of waiting for a whole new 150s streak.
+                        // of waiting for a whole new streak.
                         QPlayNetworkMonitor.refreshNow()
                     }
                 }

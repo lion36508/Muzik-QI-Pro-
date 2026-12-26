@@ -20,7 +20,8 @@ data class DeviceMediaItem(
     val durationMs: Long,
     val sizeBytes: Long,
     val dateAddedSeconds: Long,
-    val isVideo: Boolean
+    val isVideo: Boolean,
+    val folder: String = "Device"
 )
 
 object DeviceMediaStore {
@@ -73,7 +74,8 @@ object DeviceMediaStore {
                     MediaStore.MediaColumns.SIZE,
                     MediaStore.MediaColumns.DATE_ADDED,
                     MediaStore.MediaColumns.MIME_TYPE,
-                    MediaStore.Video.VideoColumns.DURATION
+                    MediaStore.Video.VideoColumns.DURATION,
+                    MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
                 )
             } else {
                 arrayOf(
@@ -85,7 +87,8 @@ object DeviceMediaStore {
                     MediaStore.MediaColumns.MIME_TYPE,
                     MediaStore.Audio.AudioColumns.ARTIST,
                     MediaStore.Audio.AudioColumns.ALBUM,
-                    MediaStore.Audio.AudioColumns.DURATION
+                    MediaStore.Audio.AudioColumns.DURATION,
+                    MediaStore.MediaColumns.BUCKET_DISPLAY_NAME
                 )
             }
             val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -110,6 +113,7 @@ object DeviceMediaStore {
                 val artistColumn = if (video) -1 else c.getColumnIndex(MediaStore.Audio.AudioColumns.ARTIST)
                 val albumColumn = if (video) -1 else c.getColumnIndex(MediaStore.Audio.AudioColumns.ALBUM)
                 val mimeColumn = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                val bucketColumn = c.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
 
                 while (c.moveToNext()) {
                     val id = c.getLong(idColumn)
@@ -131,7 +135,8 @@ object DeviceMediaStore {
                         durationMs = c.safeLong(durationColumn).coerceAtLeast(0L),
                         sizeBytes = c.safeLong(sizeColumn).coerceAtLeast(0L),
                         dateAddedSeconds = c.safeLong(dateColumn).coerceAtLeast(0L),
-                        isVideo = video
+                        isVideo = video,
+                        folder = c.safeString(bucketColumn).ifBlank { "Device" }
                     )
                 }
             }

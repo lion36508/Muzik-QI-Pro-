@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Base splash (pre-API23 safe: no layer-item width/height, added in API 23;
+     drawable-v23 / drawable-night-v23 carry the sized 124dp logo). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <item
-        android:drawable="@color/main_theme_color"/>
-
-    <item
-        android:width="120dp"
-        android:height="120dp"
-        android:gravity="center"
-        android:drawable="@drawable/qplay_logo" />
+    <item android:drawable="@drawable/splash_bg_light" />
+    <item android:gravity="center">
+        <bitmap android:src="@drawable/qplay_logo" android:gravity="center" />
+    </item>
 </layer-list>

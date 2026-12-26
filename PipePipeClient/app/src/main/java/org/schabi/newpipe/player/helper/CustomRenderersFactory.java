@@ -11,10 +11,14 @@ import com.google.android.exoplayer2.Format;
 import com.google.android.exoplayer2.Renderer;
 import com.google.android.exoplayer2.audio.AudioRendererEventListener;
 import com.google.android.exoplayer2.audio.AudioSink;
+import com.google.android.exoplayer2.audio.AudioProcessor;
 import com.google.android.exoplayer2.audio.MediaCodecAudioRenderer;
 import com.google.android.exoplayer2.mediacodec.MediaCodecAdapter;
 import com.google.android.exoplayer2.mediacodec.MediaCodecSelector;
 import com.google.android.exoplayer2.video.VideoRendererEventListener;
+
+import org.schabi.newpipe.dj.DjDspController;
+import org.schabi.newpipe.dj.DjEqualizerProcessor;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -36,6 +40,27 @@ public final class CustomRenderersFactory extends DefaultRenderersFactory {
     public CustomRenderersFactory(final Context context, final boolean useCustomVideoRenderer) {
         super(context);
         this.useCustomVideoRenderer = useCustomVideoRenderer;
+        // Honour persisted DJ settings from the first online track.
+        DjDspController.INSTANCE.seedFromPreferences(context);
+    }
+
+    /**
+     * Online audio sink with QPlay's own DSP in the pipeline: 39-band biquad
+     * EQ, 0..300% boost with compressor/limiter/soft-clip speaker safety, and
+     * the live-spectrum tap on the app's own decoded PCM. This replaces the
+     * old DynamicsProcessing + Visualizer path: the spectrum reacts only to
+     * QPlay's internal sound, never the microphone, so no RECORD_AUDIO
+     * permission is needed. Non-PCM/passthrough formats pass through the
+     * processor untouched. Only the processor is supplied here:
+     * DefaultRenderersFactory.buildAudioSink() then keeps
+     * AudioCapabilities (surround/passthrough) and the float /
+     * playback-params flags, which a hand-built DefaultAudioSink dropped.
+     */
+    @Override
+    protected AudioProcessor[] buildAudioProcessors() {
+        final DjEqualizerProcessor processor = new DjEqualizerProcessor();
+        DjDspController.INSTANCE.register(processor);
+        return new AudioProcessor[]{processor};
     }
 
     @Override

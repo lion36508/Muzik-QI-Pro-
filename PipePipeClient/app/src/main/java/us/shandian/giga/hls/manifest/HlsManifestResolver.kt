@@ -3,6 +3,7 @@ package us.shandian.giga.hls.manifest
 import us.shandian.giga.hls.transfer.HttpTransferConfig
 import us.shandian.giga.hls.transfer.HttpTransferConnectionFactory
 import us.shandian.giga.hls.transfer.TransferHttpException
+import us.shandian.giga.hls.transfer.parseTransferRetryAfterMillis
 import us.shandian.giga.hls.transfer.useTransferConnection
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -19,7 +20,7 @@ class HlsManifestResolver(
         connectionFactory.open(url, "GET", null, null).useTransferConnection { connection ->
             val statusCode = connection.responseCode
             if (statusCode < 200 || statusCode > 299) {
-                throw TransferHttpException(statusCode)
+                throw TransferHttpException(statusCode, parseTransferRetryAfterMillis(connection))
             }
 
             val finalUrl = connection.url.toString()
