@@ -90,6 +90,9 @@ internal object QPlayTikTokShorts {
     fun isTikTokUrl(raw: String?): Boolean {
         if (raw.isNullOrBlank()) return false
         val uri = runCatching { Uri.parse(raw.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        if (!uri.userInfo.isNullOrBlank()) return false
         val host = uri.host?.lowercase() ?: return false
         return host == "tiktok.com" || host.endsWith(".tiktok.com")
     }
@@ -170,8 +173,9 @@ internal object QPlayTikTokShorts {
             ?: throw IllegalArgumentException(
                 "This link does not contain a public TikTok video ID. Use a video post link, not a profile or sound link."
             )
-        val canonicalUrl = "https://www.tiktok.com/@/video/$videoId"
-        val entry = TikTokShortEntry(videoId, canonicalUrl)
+        // Preserve the validated public post/share URL for attribution and reopening.
+        // The embed itself uses the numeric post ID, not a fabricated author handle.
+        val entry = TikTokShortEntry(videoId, resolved)
         val updated = (load(context).filterNot { it.videoId == videoId } + entry)
             .takeLast(MAX_SAVED_ENTRIES)
         save(context, updated)
