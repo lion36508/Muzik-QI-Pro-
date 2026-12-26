@@ -67,7 +67,7 @@ public class NetworkRetryPolicyTest {
         assertEquals(3_000L, NetworkRetryPolicy.statusRetryDelayMs(1, "3", 0L));
         assertEquals(-1L, NetworkRetryPolicy.statusRetryDelayMs(1, "60", 0L));
         long noHeader = NetworkRetryPolicy.statusRetryDelayMs(1, null, 0L);
-        assertTrue(noHeader >= 500L && noHeader <= 625L);
+        assertTrue(noHeader >= 300L && noHeader <= 375L);
     }
     @Test public void rateLimitCooldownEscalatesAndHonoursRetryAfter() {
         assertEquals(10_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 1));
