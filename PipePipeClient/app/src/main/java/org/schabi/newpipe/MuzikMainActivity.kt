@@ -5518,7 +5518,14 @@ private fun NowPlayingPage(
     var audioOnlyMode by remember(player) { mutableStateOf(player?.isAudioOnlyPlayback() == true) }
     var zoomMode by remember(player) { mutableStateOf(false) }
     var fullscreenControlsVisible by remember(player) { mutableStateOf(true) }
+    var inlineControlsVisible by remember(player) { mutableStateOf(true) }
+    var inlineControlsVersion by remember(player) { mutableStateOf(0) }
     var screenLocked by remember(player) { mutableStateOf(false) }
+
+    val revealInlineControls: () -> Unit = {
+        inlineControlsVisible = true
+        inlineControlsVersion++
+    }
 
     LaunchedEffect(player, snapshot?.title, isAppResumed) {
         if (isAppResumed) {
@@ -5605,6 +5612,16 @@ private fun NowPlayingPage(
             positionMs.toFloat() / durationMs.toFloat()
         } else 0f
 
+        // Inline YouTube-style controls stay visible while paused and fade after playback
+        // resumes. Each gesture/button press restarts the hide timer.
+        LaunchedEffect(isFullscreen, isPictureInPicture, isPlaying,
+            inlineControlsVisible, inlineControlsVersion) {
+            if (!isFullscreen && !isPictureInPicture && isPlaying && inlineControlsVisible) {
+                delay(3_500)
+                inlineControlsVisible = false
+            }
+        }
+
         val pipAction = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val ratio = videoAspectRatio.coerceIn(1f / 2.39f, 2.39f)
@@ -5632,9 +5649,11 @@ private fun NowPlayingPage(
                                 if (!screenLocked) fullscreenControlsVisible = !fullscreenControlsVisible
                             },
                             onDoubleTap = { offset ->
-                                if (offset.x < size.width / 2f) player.fastRewind()
-                                else player.fastForward()
-                                fullscreenControlsVisible = true
+                                if (!screenLocked) {
+                                    if (offset.x < size.width / 2f) player.fastRewind()
+                                    else player.fastForward()
+                                    fullscreenControlsVisible = true
+                                }
                             }
                         )
                     },
@@ -5658,8 +5677,12 @@ private fun NowPlayingPage(
                     }
                 } else {
                     TextureVideoSurface(
-                        player = player, aspectRatio = videoAspectRatio,
-                        zoomMode = zoomMode, modifier = Modifier.fillMaxSize()
+                        player = player,
+                        aspectRatio = videoAspectRatio,
+                        zoomMode = zoomMode,
+                        thumbnailUrl = snapshot?.thumbnailUrl,
+                        imageLoader = imageLoader,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
 
@@ -5789,7 +5812,23 @@ private fun NowPlayingPage(
                         Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 380.dp)
                     } else {
                         Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                    }).clip(RoundedCornerShape(18.dp)).background(Color.Black),
+                    }).clip(RoundedCornerShape(18.dp)).background(Color.Black)
+                        .pointerInput(player, audioOnlyMode) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (inlineControlsVisible) inlineControlsVisible = false
+                                    else revealInlineControls()
+                                },
+                                onDoubleTap = { offset ->
+                                    when {
+                                        offset.x < size.width * 0.36f -> player.fastRewind()
+                                        offset.x > size.width * 0.64f -> player.fastForward()
+                                        else -> player.playPause()
+                                    }
+                                    revealInlineControls()
+                                }
+                            )
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     if (audioOnlyMode) {
@@ -5802,22 +5841,81 @@ private fun NowPlayingPage(
                             Text("AUDIO ONLY", color = Color.White, fontWeight = FontWeight.ExtraBold)
                         }
                     } else {
-                        TextureVideoSurface(player, videoAspectRatio, zoomMode, Modifier.fillMaxSize())
+                        TextureVideoSurface(
+                            player = player,
+                            aspectRatio = videoAspectRatio,
+                            zoomMode = zoomMode,
+                            thumbnailUrl = snapshot?.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
+
                     if (!isPictureInPicture && !audioOnlyMode) {
-                        IconButton(
-                            onClick = { onFullscreenChange(true); fullscreenControlsVisible = true },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        AnimatedVisibility(
+                            visible = inlineControlsVisible,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier.align(Alignment.Center)
                         ) {
-                            Icon(Icons.Default.Fullscreen, contentDescription = "Enter fullscreen",
-                                tint = Color.White)
+                            Row(
+                                modifier = Modifier
+                                    .background(Color.Black.copy(alpha = 0.52f), RoundedCornerShape(40.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        player.fastRewind()
+                                        revealInlineControls()
+                                    },
+                                    modifier = Modifier.size(54.dp)
+                                ) {
+                                    Text("−10", color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                                androidx.compose.material3.FilledIconButton(
+                                    onClick = {
+                                        player.playPause()
+                                        revealInlineControls()
+                                    },
+                                    modifier = Modifier.size(66.dp)
+                                ) {
+                                    Icon(
+                                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (isPlaying) "Pause video" else "Play video",
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        player.fastForward()
+                                        revealInlineControls()
+                                    },
+                                    modifier = Modifier.size(54.dp)
+                                ) {
+                                    Text("+10", color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            Text("PiP", color = Color.White,
-                                modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
-                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                                    .clickable { pipAction() }.padding(horizontal = 10.dp, vertical = 6.dp))
+                        if (inlineControlsVisible) {
+                            IconButton(
+                                onClick = {
+                                    onFullscreenChange(true)
+                                    fullscreenControlsVisible = true
+                                },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            ) {
+                                Icon(Icons.Default.Fullscreen, contentDescription = "Enter fullscreen",
+                                    tint = Color.White)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Text("PiP", color = Color.White,
+                                    modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
+                                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                        .clickable { pipAction() }.padding(horizontal = 10.dp, vertical = 6.dp))
+                            }
                         }
                     }
                 }
@@ -6017,6 +6115,8 @@ private fun TextureVideoSurface(
     player: Player,
     aspectRatio: Float,
     zoomMode: Boolean,
+    thumbnailUrl: String?,
+    imageLoader: ImageLoader,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(
@@ -6032,12 +6132,37 @@ private fun TextureVideoSurface(
         val viewWidth = if (zoomMode) cropWidth else fitWidth
         val viewHeight = if (zoomMode) cropHeight else fitHeight
 
+        if (!thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = thumbnailUrl,
+                imageLoader = imageLoader,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .background(Brush.linearGradient(
+                        listOf(Color(0xFF111827), Color(0xFF202B3B), Color(0xFF10131B))
+                    )),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.VideoLibrary,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.38f),
+                    modifier = Modifier.size(42.dp)
+                )
+            }
+        }
+
         key(player) {
             AndroidView(
                 modifier = Modifier.width(viewWidth).height(viewHeight),
-                // TextureView rejects background drawables on Android 11 and other API levels.
-                // The Compose BoxWithConstraints parent already paints the video letterbox black.
-                factory = { viewContext -> TextureView(viewContext) },
+                // A transparent TextureView lets the stream thumbnail remain visible until
+                // ExoPlayer renders its first frame; video frames cover it normally.
+                factory = { viewContext -> TextureView(viewContext).apply { setOpaque(false) } },
                 update = { texture -> player.attachComposeTextureView(texture) },
                 onRelease = { texture -> player.detachComposeTextureView(texture) }
             )
