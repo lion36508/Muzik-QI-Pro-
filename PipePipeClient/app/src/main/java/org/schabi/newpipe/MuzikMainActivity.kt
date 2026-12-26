@@ -5913,52 +5913,23 @@ private fun NowPlayingPage(
                                 )
                             }
                         )
-                        AnimatedVisibility(
+                        QPlayInlinePlaybackControls(
                             visible = inlineControlsVisible,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
-                            modifier = Modifier.align(Alignment.Center)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .background(Color.Black.copy(alpha = 0.52f), RoundedCornerShape(40.dp))
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        player.fastRewind()
-                                        revealInlineControls()
-                                    },
-                                    modifier = Modifier.size(54.dp)
-                                ) {
-                                    Text("−10", color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                                androidx.compose.material3.FilledIconButton(
-                                    onClick = {
-                                        player.playPause()
-                                        revealInlineControls()
-                                    },
-                                    modifier = Modifier.size(66.dp)
-                                ) {
-                                    Icon(
-                                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (isPlaying) "Pause video" else "Play video",
-                                        modifier = Modifier.size(34.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        player.fastForward()
-                                        revealInlineControls()
-                                    },
-                                    modifier = Modifier.size(54.dp)
-                                ) {
-                                    Text("+10", color = Color.White, fontWeight = FontWeight.Bold)
-                                }
+                            isPlaying = isPlaying,
+                            modifier = Modifier.align(Alignment.Center),
+                            onRewind = {
+                                player.fastRewind()
+                                revealInlineControls()
+                            },
+                            onPlayPause = {
+                                player.playPause()
+                                revealInlineControls()
+                            },
+                            onFastForward = {
+                                player.fastForward()
+                                revealInlineControls()
                             }
-                        }
+                        )
                         if (inlineControlsVisible) {
                             IconButton(
                                 onClick = {
@@ -6227,6 +6198,50 @@ private fun TextureVideoSurface(
                 update = { texture -> player.attachComposeTextureView(texture) },
                 onRelease = { texture -> player.detachComposeTextureView(texture) }
             )
+        }
+    }
+}
+
+@Composable
+private fun QPlayInlinePlaybackControls(
+    visible: Boolean,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+    onRewind: () -> Unit,
+    onPlayPause: () -> Unit,
+    onFastForward: () -> Unit
+) {
+    // Keep animation outside BoxScope/ColumnScope receiver nesting so the generic
+    // AnimatedVisibility overload is selected consistently by Compose.
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.52f), RoundedCornerShape(40.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            IconButton(onClick = onRewind, modifier = Modifier.size(54.dp)) {
+                Text("−10", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            androidx.compose.material3.FilledIconButton(
+                onClick = onPlayPause,
+                modifier = Modifier.size(66.dp)
+            ) {
+                Icon(
+                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause video" else "Play video",
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            IconButton(onClick = onFastForward, modifier = Modifier.size(54.dp)) {
+                Text("+10", color = Color.White, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
