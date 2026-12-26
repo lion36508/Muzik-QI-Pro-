@@ -873,7 +873,7 @@ private fun MuzikApplication() {
     val networkState by QPlayNetworkMonitor.state.collectAsStateWithLifecycle()
     var detailUrl by rememberSaveable { mutableStateOf(incomingUrl) }
     var detailReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
-    var tab by rememberSaveable {
+    var tab by remember {
         mutableStateOf(
             when {
                 incomingUrl.isNotBlank() -> MuzikTab.DETAIL
@@ -3118,6 +3118,7 @@ private fun ShortsPage(
     var lastRequestedShortUrl by remember(feedState) { mutableStateOf("") }
     var requestedAtMs by remember(feedState) { mutableStateOf(0L) }
     var playerTick by remember { mutableStateOf(0) }
+    var videoRestoredForUrl by remember(feedState) { mutableStateOf("") }
     val latestPlayer by rememberUpdatedState(player)
     // Player state is not Compose state: tick so the pager re-checks it,
     // and loop a finished Short instead of leaving a dead frame.
@@ -3126,6 +3127,27 @@ private fun ShortsPage(
             delay(400)
             playerTick++
             val active = latestPlayer
+            if (active != null && lastRequestedShortUrl.isNotEmpty()
+                && videoRestoredForUrl != lastRequestedShortUrl
+            ) {
+                val currentUrl = runCatching {
+                    active.currentStreamInfo.orElse(null)?.url
+                }.getOrNull()
+                if (currentUrl == lastRequestedShortUrl
+                    && active.isAudioOnlyPlayback()
+                ) {
+                    // Audio-only leftover: video track is disabled, so only
+                    // sound plays over a black/thumbnail frame. Restore video.
+                    runCatching { active.setVideoSourceEnabled(true) }
+                        .onSuccess { videoRestoredForUrl = lastRequestedShortUrl }
+                        .onFailure { failure ->
+                            Log.w("MuzikShorts", "Could not restore Shorts video", failure)
+                            videoRestoredForUrl = lastRequestedShortUrl
+                        }
+                } else if (currentUrl == lastRequestedShortUrl) {
+                    videoRestoredForUrl = lastRequestedShortUrl
+                }
+            }
             if (active != null && active.currentState.isCompleted) {
                 val currentUrl = runCatching {
                     active.currentStreamInfo.orElse(null)?.url
