@@ -84,6 +84,9 @@ fun AudioFxPanel(
     var spaceStrength by remember(audioSessionId) {
         mutableStateOf(preferences.getInt(settingsKey + ".surround", 0).toFloat())
     }
+    var trebleStrength by remember(audioSessionId) {
+        mutableStateOf(preferences.getInt(settingsKey + ".treble", 50).toFloat())
+    }
     var limiterEnabled by remember(audioSessionId) {
         mutableStateOf(preferences.getBoolean(settingsKey + ".limiter", false))
     }
@@ -107,6 +110,11 @@ fun AudioFxPanel(
     LaunchedEffect(engine, bands) {
         engine?.let { activeEngine ->
             bandLevels.forEach { (index, level) -> activeEngine.setBandLevel(index, level) }
+            if (preferences.contains(settingsKey + ".treble")) {
+                val trebleMb = (((trebleStrength - 50f) / 50f) * 1200f).toInt()
+                bands.filter { it.centerFrequencyHz >= 2_000 }
+                    .forEach { band -> activeEngine.setBandLevel(band.index, trebleMb) }
+            }
             activeEngine.setBassStrength(bassStrength.toInt())
             activeEngine.setVirtualizerStrength(spaceStrength.toInt())
             activeEngine.enableLimiter(limiterEnabled)
@@ -122,9 +130,20 @@ fun AudioFxPanel(
         engine?.setBandLevel(index, bounded)
     }
 
+    fun applyTreble(value: Float) {
+        trebleStrength = value.coerceIn(0f, 100f)
+        val gainMb = (((trebleStrength - 50f) / 50f) * 1200f).toInt()
+        bands.filter { it.centerFrequencyHz >= 2_000 }.forEach { band ->
+            saveBand(band.index, gainMb)
+        }
+        preferences.edit().putInt(settingsKey + ".treble", trebleStrength.toInt()).apply()
+    }
+
     fun applyPreset(preset: AudioFxPreset) {
         selectedPreset = preset
         engine?.applyPreset(preset)
+        trebleStrength = 50f
+        preferences.edit().remove(settingsKey + ".treble").apply()
         bassStrength = preset.bassBoostPercent.toFloat()
         spaceStrength = preset.virtualizerPercent.toFloat()
         preferences.edit()
@@ -273,16 +292,14 @@ fun AudioFxPanel(
                             }
                         )
                         DjRotaryControl(
-                            title = "3D SPACE",
-                            value = spaceStrength,
-                            valueLabel = spaceStrength.toInt().toString() + "%",
+                            title = "TREBLE",
+                            value = trebleStrength,
+                            valueLabel = "%+.1f dB".format(
+                                Locale.ROOT, (trebleStrength - 50f) / 50f * 12f
+                            ),
                             accent = DjGold,
-                            enabled = masterEnabled && engine?.hasVirtualizer == true,
-                            onValueChange = {
-                                spaceStrength = it
-                                preferences.edit().putInt(settingsKey + ".surround", it.toInt()).apply()
-                                engine?.setVirtualizerStrength(it.toInt())
-                            }
+                            enabled = masterEnabled && engine?.hasEqualizer == true,
+                            onValueChange = { applyTreble(it) }
                         )
                     }
                 }
