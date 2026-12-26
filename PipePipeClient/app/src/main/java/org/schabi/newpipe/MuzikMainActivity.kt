@@ -491,6 +491,8 @@ private data class DownloadMissionRow(
 class MuzikMainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_URL = "com.muzikqi.pro.OPEN_URL"
+        const val EXTRA_TIKTOK_SHORT_URL = "com.muzikqi.pro.TIKTOK_SHORT_URL"
+        val tikTokShortLinkEvents = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
         const val EXTRA_SEARCH_QUERY = "com.muzikqi.pro.SEARCH_QUERY"
         const val EXTRA_SERVICE_ID = "com.muzikqi.pro.SERVICE_ID"
         const val EXTRA_AUTO_PLAY = "com.muzikqi.pro.AUTO_PLAY"
@@ -557,6 +559,10 @@ class MuzikMainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleLocalMediaIntent(intent)
+        intent.getStringExtra(EXTRA_TIKTOK_SHORT_URL)?.takeIf { it.isNotBlank() }?.let { link ->
+            tikTokShortLinkEvents.tryEmit(link)
+            intent.removeExtra(EXTRA_TIKTOK_SHORT_URL)
+        }
     }
 
     private fun handleLocalMediaIntent(intent: Intent?) {
@@ -876,6 +882,7 @@ private fun MuzikApplication() {
     val context = LocalContext.current
     val launcherActivity = remember(context) { context.findMuzikActivity() }
     val incomingUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_OPEN_URL).orEmpty() }
+    val incomingTikTokShortUrl = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_TIKTOK_SHORT_URL).orEmpty() }
     val incomingQuery = remember { launcherActivity?.intent?.getStringExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY).orEmpty() }
     val incomingAutoPlay = remember { launcherActivity?.intent?.getBooleanExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false) ?: false }
     val incomingLibrarySection = remember {
@@ -923,6 +930,7 @@ private fun MuzikApplication() {
         mutableStateOf(
             when {
                 incomingUrl.isNotBlank() -> MuzikTab.DETAIL
+                incomingTikTokShortUrl.isNotBlank() -> MuzikTab.SHORTS
                 incomingQuery.isNotBlank() -> MuzikTab.SEARCH
                 incomingLibrarySection.isNotBlank() -> MuzikTab.LIBRARY
                 incomingSettingsSection.isNotBlank() -> MuzikTab.SETTINGS
@@ -979,6 +987,27 @@ private fun MuzikApplication() {
     val searchState = remember { SearchScreenState() }
     val homeState = remember { HomeScreenState() }
     val shortsState = remember { ShortsFeedState() }
+
+    LaunchedEffect(launcherActivity, incomingTikTokShortUrl) {
+        suspend fun importTikTokLink(link: String) {
+            tab = MuzikTab.SHORTS
+            runCatching { QPlayTikTokShorts.addFromShareUrl(context, link) }
+                .onFailure { failure ->
+                    Log.w("QPlayShorts", "Could not add shared TikTok video", failure)
+                    Toast.makeText(
+                        context,
+                        failure.message ?: "Could not add this TikTok video.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+        }
+        if (incomingTikTokShortUrl.isNotBlank()) {
+            importTikTokLink(incomingTikTokShortUrl)
+        }
+        MuzikMainActivity.tikTokShortLinkEvents.collect { link ->
+            importTikTokLink(link)
+        }
+    }
 
     fun openSearchPage(query: String = "") {
         if (query.isBlank()) {
@@ -3226,7 +3255,7 @@ private fun ServiceCard(
 private fun availableSearchEngines(context: Context): List<StreamingService> {
     val builtInIds = ServiceList.builtIn().map { it.serviceId }.toSet()
     val installedPlugins = PluginManager.getInstalled(context)
-    // Zero-browser rule: no TikTok/Instagram/Facebook sources in QPlay.
+    // TikTok Shorts is handled through TikTok's official embedded player, not an extractor/search adapter.
     val supportedPluginNames = setOf(
         "SoundCloud", "Bandcamp", "PeerTube", "media.ccc.de", "Twitch"
     )
@@ -3268,6 +3297,14 @@ private fun ShortsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showTikTokFeed by remember { mutableStateOf(false) }
+    if (showTikTokFeed) {
+        QPlayTikTokShortsPage(
+            modifier = modifier,
+            onOpenYouTube = { showTikTokFeed = false }
+        )
+        return
+    }
     val shorts by feedState.items
     val nextPage by feedState.nextPage
     val loading by feedState.loading
@@ -3617,6 +3654,9 @@ private fun ShortsPage(
                             style = MaterialTheme.typography.titleMedium,
                             letterSpacing = 1.1.sp
                         )
+                        TextButton(onClick = { showTikTokFeed = true }) {
+                            Text("TikTok", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
                         IconButton(onClick = onOpenPlayer) {
                             Icon(
                                 Icons.Default.Fullscreen,
