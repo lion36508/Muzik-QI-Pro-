@@ -243,7 +243,14 @@ import us.shandian.giga.get.FinishedMission
 import us.shandian.giga.get.Mission
 import us.shandian.giga.service.DownloadManagerService
 
-private enum class MuzikTab { HOME, SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+private enum class MuzikTab { HOME, SEARCH, SHORTS, DETAIL, PLAYER, LIBRARY, SETTINGS }
 
 private object MuzikPipState {
     var isInPictureInPicture by mutableStateOf(false)
@@ -285,6 +292,47 @@ private data class LoadedSearch(
     val providerPages: List<SearchProviderPage> = emptyList()
 )
 
+private const val QPLAY_RECENT_SEARCHES_ORDERED_KEY = "muzik_recent_searches_ordered"
+
+private fun loadQPlayRecentSearches(
+    preferences: android.content.SharedPreferences
+): List<String> {
+    if (!preferences.getBoolean("muzik_save_search_history", true)) return emptyList()
+    val ordered = preferences.getString(QPLAY_RECENT_SEARCHES_ORDERED_KEY, null)
+    if (!ordered.isNullOrBlank()) {
+        val decoded = runCatching {
+            val array = org.json.JSONArray(ordered)
+            (0 until array.length()).mapNotNull { index ->
+                array.optString(index).trim().takeIf { it.isNotEmpty() }
+            }
+        }.getOrNull()
+        if (decoded != null) return decoded.distinctBy { it.lowercase(Locale.ROOT) }.take(8)
+    }
+    return preferences.getStringSet("muzik_recent_searches", emptySet())
+        .orEmpty().toList().take(8)
+}
+
+private fun saveQPlayRecentSearches(
+    preferences: android.content.SharedPreferences,
+    searches: List<String>
+) {
+    val ordered = searches.map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase(Locale.ROOT) }
+        .take(8)
+    preferences.edit()
+        .putString(QPLAY_RECENT_SEARCHES_ORDERED_KEY, org.json.JSONArray(ordered).toString())
+        .putStringSet("muzik_recent_searches", LinkedHashSet(ordered))
+        .apply()
+}
+
+private fun clearQPlayRecentSearches(preferences: android.content.SharedPreferences) {
+    preferences.edit()
+        .remove(QPLAY_RECENT_SEARCHES_ORDERED_KEY)
+        .remove("muzik_recent_searches")
+        .apply()
+}
+
 private class SearchScreenState {
     val query = mutableStateOf("")
     val results = mutableStateOf<List<InfoItem>>(emptyList())
@@ -299,6 +347,9 @@ private class SearchScreenState {
     val searchGeneration = mutableStateOf(0)
     val activeSearchJob = mutableStateOf<Job?>(null)
     val activeSearchMoreJob = mutableStateOf<Job?>(null)
+    val submittedQuery = mutableStateOf("")
+    val liveSuggestions = mutableStateOf<List<String>>(emptyList())
+    val suggestionsLoading = mutableStateOf(false)
 }
 
 private data class DiscoverFeedSource(
@@ -342,6 +393,17 @@ private class HomeScreenState {
     val activeHomeMoreJob = mutableStateOf<Job?>(null)
     val feedError = mutableStateOf<String?>(null)
     val retryGeneration = mutableStateOf(0)
+}
+
+private class ShortsFeedState {
+    val items = mutableStateOf<List<StreamInfoItem>>(emptyList())
+    val handler = mutableStateOf<SearchQueryHandler?>(null)
+    val nextPage = mutableStateOf<Page?>(null)
+    val loading = mutableStateOf(false)
+    val loadingMore = mutableStateOf(false)
+    val error = mutableStateOf<String?>(null)
+    val generation = mutableStateOf(0)
+    val activeJob = mutableStateOf<Job?>(null)
 }
 
 private data class ExternalDetailData(
@@ -661,6 +723,7 @@ private fun MuzikFloatingDock(
     detailReturnTab: MuzikTab,
     onHome: () -> Unit,
     onExplore: () -> Unit,
+    onShorts: () -> Unit,
     onPlatforms: () -> Unit,
     onBookmarks: () -> Unit,
     onSettings: () -> Unit
@@ -669,6 +732,8 @@ private fun MuzikFloatingDock(
         (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.HOME)
     val isExploreSelected = tab == MuzikTab.SEARCH ||
         (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH)
+    val isShortsSelected = tab == MuzikTab.SHORTS ||
+        (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SHORTS)
     val isPlatformsSelected = tab == MuzikTab.SETTINGS && settingsSection == "platforms"
     val isBookmarksSelected = tab == MuzikTab.LIBRARY
     val isSettingsSelected = tab == MuzikTab.SETTINGS && settingsSection != "platforms"
@@ -686,7 +751,8 @@ private fun MuzikFloatingDock(
             indicatorColor = MaterialTheme.colorScheme.primaryContainer
         )
         NavigationBarItem(
-            selected = tab == MuzikTab.HOME || tab == MuzikTab.DETAIL,
+            selected = tab == MuzikTab.HOME ||
+                (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.HOME),
             onClick = onHome,
             icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
             label = { Text("Home", maxLines = 1) },
@@ -697,6 +763,13 @@ private fun MuzikFloatingDock(
             onClick = onExplore,
             icon = { Icon(Icons.Default.Search, contentDescription = "Explore") },
             label = { Text("Explore", maxLines = 1) },
+            colors = colors
+        )
+        NavigationBarItem(
+            selected = isShortsSelected,
+            onClick = onShorts,
+            icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "Shorts") },
+            label = { Text("Shorts", maxLines = 1) },
             colors = colors
         )
         NavigationBarItem(
@@ -767,6 +840,7 @@ private fun MuzikApplication() {
     }
     val playerSnapshot by MuzikPlaybackHub.state.collectAsStateWithLifecycle()
     val downloadSnapshot by MuzikDownloadBridge.activeDownloads.collectAsStateWithLifecycle()
+    val networkState by QPlayNetworkMonitor.state.collectAsStateWithLifecycle()
     var detailUrl by rememberSaveable { mutableStateOf(incomingUrl) }
     var detailReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
     var tab by rememberSaveable {
@@ -826,6 +900,28 @@ private fun MuzikApplication() {
     }
     val searchState = remember { SearchScreenState() }
     val homeState = remember { HomeScreenState() }
+    val shortsState = remember { ShortsFeedState() }
+
+    fun openSearchPage(query: String = "") {
+        if (query.isBlank()) {
+            searchState.activeSearchJob.value?.cancel()
+            searchState.activeSearchMoreJob.value?.cancel()
+            searchState.searchGeneration.value += 1
+            searchState.query.value = ""
+            searchState.submittedQuery.value = ""
+            searchState.liveSuggestions.value = emptyList()
+            searchState.suggestionsLoading.value = false
+            searchState.results.value = emptyList()
+            searchState.handler.value = null
+            searchState.nextPage.value = null
+            searchState.providerPages.value = emptyList()
+            searchState.loading.value = false
+            searchState.loadingMore.value = false
+            searchState.error.value = null
+        }
+        pendingQuery = query
+        tab = MuzikTab.SEARCH
+    }
 
     var isResumed by remember(lifecycleOwner) {
         mutableStateOf(
@@ -957,7 +1053,8 @@ private fun MuzikApplication() {
                             videoHeight = videoHeight,
                             pixelWidthHeightRatio = pixelWidthHeightRatio,
                             videoAspectRatio = videoAspectRatio,
-                            isPortraitVideo = videoAspectRatio > 0f && videoAspectRatio < 1f
+                            isPortraitVideo = videoAspectRatio > 0f && videoAspectRatio < 1f,
+                            isLoading = player.currentState.isLoading
                         )
                     } else {
                         null
@@ -974,11 +1071,13 @@ private fun MuzikApplication() {
         topBar = {
             if (!MuzikPipState.isInPictureInPicture
                 && tab != MuzikTab.HOME
+                && tab != MuzikTab.SHORTS
                 && !(tab == MuzikTab.PLAYER && playerFullscreen)
             ) {
                 MuzikTopBar(
                     snapshot = playerSnapshot,
                     downloadSnapshot = downloadSnapshot,
+                    networkState = networkState,
                     imageLoader = imageLoader,
                     onOpenPlayer = { tab = MuzikTab.PLAYER },
                     onOpenDownloads = {
@@ -986,7 +1085,7 @@ private fun MuzikApplication() {
                         tab = MuzikTab.LIBRARY
                     },
                     onTogglePlayback = { observedPlayer?.playPause() },
-                    onOpenSearch = { tab = MuzikTab.SEARCH },
+                    onOpenSearch = { openSearchPage() },
                     onOpenEqualizer = {
                         val sessionId = observedPlayer?.audioSessionId ?: 0
                         if (sessionId <= 0) {
@@ -1015,7 +1114,11 @@ private fun MuzikApplication() {
                     settingsSection = settingsSection,
                     detailReturnTab = detailReturnTab,
                     onHome = { tab = MuzikTab.HOME },
-                    onExplore = { tab = MuzikTab.SEARCH },
+                    onExplore = { openSearchPage() },
+                    onShorts = {
+                        playerReturnTab = MuzikTab.SHORTS
+                        tab = MuzikTab.SHORTS
+                    },
                     onPlatforms = {
                         settingsSection = "platforms"
                         tab = MuzikTab.SETTINGS
@@ -1035,19 +1138,23 @@ private fun MuzikApplication() {
         when (tab) {
             MuzikTab.HOME -> HomePage(
                 modifier = Modifier.padding(padding),
+                networkState = networkState,
                 imageLoader = imageLoader,
                 homeState = homeState,
                 serviceId = serviceId,
                 playerSnapshot = playerSnapshot,
                 onOpenPlayer = { tab = MuzikTab.PLAYER },
                 onTogglePlayback = { observedPlayer?.playPause() },
+                onOpenShorts = {
+                    playerReturnTab = MuzikTab.SHORTS
+                    tab = MuzikTab.SHORTS
+                },
                 onSearch = { selectedId, query ->
                     serviceId = selectedId
                     if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
                         shellPreferences.edit().putInt("muzik_last_service_id", selectedId).apply()
                     }
-                    pendingQuery = query
-                    tab = MuzikTab.SEARCH
+                    openSearchPage(query)
                 },
                 onOpenDetail = { url ->
                     pendingAutoPlay = false
@@ -1062,6 +1169,23 @@ private fun MuzikApplication() {
                 onOpenDeviceMedia = {
                     librarySection = null
                     tab = MuzikTab.LIBRARY
+                }
+            )
+            MuzikTab.SHORTS -> ShortsPage(
+                modifier = Modifier.padding(padding),
+                imageLoader = imageLoader,
+                feedState = shortsState,
+                player = observedPlayer,
+                networkState = networkState,
+                onOpenPlayer = {
+                    playerReturnTab = MuzikTab.SHORTS
+                    tab = MuzikTab.PLAYER
+                },
+                onOpenDetail = { url ->
+                    pendingAutoPlay = false
+                    detailUrl = url
+                    detailReturnTab = MuzikTab.SHORTS
+                    tab = MuzikTab.DETAIL
                 }
             )
             MuzikTab.SEARCH -> SearchPage(
@@ -1845,8 +1969,44 @@ private fun FlowFeedRow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun QPlayNetworkBanner(
+    networkState: QPlayNetworkState,
+    modifier: Modifier = Modifier
+) {
+    val background = when (networkState.availability) {
+        QPlayNetworkAvailability.OFFLINE -> MaterialTheme.colorScheme.errorContainer
+        QPlayNetworkAvailability.LIMITED -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val accent = when (networkState.availability) {
+        QPlayNetworkAvailability.OFFLINE -> MaterialTheme.colorScheme.error
+        QPlayNetworkAvailability.LIMITED -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = background) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.size(9.dp).background(accent, RoundedCornerShape(50)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(networkState.shortLabel, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge)
+                Text(networkState.detailMessage,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+
 private fun HomePage(
     modifier: Modifier,
+    networkState: QPlayNetworkState,
     imageLoader: ImageLoader,
     homeState: HomeScreenState,
     serviceId: Int,
@@ -1854,6 +2014,7 @@ private fun HomePage(
     onOpenPlayer: () -> Unit,
     onTogglePlayback: () -> Unit,
     onSearch: (Int, String) -> Unit,
+    onOpenShorts: () -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenPlatforms: () -> Unit,
     onOpenDeviceMedia: () -> Unit
@@ -2001,7 +2162,7 @@ private fun HomePage(
                                 try {
                                     val selected = ServiceList.getById(cursor.serviceId)
                                         ?: throw IllegalStateException("This video source is no longer available.")
-                                    val page = extractorRequestLimiter.withPermit {
+                                    val page = QPlayNetworkRequestGate.withPermit {
                                         KioskInfo.getMoreItems(selected, cursor.url, cursor.page)
                                     }
                                     HomeFeedSourceResult(
@@ -2071,6 +2232,12 @@ private fun HomePage(
         }
     }
 
+    LaunchedEffect(networkState.availability) {
+        if (networkState.hasValidatedInternet && !loading && feedError != null) {
+            retryGeneration += 1
+        }
+    }
+
     LaunchedEffect(quickSearchServiceId, retryGeneration) {
         if (feed?.serviceFilterId == quickSearchServiceId && feedError == null) return@LaunchedEffect
         activeHomeMoreJob?.cancel()
@@ -2092,7 +2259,7 @@ private fun HomePage(
                             try {
                                 val extractor = selected.kioskList.defaultKioskExtractor
                                     ?: throw IllegalStateException("No discovery feed is available.")
-                                val info = extractorRequestLimiter.withPermit {
+                                val info = QPlayNetworkRequestGate.withPermit {
                                     extractor.fetchPage()
                                     KioskInfo.getInfo(extractor)
                                 }
@@ -2165,7 +2332,7 @@ private fun HomePage(
     val feedItems = feed?.items.orEmpty()
     val heroItem = feedItems.firstOrNull()
     val moreCards = feedItems.drop(1).take(2)
-    val rowItems = feedItems.drop(3).take(5)
+    val rowItems = feedItems.drop(3)
     val homeListState = rememberLazyListState()
 
     LaunchedEffect(
@@ -2203,7 +2370,7 @@ private fun HomePage(
                     MuzikMark(Modifier.size(42.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         Text(
-                            "Muzik QI Pro",
+                            "QPlay",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -2216,6 +2383,15 @@ private fun HomePage(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                    IconButton(onClick = onOpenShorts) {
+                        Icon(Icons.Default.VideoLibrary, contentDescription = "Open QPlay Shorts",
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                if (networkState.availability != QPlayNetworkAvailability.ONLINE
+                    || networkState.downstreamKbps in 1..1_200
+                ) {
+                    QPlayNetworkBanner(networkState, Modifier.fillMaxWidth())
                 }
                 Surface(
                     shape = RoundedCornerShape(50.dp),
@@ -2304,8 +2480,10 @@ private fun HomePage(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
                     placeholder = { Text("Search videos, creators, or platforms…") },
                     leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = { onSearch(quickSearchServiceId, "") }) {
+                            Icon(Icons.Default.Search, contentDescription = "Open full search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     },
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2598,22 +2776,20 @@ private fun HomePage(
 
         if (rowItems.isNotEmpty()) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(
-                        "More from $providerName",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    rowItems.forEach { item ->
-                        FlowFeedRow(
-                            item = item,
-                            imageLoader = imageLoader,
-                            providerName = providerName,
-                            onClick = { onOpenDetail(item.url) }
-                        )
-                    }
-                }
+                Text(
+                    "More from $providerName",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            items(rowItems, key = { it.url }) { feedItem ->
+                FlowFeedRow(
+                    item = feedItem,
+                    imageLoader = imageLoader,
+                    providerName = providerName,
+                    onClick = { onOpenDetail(feedItem.url) }
+                )
             }
         }
 
@@ -2739,6 +2915,373 @@ private fun availableSearchEngines(context: Context): List<StreamingService> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun ShortsPage(
+    modifier: Modifier,
+    imageLoader: ImageLoader,
+    feedState: ShortsFeedState,
+    player: Player?,
+    networkState: QPlayNetworkState,
+    onOpenPlayer: () -> Unit,
+    onOpenDetail: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val shorts by feedState.items
+    val nextPage by feedState.nextPage
+    val loading by feedState.loading
+    val loadingMore by feedState.loadingMore
+    val error by feedState.error
+    val handler by feedState.handler
+    val pagerState = rememberPagerState(pageCount = { shorts.size })
+    var lastRequestedShortUrl by remember(feedState) { mutableStateOf("") }
+    val latestPlayer by rememberUpdatedState(player)
+
+    fun loadInitial() {
+        if (feedState.loading.value || feedState.items.value.isNotEmpty()) return
+        feedState.generation.value += 1
+        val generation = feedState.generation.value
+        feedState.loading.value = true
+        feedState.error.value = null
+        feedState.activeJob.value?.cancel()
+        feedState.activeJob.value = scope.launch {
+            try {
+                val selected = ServiceList.YouTube
+                val factory = selected.searchQHFactory
+                    ?: throw IllegalStateException("YouTube Shorts search is unavailable.")
+                val defaultFilter = factory.availableContentFilter
+                    ?.filterGroups
+                    ?.firstOrNull { it.filterItems.isNotEmpty() }
+                    ?.filterItems
+                    ?.firstOrNull()
+                    ?: throw IllegalStateException("The YouTube provider does not expose a Shorts search filter.")
+                val searchHandler = factory.fromQuery("shorts", listOf(defaultFilter), null)
+                val info = withContext(Dispatchers.IO) {
+                    QPlayNetworkRequestGate.withPermit {
+                        SearchInfo.getInfo(selected, searchHandler)
+                    }
+                }
+                val shortItems = info.relatedItems
+                    .filterIsInstance<StreamInfoItem>()
+                    .filter { it.isShortFormContent() }
+                    .distinctBy { it.url }
+                if (generation == feedState.generation.value) {
+                    feedState.handler.value = searchHandler
+                    feedState.nextPage.value = info.nextPage
+                    feedState.items.value = shortItems
+                    feedState.error.value = if (shortItems.isEmpty()) {
+                        "YouTube did not return Shorts in this search page. Try again when the connection is stable."
+                    } else {
+                        null
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Throwable) {
+                Log.w("QPlayShorts", "Could not load YouTube Shorts", failure)
+                if (generation == feedState.generation.value) {
+                    feedState.error.value = userFacingError(
+                        context, failure, R.string.muzik_search_error
+                    )
+                }
+            } finally {
+                if (generation == feedState.generation.value) {
+                    feedState.loading.value = false
+                    feedState.activeJob.value = null
+                }
+            }
+        }
+    }
+
+    fun loadMore() {
+        val selectedHandler = handler ?: return
+        val page = nextPage ?: return
+        if (loadingMore || loading || feedState.activeJob.value?.isActive == true) return
+        val generation = feedState.generation.value
+        feedState.loadingMore.value = true
+        feedState.error.value = null
+        feedState.activeJob.value = scope.launch {
+            try {
+                val more = withContext(Dispatchers.IO) {
+                    QPlayNetworkRequestGate.withPermit {
+                        SearchInfo.getMoreItems(ServiceList.YouTube, selectedHandler, page)
+                    }
+                }
+                val newItems = more.items
+                    .filterIsInstance<StreamInfoItem>()
+                    .filter { it.isShortFormContent() }
+                if (generation == feedState.generation.value) {
+                    feedState.items.value = (feedState.items.value + newItems)
+                        .distinctBy { it.url }
+                    feedState.nextPage.value = more.nextPage
+                    if (newItems.isEmpty() && more.nextPage == null) {
+                        feedState.error.value = "You have reached the end of the available Shorts."
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Throwable) {
+                Log.w("QPlayShorts", "Could not load the next Shorts page", failure)
+                if (generation == feedState.generation.value) {
+                    feedState.error.value = userFacingError(
+                        context, failure, R.string.muzik_search_more_error
+                    )
+                }
+            } finally {
+                if (generation == feedState.generation.value) {
+                    feedState.loadingMore.value = false
+                    feedState.activeJob.value = null
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(feedState) {
+        if (feedState.items.value.isEmpty()) loadInitial()
+    }
+
+    LaunchedEffect(pagerState, shorts) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            val item = shorts.getOrNull(page) ?: return@collect
+            if (item.url != lastRequestedShortUrl) {
+                lastRequestedShortUrl = item.url
+                // Keep Shorts on the native video path. Background-audio mode must never
+                // leak into a vertical video feed.
+                NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                latestPlayer?.let { active ->
+                    runCatching { active.setVideoSourceEnabled(true) }
+                        .onFailure { Log.w("QPlayShorts", "Could not re-enable the Shorts video track", it) }
+                    runCatching { active.refreshComposeTextureView() }
+                }
+            }
+            if (shorts.size - page <= 3 && nextPage != null) {
+                loadMore()
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.fillMaxSize().background(Color.Black)
+    ) {
+        if (shorts.isNotEmpty()) {
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val item = shorts[page]
+                val matchesPlayer = player != null && runCatching {
+                    player.currentStreamInfo.orElse(null)?.url == item.url
+                }.getOrDefault(false)
+                val videoSize = if (matchesPlayer) player?.currentVideoSize else null
+                val ratio = if (videoSize != null && videoSize.width > 0 && videoSize.height > 0) {
+                    (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+                } else {
+                    9f / 16f
+                }
+
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    if (matchesPlayer && player != null) {
+                        TextureVideoSurface(
+                            player = player,
+                            aspectRatio = ratio,
+                            zoomMode = false,
+                            thumbnailUrl = item.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            isLoading = player.currentState.isLoading,
+                            loadingMessage = when {
+                                player.currentState.isPreflight || player.currentState.isBlocked ->
+                                    "Connecting to Short…"
+                                else -> "Buffering Short…"
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        AsyncImage(
+                            model = item.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            contentDescription = item.name,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                        Box(
+                            Modifier.align(Alignment.Center)
+                                .background(Color(0xA8000000), RoundedCornerShape(30.dp))
+                                .padding(14.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                Modifier.size(34.dp),
+                                color = Color.White,
+                                strokeWidth = 3.dp
+                            )
+                        }
+                    }
+
+                    Box(
+                        Modifier.fillMaxWidth().height(300.dp).align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color(0xCC000000), Color(0xF0000000))
+                                )
+                            )
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "QPLAY  ·  SHORTS",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            style = MaterialTheme.typography.titleMedium,
+                            letterSpacing = 1.1.sp
+                        )
+                        IconButton(onClick = onOpenPlayer) {
+                            Icon(
+                                Icons.Default.Fullscreen,
+                                contentDescription = "Open full player",
+                                tint = Color.White
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart)
+                            .fillMaxWidth(0.78f)
+                            .padding(start = 18.dp, end = 8.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            item.name,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (item.uploaderName.isNotBlank()) {
+                            Text(
+                                "@" + item.uploaderName,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        val views = item.viewCount
+                        if (views >= 0L) {
+                            Text(
+                                views.toString() + " views  ·  YouTube Shorts",
+                                color = Color.White.copy(alpha = 0.82f),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        val description = item.shortDescription.orEmpty().trim()
+                        if (description.isNotEmpty()) {
+                            Text(
+                                description,
+                                color = Color.White.copy(alpha = 0.88f),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .padding(end = 12.dp, bottom = 112.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(
+                                onClick = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, item.name + "\n" + item.url)
+                                    }
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent.createChooser(shareIntent, "Share Short")
+                                        )
+                                    }.onFailure {
+                                        Toast.makeText(context, "Sharing is unavailable.", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = "Share Short",
+                                    tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                            Text("Share", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(onClick = { onOpenDetail(item.url) }) {
+                                Icon(Icons.Default.Info, contentDescription = "Short details",
+                                    tint = Color.White, modifier = Modifier.size(27.dp))
+                            }
+                            Text("Details", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    if (loadingMore && page == shorts.lastIndex) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        } else if (loading) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Text("Finding Shorts…", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("YouTube short-form videos", color = Color.White.copy(alpha = 0.7f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Default.VideoLibrary, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(46.dp))
+                Text(
+                    error ?: "No Shorts are available right now.",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                if (!networkState.hasValidatedInternet) {
+                    Text(
+                        "Waiting for a stable internet connection.",
+                        color = Color.White.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Button(onClick = {
+                    feedState.items.value = emptyList()
+                    feedState.handler.value = null
+                    feedState.nextPage.value = null
+                    feedState.error.value = null
+                    loadInitial()
+                }) {
+                    Icon(Icons.Default.Refresh, contentDescription = null)
+                    Text("  Try again")
+                }
+            }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun SearchPage(
     modifier: Modifier,
     imageLoader: ImageLoader,
@@ -2752,29 +3295,26 @@ private fun SearchPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val searchFocusRequester = remember { FocusRequester() }
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     val searchEngines = remember(context) { availableSearchEngines(context) }
     var recentSearches by rememberSaveable {
         mutableStateOf(
-            if (preferences.getBoolean("muzik_save_search_history", true)) {
-                preferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList()
-            } else {
-                emptyList()
-            }
+            loadQPlayRecentSearches(preferences)
         )
     }
-    var submittedQuery by rememberSaveable { mutableStateOf("") }
-    var liveSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    var suggestionsLoading by remember { mutableStateOf(false) }
+    var submittedQuery by searchState.submittedQuery
+    var liveSuggestions by searchState.liveSuggestions
+    var suggestionsLoading by searchState.suggestionsLoading
 
     val recentSearchPreferencesListener = remember(preferences) {
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
-            if (key == "muzik_save_search_history" || key == "muzik_recent_searches") {
-                recentSearches = if (sharedPreferences.getBoolean("muzik_save_search_history", true)) {
-                    sharedPreferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList()
-                } else {
-                    emptyList()
-                }
+            if (key == "muzik_save_search_history"
+                || key == "muzik_recent_searches"
+                || key == QPLAY_RECENT_SEARCHES_ORDERED_KEY
+            ) {
+                recentSearches = loadQPlayRecentSearches(sharedPreferences)
             }
         }
     }
@@ -2786,6 +3326,15 @@ private fun SearchPage(
         }
     }
     var query by searchState.query
+    LaunchedEffect(Unit) {
+        if (initialQuery.isBlank()) {
+            delay(140)
+            runCatching {
+                searchFocusRequester.requestFocus()
+                keyboardController?.show()
+            }
+        }
+    }
     var results by searchState.results
     var handler by searchState.handler
     var nextPage by searchState.nextPage
@@ -2803,7 +3352,7 @@ private fun SearchPage(
         if (!preferences.getBoolean("muzik_save_search_history", true)) return
         val updated = (listOf(term) + recentSearches.filterNot { it.equals(term, ignoreCase = true) }).take(8)
         recentSearches = updated
-        preferences.edit().putStringSet("muzik_recent_searches", updated.toSet()).apply()
+        saveQPlayRecentSearches(preferences, updated)
     }
 
     fun createSearchHandler(selected: StreamingService, term: String): SearchQueryHandler {
@@ -2892,7 +3441,7 @@ private fun SearchPage(
                                     launch(Dispatchers.IO) {
                                         val attempt = try {
                                             val searchHandler = createSearchHandler(selected, term)
-                                            val info = extractorRequestLimiter.withPermit {
+                                            val info = QPlayNetworkRequestGate.withPermit {
                                                 SearchInfo.getInfo(selected, searchHandler)
                                             }
                                             SearchProviderAttempt(
@@ -2952,7 +3501,9 @@ private fun SearchPage(
                     withContext(Dispatchers.IO) {
                         val selected = ServiceList.getById(searchServiceId) ?: ServiceList.YouTube
                         val searchHandler = createSearchHandler(selected, term)
-                        val info = SearchInfo.getInfo(selected, searchHandler)
+                        val info = QPlayNetworkRequestGate.withPermit {
+                            SearchInfo.getInfo(selected, searchHandler)
+                        }
                         LoadedSearch(
                             searchHandler,
                             info.relatedItems,
@@ -2975,7 +3526,7 @@ private fun SearchPage(
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 Log.e("MuzikSearch", "Search request failed for service id $searchServiceId (${t.javaClass.simpleName})", t)
                 if (generation == searchGeneration && searchServiceId == serviceId) {
                     error = if (t is IndexOutOfBoundsException) {
@@ -3032,7 +3583,7 @@ private fun SearchPage(
                                 try {
                                     val pageService = ServiceList.getById(cursor.serviceId)
                                         ?: throw IllegalStateException("Search provider ${cursor.serviceId} is no longer available.")
-                                    val more = extractorRequestLimiter.withPermit {
+                                    val more = QPlayNetworkRequestGate.withPermit {
                                         SearchInfo.getMoreItems(pageService, cursor.handler, cursor.page)
                                     }
                                     SearchProviderAttempt(
@@ -3096,7 +3647,9 @@ private fun SearchPage(
                 ServiceList.getById(serviceId) ?: ServiceList.YouTube
             }
             val remote = withContext(Dispatchers.IO) {
-                selected.getSuggestionExtractor().suggestionList(term)
+                QPlayNetworkRequestGate.withPermit {
+                    selected.getSuggestionExtractor().suggestionList(term)
+                }
             }
             val local = recentSearches.filter { it.contains(term, ignoreCase = true) }
             liveSuggestions = (remote + local)
@@ -3210,7 +3763,7 @@ private fun SearchPage(
                 query = it
                 submittedQuery = ""
             },
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(4.dp).focusRequester(searchFocusRequester),
             placeholder = { Text(stringResource(R.string.muzik_search_hint)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
@@ -3371,31 +3924,57 @@ private fun SearchPage(
 
         if (!loading && visibleResults.isEmpty() && error == null && query.isBlank()) {
             if (recentSearches.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Recent searches", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text("Search history", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                         TextButtonCompat(
                             label = "Clear all",
                             onClick = {
                                 recentSearches = emptyList()
-                                preferences.edit().remove("muzik_recent_searches").apply()
+                                clearQPlayRecentSearches(preferences)
                             }
                         )
                     }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        recentSearches.forEach { recent ->
-                            AssistChip(
-                                onClick = { query = recent; submitSearch(recent) },
-                                label = { Text(recent, maxLines = 1) },
-                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
+                    recentSearches.forEach { recent ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { query = recent; submitSearch(recent) }
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp)
                             )
+                            Text(
+                                recent,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            IconButton(
+                                onClick = {
+                                    recentSearches = recentSearches.filterNot { it == recent }
+                                    saveQPlayRecentSearches(preferences, recentSearches)
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Remove search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
                 }
