@@ -559,7 +559,6 @@ public final class DownloaderImpl extends Downloader {
 
 
         QPlayNetworkRecovery.reportRequestSuccess();
-        QPlayNetworkRecovery.reportRequestSuccess();
         final AntiBotException block = getBlock(response, url);
         if (block != null) {
             response.close();
@@ -576,6 +575,9 @@ public final class DownloaderImpl extends Downloader {
                 responseBodyToReturn = new String(rawBodyBytes, StandardCharsets.UTF_8); // Convert bytes to string
                 // The body is closed after body.bytes() is called.
             }
+        } catch (final IOException bodyFailure) {
+            QPlayNetworkRecovery.reportRequestFailure();
+            throw bodyFailure;
         } finally {
             if (body != null) {
                 body.close(); // Ensure the body is closed even if bytes() throws an IOException
@@ -666,6 +668,7 @@ public final class DownloaderImpl extends Downloader {
                 }
             }
         }
+        QPlayNetworkRecovery.reportRequestSuccess();
         final AntiBotException block = getBlock(response, url);
         if (block != null) {
             response.close();

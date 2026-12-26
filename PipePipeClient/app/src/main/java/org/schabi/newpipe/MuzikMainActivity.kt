@@ -3019,18 +3019,6 @@ private fun ShortsPage(
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            latestPlayer.value?.let { activePlayer ->
-                if (activePlayer.playWhenReady
-                    && activePlayer.playerType != PlayerService.PlayerType.AUDIO
-                ) {
-                    activePlayer.pause()
-                }
-            }
-        }
-    }
-
     Box(
         modifier = modifier.fillMaxSize().background(Color.Black)
     ) {
