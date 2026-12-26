@@ -8,6 +8,7 @@ import android.util.Log
 import android.view.View
 import com.google.android.exoplayer2.source.MediaSource
 import org.schabi.newpipe.R
+import org.schabi.newpipe.QPlayNetworkRecovery
 import org.schabi.newpipe.ktx.AnimationType
 import org.schabi.newpipe.ktx.animate
 import org.schabi.newpipe.player.helper.PlayerHelper
