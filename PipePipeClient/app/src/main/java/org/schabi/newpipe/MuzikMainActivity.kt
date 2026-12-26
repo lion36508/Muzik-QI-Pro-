@@ -447,6 +447,7 @@ private class ShortsFeedState {
     val error = mutableStateOf<String?>(null)
     val generation = mutableStateOf(0)
     val activeJob = mutableStateOf<Job?>(null)
+    val showTikTokFeed = mutableStateOf(false)
 }
 
 private data class ExternalDetailData(
@@ -492,7 +493,7 @@ class MuzikMainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_URL = "com.muzikqi.pro.OPEN_URL"
         const val EXTRA_TIKTOK_SHORT_URL = "com.muzikqi.pro.TIKTOK_SHORT_URL"
-        val tikTokShortLinkEvents = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+        val tikTokShortLinkEvents = kotlinx.coroutines.flow.MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 4)
         const val EXTRA_SEARCH_QUERY = "com.muzikqi.pro.SEARCH_QUERY"
         const val EXTRA_SERVICE_ID = "com.muzikqi.pro.SERVICE_ID"
         const val EXTRA_AUTO_PLAY = "com.muzikqi.pro.AUTO_PLAY"
@@ -990,6 +991,7 @@ private fun MuzikApplication() {
 
     LaunchedEffect(launcherActivity, incomingTikTokShortUrl) {
         suspend fun importTikTokLink(link: String) {
+            shortsState.showTikTokFeed.value = true
             tab = MuzikTab.SHORTS
             runCatching { QPlayTikTokShorts.addFromShareUrl(context, link) }
                 .onFailure { failure ->
@@ -3297,7 +3299,7 @@ private fun ShortsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showTikTokFeed by remember { mutableStateOf(false) }
+    var showTikTokFeed by feedState.showTikTokFeed
     if (showTikTokFeed) {
         QPlayTikTokShortsPage(
             modifier = modifier,
