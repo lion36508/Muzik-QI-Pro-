@@ -117,8 +117,8 @@ public class App extends MultiDexApplication {
             });
         }
 
-        QPlayNetworkMonitor.start(this)
-        QPlayNetworkRecovery.start(this)
+        QPlayNetworkMonitor.start(this);
+        QPlayNetworkRecovery.start(this);
 
         // Initialize settings first because others inits can use its values
         NewPipeSettings.initSettings(this);
