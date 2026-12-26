@@ -5812,23 +5812,7 @@ private fun NowPlayingPage(
                         Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 380.dp)
                     } else {
                         Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                    }).clip(RoundedCornerShape(18.dp)).background(Color.Black)
-                        .pointerInput(player, audioOnlyMode) {
-                            detectTapGestures(
-                                onTap = {
-                                    if (inlineControlsVisible) inlineControlsVisible = false
-                                    else revealInlineControls()
-                                },
-                                onDoubleTap = { offset ->
-                                    when {
-                                        offset.x < size.width * 0.36f -> player.fastRewind()
-                                        offset.x > size.width * 0.64f -> player.fastForward()
-                                        else -> player.playPause()
-                                    }
-                                    revealInlineControls()
-                                }
-                            )
-                        },
+                    }).clip(RoundedCornerShape(18.dp)).background(Color.Black),
                     contentAlignment = Alignment.Center
                 ) {
                     if (audioOnlyMode) {
@@ -5852,6 +5836,26 @@ private fun NowPlayingPage(
                     }
 
                     if (!isPictureInPicture && !audioOnlyMode) {
+                        // This transparent gesture layer sits above the video but below the
+                        // buttons, so tapping Play/Pause never toggles the overlay itself.
+                        Box(
+                            modifier = Modifier.fillMaxSize().pointerInput(player, audioOnlyMode) {
+                                detectTapGestures(
+                                    onTap = {
+                                        if (inlineControlsVisible) inlineControlsVisible = false
+                                        else revealInlineControls()
+                                    },
+                                    onDoubleTap = { offset ->
+                                        when {
+                                            offset.x < size.width * 0.36f -> player.fastRewind()
+                                            offset.x > size.width * 0.64f -> player.fastForward()
+                                            else -> player.playPause()
+                                        }
+                                        revealInlineControls()
+                                    }
+                                )
+                            }
+                        )
                         AnimatedVisibility(
                             visible = inlineControlsVisible,
                             enter = fadeIn(),
