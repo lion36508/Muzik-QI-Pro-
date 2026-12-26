@@ -102,6 +102,11 @@ object QPlayNetworkMonitor {
         }
     }
 
+    @JvmStatic
+    fun refreshNow() {
+        refresh()
+    }
+
     private fun refresh() {
         val connectivity = manager ?: return
         try {

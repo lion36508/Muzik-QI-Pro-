@@ -141,6 +141,7 @@ public final class DownloaderImpl extends Downloader {
     private static DownloaderImpl instance;
     private final Map<String, String> mCookies;
     private final OkHttpClient client;
+    private final OkHttpClient dohClient;
     private volatile Integer customTimeout;
     @Nullable
     private volatile YoutubePlayerResponseCache youtubePlayerResponseCache;
@@ -157,18 +158,18 @@ public final class DownloaderImpl extends Downloader {
         // DNS-over-HTTPS is restricted to Bilibili-owned service and media domains.
         // YouTube and every other extractor continue to use the original resolver.
         final Dns originalDns = baseClient.dns();
-        final OkHttpClient dohClient = baseClient.newBuilder()
+        this.dohClient = baseClient.newBuilder()
                 .dns(Dns.SYSTEM)
                 .build();
         final Dns cloudflareBilibiliDoh = new DnsOverHttps.Builder()
-                .client(dohClient)
+                .client(this.dohClient)
                 .url(HttpUrl.get("https://cloudflare-dns.com/dns-query"))
                 .bootstrapDnsHosts(
                         byteAddress(1, 1, 1, 1),
                         byteAddress(1, 0, 0, 1))
                 .build();
         final Dns googleBilibiliDoh = new DnsOverHttps.Builder()
-                .client(dohClient)
+                .client(this.dohClient)
                 .url(HttpUrl.get("https://dns.google/dns-query"))
                 .bootstrapDnsHosts(
                         byteAddress(8, 8, 8, 8),
@@ -230,6 +231,20 @@ public final class DownloaderImpl extends Downloader {
 
     public OkHttpClient getClient() {
         return client;
+    }
+
+    /**
+     * Evict idle connections owned by QPlay after a sustained outage. Active calls and
+     * downloads are deliberately not cancelled; subsequent requests obtain fresh sockets.
+     */
+    public void recoverNetworkConnections(@NonNull final String reason) {
+        try {
+            client.connectionPool().evictAll();
+            dohClient.connectionPool().evictAll();
+            Log.w("DownloaderImpl", "Evicted QPlay HTTP connection pools: " + reason);
+        } catch (final RuntimeException failure) {
+            Log.w("DownloaderImpl", "Could not evict all QPlay HTTP connections", failure);
+        }
     }
 
     private static String safeHost(@NonNull final String url) {
@@ -521,7 +536,10 @@ public final class DownloaderImpl extends Downloader {
             try {
                 response = tmpClient.newCall(requestBuilder.build()).execute();
             } catch (final IOException failure) {
-                if (!NetworkRetryPolicy.shouldRetry(httpMethod, failure, retryCount)) throw failure;
+                if (!NetworkRetryPolicy.shouldRetry(httpMethod, failure, retryCount)) {
+                    QPlayNetworkRecovery.reportRequestFailure();
+                    throw failure;
+                }
                 retryCount++;
                 final long delayMs = NetworkRetryPolicy.retryDelayMs(retryCount);
                 Log.w("DownloaderImpl", "Transient " + httpMethod + " network failure; retry "
@@ -540,6 +558,8 @@ public final class DownloaderImpl extends Downloader {
         }
 
 
+        QPlayNetworkRecovery.reportRequestSuccess();
+        QPlayNetworkRecovery.reportRequestSuccess();
         final AntiBotException block = getBlock(response, url);
         if (block != null) {
             response.close();
@@ -630,7 +650,10 @@ public final class DownloaderImpl extends Downloader {
             try {
                 response = requestClient.newCall(requestBuilder.build()).execute();
             } catch (final IOException failure) {
-                if (!NetworkRetryPolicy.shouldRetry(request.httpMethod(), failure, retryCount)) throw failure;
+                if (!NetworkRetryPolicy.shouldRetry(request.httpMethod(), failure, retryCount)) {
+                    QPlayNetworkRecovery.reportRequestFailure();
+                    throw failure;
+                }
                 retryCount++;
                 try {
                     Thread.sleep(NetworkRetryPolicy.retryDelayMs(retryCount));
@@ -760,6 +783,7 @@ public final class DownloaderImpl extends Downloader {
                     }
                 }
                 try {
+                    QPlayNetworkRecovery.reportRequestFailure();
                     callback.onError(failure);
                 } catch (final Exception callbackError) {
                     Log.e("DownloaderImpl", "Async network error callback failed for " + safeHost(url),
@@ -773,6 +797,7 @@ public final class DownloaderImpl extends Downloader {
             public void onResponse(Call call, okhttp3.Response response) throws IOException {
                 boolean callbackInvoked = false;
                 try {
+                    QPlayNetworkRecovery.reportRequestSuccess();
                     final AntiBotException block = getBlock(response, url);
                     if (block != null) {
                         callbackInvoked = true;
@@ -803,6 +828,9 @@ public final class DownloaderImpl extends Downloader {
                     callbackInvoked = true;
                     callback.onSuccess(newPipeResponse);
                 } catch (final Exception e) {
+                    if (e instanceof IOException) {
+                        QPlayNetworkRecovery.reportRequestFailure();
+                    }
                     Log.e("DownloaderImpl", "Failed while processing HTTP response for " + url, e);
                     if (!callbackInvoked) {
                         callbackInvoked = true;
