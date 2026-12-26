@@ -1,7 +1,8 @@
 package org.schabi.newpipe.security
 
-import android.content.Intent
-import android.net.Uri
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,17 +77,22 @@ fun SecurityGate(content: @Composable () -> Unit) {
                         } else {
                             "A new version (${config.latestVersion}) of Muzik QI Pro is available."
                         }
-                    }
+                    } + "\n\n" + config.updateUrl
                 )
             },
             confirmButton = {
+                // Browser-free architecture: never open an external browser.
+                // Copy the update link so the user can paste it anywhere.
                 TextButton(onClick = {
                     runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(config.updateUrl))
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                            as ClipboardManager
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText("Muzik QI Pro update", config.updateUrl)
                         )
                     }
-                }) { Text("Update") }
+                    if (!belowMin) updateDismissed = true
+                }) { Text("Copy update link") }
             },
             dismissButton = if (belowMin) {
                 null
