@@ -583,7 +583,7 @@ private fun MuzikTheme(content: @Composable () -> Unit) {
             onTertiary = Color.White,
             tertiaryContainer = Color(0xFFD0F2EC),
             onTertiaryContainer = Color(0xFF003B35),
-            background = Color(0xFFF5F7FB),
+            background = Color.White,
             onBackground = Color(0xFF17202D),
             surface = Color.White,
             onSurface = Color(0xFF17202D),
@@ -644,7 +644,7 @@ private fun MuzikTopBar(
         ) {
             MuzikMark()
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("QPlay", color = MaterialTheme.colorScheme.onSurface,
+                Text("Muzik QI Pro", color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                 Text("VIDEO · MUSIC", color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -6351,13 +6351,13 @@ private fun NowPlayingPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            IconButton(
-                                onClick = {
+                            Box(
+                                modifier = Modifier.size(34.dp).clickable {
                                     onFullscreenChange(false)
                                     fullscreenControlsVisible = true
                                     screenLocked = false
                                 },
-                                modifier = Modifier.size(34.dp)
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Exit fullscreen", tint = Color.White,
@@ -6397,20 +6397,27 @@ private fun NowPlayingPage(
                         Spacer(Modifier.weight(1f))
                         if (!isLoading) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                modifier = Modifier.fillMaxWidth().height(44.dp)
                                     .background(Color.Black.copy(alpha = 0.30f)),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("−10s", color = Color.White,
-                                    modifier = Modifier.clickable { player.fastRewind() }.padding(14.dp))
-                                IconButton(onClick = { player.playPause() }, modifier = Modifier.size(44.dp)) {
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.clickable { player.fastRewind() }
+                                        .padding(horizontal = 12.dp, vertical = 4.dp))
+                                Box(
+                                    modifier = Modifier.size(40.dp).clickable { player.playPause() },
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                         contentDescription = if (isPlaying) "Pause" else "Play",
                                         tint = Color.White, modifier = Modifier.size(27.dp))
                                 }
                                 Text("+10s", color = Color.White,
-                                    modifier = Modifier.clickable { player.fastForward() }.padding(14.dp))
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.clickable { player.fastForward() }
+                                        .padding(horizontal = 12.dp, vertical = 4.dp))
                             }
                         }
                         Spacer(Modifier.weight(1f))
