@@ -3045,8 +3045,7 @@ private fun ShortsPage(
                 }.getOrDefault(false)
                 val videoSize = if (matchesPlayer) player?.currentVideoSize else null
                 val ratio = if (videoSize != null && videoSize.width > 0 && videoSize.height > 0) {
-                    (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio)
-                        / videoSize.height.toFloat()
+                    (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
                 } else {
                     9f / 16f
                 }
