@@ -262,7 +262,7 @@ internal fun QPlayScrubBar(
                         change.consume()
                         scrubValue = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         if (durationMs > 0L) {
-                            val second = (scrubValue * durationMs / 10_000L)
+                            val second = (scrubValue * durationMs / 10_000f).toLong()
                             if (second != lastTickSecond) {
                                 lastTickSecond = second
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

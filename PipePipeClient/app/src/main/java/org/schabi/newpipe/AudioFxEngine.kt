@@ -214,11 +214,16 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
         if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // Brick-wall safety limiter: fast attack, -1 dB threshold ceiling.
             runCatching {
-                dynamics?.setLimiterAllChannelsTo(
-                    DynamicsProcessing.Limiter(
-                        true, 0, 1f, 60f, 20f, -1f, 0f
-                    )
-                )
+                val limiter = dynamics?.getLimiterByChannelIndex(0)
+                if (limiter != null) {
+                    limiter.isEnabled = true
+                    limiter.attackTime = 1f
+                    limiter.releaseTime = 60f
+                    limiter.ratio = 20f
+                    limiter.threshold = -1f
+                    limiter.postGain = 0f
+                    dynamics?.setLimiterAllChannelsTo(limiter)
+                }
             }
         }
         updateDynamicsEnabled()

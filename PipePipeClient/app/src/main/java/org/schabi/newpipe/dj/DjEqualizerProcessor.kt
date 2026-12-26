@@ -190,7 +190,7 @@ class DjEqualizerProcessor : AudioProcessor {
         // Makeup gain: boost% minus auto-headroom for EQ peaks. The limiter
         // below is the real safety net; headroom keeps it from pumping.
         val boostDb = if (boostPercent <= 0f) -60f else 20.0 * log10(boostPercent / 100.0)
-        val targetGain = 10.0.pow((boostDb - maxGain) / 20.0).toFloat().finiteOr(1f)
+        val targetGain = 10.0.pow((boostDb - maxGain.toDouble()) / 20.0).toFloat().finiteOr(1f)
         if (!currentOutputGain.isFinite()) currentOutputGain = 1f
         if (!currentWiden.isFinite()) currentWiden = 1f
         // Gradual ramp up (speaker/ear safety), fast ramp down.
