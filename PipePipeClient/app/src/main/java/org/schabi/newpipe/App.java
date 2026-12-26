@@ -117,6 +117,8 @@ public class App extends MultiDexApplication {
             });
         }
 
+        QPlayNetworkMonitor.start(this);
+
         // Initialize settings first because others inits can use its values
         NewPipeSettings.initSettings(this);
         // Set this before any activity is created so AppCompat can apply the selected night mode
@@ -234,6 +236,11 @@ public class App extends MultiDexApplication {
 
                 for (final Throwable error : errors) {
                     if (isThrowableIgnored(error)) {
+                        if (DEBUG && ExceptionUtils.hasAssignableCause(error,
+                                IOException.class, SocketException.class,
+                                InterruptedException.class, InterruptedIOException.class)) {
+                            Log.w(TAG, "Ignoring an undeliverable network or cancellation error", error);
+                        }
                         return;
                     }
                     if (isThrowableCritical(error)) {
@@ -247,7 +254,8 @@ public class App extends MultiDexApplication {
                 if (isDisposedRxExceptionsReported()) {
                     reportException(actualThrowable);
                 } else {
-//                    Log.e(TAG, "RxJavaPlugin: Undeliverable Exception received: ", actualThrowable);
+                    Log.e(TAG, "Undeliverable RxJava error was received outside an active subscriber",
+                            actualThrowable);
                 }
             }
 
