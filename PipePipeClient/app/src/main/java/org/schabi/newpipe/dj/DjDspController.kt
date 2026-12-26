@@ -6,7 +6,8 @@ import com.google.android.exoplayer2.DefaultRenderersFactory
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
-import com.google.android.exoplayer2.audio.AudioProcessor
+import com.google.android.exoplayer2.audio.AudioSink
+import com.google.android.exoplayer2.audio.DefaultAudioSink
 
 /**
  * Bridges the DJ panel (UI) and the [DjEqualizerProcessor] instances living
@@ -152,5 +153,6 @@ class DjRenderersFactory(
     // Only supply the processor: DefaultRenderersFactory.buildAudioSink()
     // then keeps AudioCapabilities (surround/passthrough) and the float /
     // playback-params flags, which a hand-built DefaultAudioSink dropped.
-    protected override fun buildAudioProcessors(): Array<AudioProcessor> = arrayOf(processor)
+    override fun buildAudioSink(): AudioSink =
+        DefaultAudioSink.Builder().setAudioProcessors(arrayOf(processor)).build()
 }
