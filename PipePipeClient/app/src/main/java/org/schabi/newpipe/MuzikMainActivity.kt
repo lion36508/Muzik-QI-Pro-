@@ -82,6 +82,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -184,6 +186,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -240,7 +245,7 @@ import us.shandian.giga.get.FinishedMission
 import us.shandian.giga.get.Mission
 import us.shandian.giga.service.DownloadManagerService
 
-private enum class MuzikTab { HOME, SEARCH, DETAIL, PLAYER, LIBRARY, SETTINGS }
+private enum class MuzikTab { HOME, SEARCH, SHORTS, DETAIL, PLAYER, LIBRARY, SETTINGS }
 
 private object MuzikPipState {
     var isInPictureInPicture by mutableStateOf(false)
@@ -339,6 +344,17 @@ private class HomeScreenState {
     val activeHomeMoreJob = mutableStateOf<Job?>(null)
     val feedError = mutableStateOf<String?>(null)
     val retryGeneration = mutableStateOf(0)
+}
+
+private class ShortsFeedState {
+    val items = mutableStateOf<List<StreamInfoItem>>(emptyList())
+    val handler = mutableStateOf<SearchQueryHandler?>(null)
+    val nextPage = mutableStateOf<Page?>(null)
+    val loading = mutableStateOf(false)
+    val loadingMore = mutableStateOf(false)
+    val error = mutableStateOf<String?>(null)
+    val generation = mutableStateOf(0)
+    val activeJob = mutableStateOf<Job?>(null)
 }
 
 private data class ExternalDetailData(
@@ -692,6 +708,7 @@ private fun MuzikFloatingDock(
     detailReturnTab: MuzikTab,
     onHome: () -> Unit,
     onExplore: () -> Unit,
+    onShorts: () -> Unit,
     onPlatforms: () -> Unit,
     onBookmarks: () -> Unit,
     onSettings: () -> Unit
@@ -700,6 +717,8 @@ private fun MuzikFloatingDock(
         (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.HOME)
     val isExploreSelected = tab == MuzikTab.SEARCH ||
         (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH)
+    val isShortsSelected = tab == MuzikTab.SHORTS ||
+        (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SHORTS)
     val isPlatformsSelected = tab == MuzikTab.SETTINGS && settingsSection == "platforms"
     val isBookmarksSelected = tab == MuzikTab.LIBRARY
     val isSettingsSelected = tab == MuzikTab.SETTINGS && settingsSection != "platforms"
@@ -717,7 +736,8 @@ private fun MuzikFloatingDock(
             indicatorColor = MaterialTheme.colorScheme.primaryContainer
         )
         NavigationBarItem(
-            selected = tab == MuzikTab.HOME || tab == MuzikTab.DETAIL,
+            selected = tab == MuzikTab.HOME ||
+                (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.HOME),
             onClick = onHome,
             icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
             label = { Text("Home", maxLines = 1) },
@@ -728,6 +748,13 @@ private fun MuzikFloatingDock(
             onClick = onExplore,
             icon = { Icon(Icons.Default.Search, contentDescription = "Explore") },
             label = { Text("Explore", maxLines = 1) },
+            colors = colors
+        )
+        NavigationBarItem(
+            selected = isShortsSelected,
+            onClick = onShorts,
+            icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "Shorts") },
+            label = { Text("Shorts", maxLines = 1) },
             colors = colors
         )
         NavigationBarItem(
@@ -858,6 +885,7 @@ private fun MuzikApplication() {
     }
     val searchState = remember { SearchScreenState() }
     val homeState = remember { HomeScreenState() }
+    val shortsState = remember { ShortsFeedState() }
 
     var isResumed by remember(lifecycleOwner) {
         mutableStateOf(
@@ -1007,6 +1035,7 @@ private fun MuzikApplication() {
         topBar = {
             if (!MuzikPipState.isInPictureInPicture
                 && tab != MuzikTab.HOME
+                && tab != MuzikTab.SHORTS
                 && !(tab == MuzikTab.PLAYER && playerFullscreen)
             ) {
                 MuzikTopBar(
@@ -1050,6 +1079,10 @@ private fun MuzikApplication() {
                     detailReturnTab = detailReturnTab,
                     onHome = { tab = MuzikTab.HOME },
                     onExplore = { tab = MuzikTab.SEARCH },
+                    onShorts = {
+                        playerReturnTab = MuzikTab.SHORTS
+                        tab = MuzikTab.SHORTS
+                    },
                     onPlatforms = {
                         settingsSection = "platforms"
                         tab = MuzikTab.SETTINGS
@@ -1076,6 +1109,10 @@ private fun MuzikApplication() {
                 playerSnapshot = playerSnapshot,
                 onOpenPlayer = { tab = MuzikTab.PLAYER },
                 onTogglePlayback = { observedPlayer?.playPause() },
+                onOpenShorts = {
+                    playerReturnTab = MuzikTab.SHORTS
+                    tab = MuzikTab.SHORTS
+                },
                 onSearch = { selectedId, query ->
                     serviceId = selectedId
                     if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
@@ -1097,6 +1134,23 @@ private fun MuzikApplication() {
                 onOpenDeviceMedia = {
                     librarySection = null
                     tab = MuzikTab.LIBRARY
+                }
+            )
+            MuzikTab.SHORTS -> ShortsPage(
+                modifier = Modifier.padding(padding),
+                imageLoader = imageLoader,
+                feedState = shortsState,
+                player = observedPlayer,
+                networkState = networkState,
+                onOpenPlayer = {
+                    playerReturnTab = MuzikTab.SHORTS
+                    tab = MuzikTab.PLAYER
+                },
+                onOpenDetail = { url ->
+                    pendingAutoPlay = false
+                    detailUrl = url
+                    detailReturnTab = MuzikTab.SHORTS
+                    tab = MuzikTab.DETAIL
                 }
             )
             MuzikTab.SEARCH -> SearchPage(
@@ -1923,6 +1977,7 @@ private fun HomePage(
     onOpenPlayer: () -> Unit,
     onTogglePlayback: () -> Unit,
     onSearch: (Int, String) -> Unit,
+    onOpenShorts: () -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenPlatforms: () -> Unit,
     onOpenDeviceMedia: () -> Unit
@@ -2140,6 +2195,12 @@ private fun HomePage(
         }
     }
 
+    LaunchedEffect(networkState.availability) {
+        if (networkState.hasValidatedInternet && !loading && feedError != null) {
+            retryGeneration += 1
+        }
+    }
+
     LaunchedEffect(quickSearchServiceId, retryGeneration) {
         if (feed?.serviceFilterId == quickSearchServiceId && feedError == null) return@LaunchedEffect
         activeHomeMoreJob?.cancel()
@@ -2285,6 +2346,10 @@ private fun HomePage(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                    IconButton(onClick = onOpenShorts) {
+                        Icon(Icons.Default.VideoLibrary, contentDescription = "Open QPlay Shorts",
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
                 if (networkState.availability != QPlayNetworkAvailability.ONLINE
                     || networkState.downstreamKbps in 1..1_200
@@ -2378,8 +2443,10 @@ private fun HomePage(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
                     placeholder = { Text("Search videos, creators, or platforms…") },
                     leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = { onSearch(quickSearchServiceId, "") }) {
+                            Icon(Icons.Default.Search, contentDescription = "Open full search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     },
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2826,6 +2893,8 @@ private fun SearchPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val searchFocusRequester = remember { FocusRequester() }
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     val searchEngines = remember(context) { availableSearchEngines(context) }
     var recentSearches by rememberSaveable {
@@ -2860,6 +2929,15 @@ private fun SearchPage(
         }
     }
     var query by searchState.query
+    LaunchedEffect(Unit) {
+        if (initialQuery.isBlank()) {
+            delay(140)
+            runCatching {
+                searchFocusRequester.requestFocus()
+                keyboardController?.show()
+            }
+        }
+    }
     var results by searchState.results
     var handler by searchState.handler
     var nextPage by searchState.nextPage
@@ -3026,7 +3104,9 @@ private fun SearchPage(
                     withContext(Dispatchers.IO) {
                         val selected = ServiceList.getById(searchServiceId) ?: ServiceList.YouTube
                         val searchHandler = createSearchHandler(selected, term)
-                        val info = SearchInfo.getInfo(selected, searchHandler)
+                        val info = QPlayNetworkRequestGate.withPermit {
+                            SearchInfo.getInfo(selected, searchHandler)
+                        }
                         LoadedSearch(
                             searchHandler,
                             info.relatedItems,
@@ -3170,7 +3250,9 @@ private fun SearchPage(
                 ServiceList.getById(serviceId) ?: ServiceList.YouTube
             }
             val remote = withContext(Dispatchers.IO) {
-                selected.getSuggestionExtractor().suggestionList(term)
+                QPlayNetworkRequestGate.withPermit {
+                    selected.getSuggestionExtractor().suggestionList(term)
+                }
             }
             val local = recentSearches.filter { it.contains(term, ignoreCase = true) }
             liveSuggestions = (remote + local)
@@ -3284,7 +3366,7 @@ private fun SearchPage(
                 query = it
                 submittedQuery = ""
             },
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(4.dp).focusRequester(searchFocusRequester),
             placeholder = { Text(stringResource(R.string.muzik_search_hint)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
@@ -3445,13 +3527,13 @@ private fun SearchPage(
 
         if (!loading && visibleResults.isEmpty() && error == null && query.isBlank()) {
             if (recentSearches.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Recent searches", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text("Search history", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                         TextButtonCompat(
                             label = "Clear all",
                             onClick = {
@@ -3460,16 +3542,44 @@ private fun SearchPage(
                             }
                         )
                     }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        recentSearches.forEach { recent ->
-                            AssistChip(
-                                onClick = { query = recent; submitSearch(recent) },
-                                label = { Text(recent, maxLines = 1) },
-                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) }
+                    recentSearches.forEach { recent ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { query = recent; submitSearch(recent) }
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp)
                             )
+                            Text(
+                                recent,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            IconButton(
+                                onClick = {
+                                    recentSearches = recentSearches.filterNot { it == recent }
+                                    preferences.edit().putStringSet(
+                                        "muzik_recent_searches", recentSearches.toSet()
+                                    ).apply()
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Remove search",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
                 }
