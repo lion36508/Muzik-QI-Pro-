@@ -6607,6 +6607,107 @@ private fun TextureVideoSurface(
     player: Player,
     aspectRatio: Float,
     zoomMode: Boolean,
+    thumbnailUrl: String?,
+    imageLoader: ImageLoader,
+    isLoading: Boolean,
+    loadingMessage: String,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier = modifier.clipToBounds().background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val ratio = aspectRatio.takeIf { it.isFinite() && it > 0f } ?: (16f / 9f)
+        val containerAspect = maxWidth.value.coerceAtLeast(1f) / maxHeight.value.coerceAtLeast(1f)
+        val fitWidth = if (containerAspect > ratio) maxHeight * ratio else maxWidth
+        val fitHeight = if (containerAspect > ratio) maxHeight else maxWidth / ratio
+        val cropWidth = if (containerAspect < ratio) maxHeight * ratio else maxWidth
+        val cropHeight = if (containerAspect < ratio) maxHeight else maxWidth / ratio
+        val viewWidth = if (zoomMode) cropWidth else fitWidth
+        val viewHeight = if (zoomMode) cropHeight else fitHeight
+
+        if (!thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = thumbnailUrl,
+                imageLoader = imageLoader,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .background(Brush.linearGradient(
+                        listOf(Color(0xFF111827), Color(0xFF202B3B), Color(0xFF10131B))
+                    )),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.VideoLibrary,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.38f),
+                    modifier = Modifier.size(42.dp)
+                )
+            }
+        }
+
+        key(player) {
+            AndroidView(
+                modifier = Modifier.width(viewWidth).height(viewHeight),
+                // A transparent TextureView lets the stream thumbnail remain visible until
+                // ExoPlayer renders its first frame; video frames cover it normally.
+                factory = { viewContext -> TextureView(viewContext).apply { setOpaque(false) } },
+                update = { texture -> player.attachComposeTextureView(texture) },
+                onRelease = { texture -> player.detachComposeTextureView(texture) }
+            )
+        }
+        if (isLoading) {
+            QPlayLoadingOverlay(
+                message = loadingMessage,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun QPlayLoadingOverlay(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xD91A2331),
+        tonalElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(25.dp),
+                color = Color.White,
+                strokeWidth = 3.dp
+            )
+            Text(
+                message,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun TextureVideoSurface(
+    player: Player,
+    aspectRatio: Float,
+    zoomMode: Boolean,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(
