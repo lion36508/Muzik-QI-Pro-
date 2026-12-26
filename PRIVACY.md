@@ -18,6 +18,8 @@ For anti-abuse, security and service-integrity purposes, the app checks a signed
 
 When you start a download, and only after you have accepted the terms and while logging is enabled in the remote configuration, the app sends a temporary log entry to the developer's server containing: the downloaded media link, its domain, the platform/domain, the app version, and an anonymous device ID. The anonymous ID is a random value generated on your device (only its SHA-256 hash is stored and sent); it is not linked to your name, email, phone number, contacts or local files, and there are no user accounts. These log entries are automatically and permanently deleted after 24 hours (rolling cleanup on each write plus an hourly server-side purge).
 
+While the app is in the foreground and after you have accepted the terms, the app also sends an anonymous presence heartbeat to the developer's server about once a minute, containing only the hashed anonymous device ID and the app version. This lets the developer see how many people are using the app right now ("live users") in the private admin panel. Presence records are automatically deleted after 24 hours.
+
 No personal identity (name, email, phone number, contacts, or local files) is collected by this system. The developer can pause the download engine, block specific domains, or require updates remotely, as described in the in-app terms.
 
 ## DNS and network routing

@@ -50,6 +50,11 @@ its domain, together with an anonymous device ID generated on your device, the
 platform/domain and the app version. These logs are automatically and permanently
 deleted after 24 hours. They are used only to detect abuse and protect the service.
 
+While the app is open, it also sends an anonymous "presence" heartbeat (the same
+hashed anonymous device ID and the app version, about once a minute) so the
+developer can see how many people are using the app right now. Presence records
+are automatically deleted after 24 hours and contain no personal identity.
+
 4. What is NOT collected
 No personal identity is collected: no name, no email, no phone number, no contacts
 and no local files. There are no user accounts or logins in this app. The anonymous
