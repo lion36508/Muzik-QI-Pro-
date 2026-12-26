@@ -323,3 +323,20 @@ static String getGitWorkingBranch() {
 tasks.withType(com.android.build.gradle.internal.tasks.L8DexDesugarLibTask).configureEach {
     keepRulesConfigurations.add('-keep class j$.** { *; }')
 }
+
+// Surface build failures as GitHub annotations (CI log access is limited).
+gradle.buildFinished { result ->
+    if (result.failure != null) {
+        def seen = new HashSet()
+        def queue = [result.failure]
+        while (!queue.isEmpty()) {
+            def f = queue.remove(0)
+            if (f == null || !seen.add(f)) continue
+            String msg = String.valueOf(f.message).replace('\n', ' | ')
+            if (msg.length() > 900) msg = msg.substring(0, 900)
+            println "::error::BUILDFAIL ${f.class.simpleName}: ${msg}"
+            if (f.cause != null) queue.add(f.cause)
+            f.suppressed?.each { queue.add(it) }
+        }
+    }
+}
