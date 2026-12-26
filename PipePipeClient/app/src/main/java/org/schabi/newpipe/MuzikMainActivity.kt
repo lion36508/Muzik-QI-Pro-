@@ -5606,6 +5606,15 @@ private fun NowPlayingPage(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    LaunchedEffect(context) {
+        // Start warming Giga while the user watches/controls a stream, not after pressing Download.
+        // The service initializes storage and its mission database on its own worker thread.
+        runCatching {
+            context.startService(Intent(context, DownloadManagerService::class.java))
+        }.onFailure { failure ->
+            Log.w("QPlayDownload", "Download engine warm-up was deferred", failure)
+        }
+    }
     val activity = remember(context) { context.findMuzikActivity() }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(player, lifecycleOwner) {
