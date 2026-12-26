@@ -26,7 +26,6 @@ public class NiconicoLiveRecommendVideoExtractor implements StreamInfoItemExtrac
         this.uploaderName = uploaderName;
     }
 
-    @Override
     private JsonObject getContentMeta() {
         return data == null ? null : data.getObject("content_meta");
     }
