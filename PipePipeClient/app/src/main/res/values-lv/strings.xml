@@ -51,20 +51,20 @@
     <string name="delete_item_search_history">Vai jūs vēlaties izdzēst šo lietu no meklēšanas vēstures\?</string>
     <string name="action_history">Vēsture</string>
     <string name="title_activity_history">Vēsture</string>
-    <string name="app_license_title">Muzik QI Pro Licence</string>
-    <string name="privacy_policy_encouragement">Muzik QI Pro projekts uztver jūsu privātumu ļoti nopietni . Tāpēc lietotne nesavāc datus bez jūsu piekrišanas.
-\nMuzik QI Pro privātuma politika sīki izskaidro, kādi dati tiek nosūtīti un uzglabāti, nosūtot kļūdas ziņojumu.</string>
-    <string name="privacy_policy_title">Muzik QI Pro Privātuna Politika</string>
-    <string name="website_encouragement">Apmeklēt Muzik QI Pro mājaslapu, lai iegūtu vairāk informācijas un ziņu.</string>
+    <string name="app_license_title">QPlay Licence</string>
+    <string name="privacy_policy_encouragement">QPlay projekts uztver jūsu privātumu ļoti nopietni . Tāpēc lietotne nesavāc datus bez jūsu piekrišanas.
+\nQPlay privātuma politika sīki izskaidro, kādi dati tiek nosūtīti un uzglabāti, nosūtot kļūdas ziņojumu.</string>
+    <string name="privacy_policy_title">QPlay Privātuna Politika</string>
+    <string name="website_encouragement">Apmeklēt QPlay mājaslapu, lai iegūtu vairāk informācijas un ziņu.</string>
     <string name="website_title">Mājaslapa</string>
-    <string name="donation_encouragement">Muzik QI Pro izstrādā brīvprātīgie, kas pavada savu brīvo laiku, sniedzot vislabāko lietotāju pieredzi. Dodiet palīdzību izstrādātājiem, kuri padara Muzik QI Pro vēl lābāku.</string>
+    <string name="donation_encouragement">QPlay izstrādā brīvprātīgie, kas pavada savu brīvo laiku, sniedzot vislabāko lietotāju pieredzi. Dodiet palīdzību izstrādātājiem, kuri padara QPlay vēl lābāku.</string>
     <string name="donation_title">Ziedot</string>
     <string name="view_on_github">Apskatīt GitHub</string>
     <string name="contribution_encouragement">Vienalga, kādas idejas Jums ir; Tulkojuma, dizaina izmaiņu, koda tīrīšanas vai reāli smagas kodu izmaiņas - palīdzība vienmēr ir laipni gaidīta. Jo vairāk tiek darīts, jo labāks tas kļūst!</string>
     <string name="contribution_title">Atbalstiet</string>
     <string name="app_description">Libre, viegla atskaņošana uz Android.</string>
     <string name="tab_about">Par</string>
-    <string name="title_activity_about">Par Muzik QI Pro</string>
+    <string name="title_activity_about">Par QPlay</string>
     <string name="toast_no_player">Nav instalētu aplikāciju, lai atskaņotu šo failu</string>
     <string name="charset_most_special_characters">Lielākā daļa īpašo rakstzīmju</string>
     <string name="charset_letters_and_digits">Burti un cipari</string>
@@ -81,7 +81,7 @@
     <string name="msg_wait">Lūdzu uzgaidiet…</string>
     <string name="msg_calculating_hash">Aprēķina</string>
     <string name="msg_running_detail">Nospiediet priekš detaļām</string>
-    <string name="msg_running">Muzik QI Pro lejupielādē</string>
+    <string name="msg_running">QPlay lejupielādē</string>
     <string name="msg_error">Kļūda</string>
     <string name="msg_threads">Procesi</string>
     <string name="msg_name">Faila nosaukums</string>
@@ -200,7 +200,7 @@
     <string name="delete_view_history_alert">Izdzēst visu skatīšanās vēsturi\?</string>
     <string name="clear_views_history_summary">Izdzēš atskaņoto videoklipu un atskaņošanas pozīciju vēsturi</string>
     <string name="clear_views_history_title">Notīrīt skatīšanās vēsturi</string>
-    <string name="clear_cookie_summary">Notīrīt sīkfailus , kurus Muzik QI Pro saglabā, kad jūs atrisinat reCAPTCHA</string>
+    <string name="clear_cookie_summary">Notīrīt sīkfailus , kurus QPlay saglabā, kad jūs atrisinat reCAPTCHA</string>
     <string name="export_data_summary">Eksportēt vēsturi, abonementus, atskaņošanas sarakstus un iestatījumus</string>
     <string name="import_data_summary">Pārrakstīt jūsu tagadējo vēsturi, abonementus, atskaņošanas sarakstus un (pēc izvēles) iestatījumus</string>
     <string name="recaptcha_cookies_cleared">reCAPTCHA sīkfaili tika izdzēsti</string>
@@ -211,10 +211,10 @@
     <string name="switch_to_popup">Pārslēgt uz Popup</string>
     <string name="switch_to_background">Pārslēgt uz Fonu</string>
     <string name="unknown_content">[Nezināms]</string>
-    <string name="app_update_notification_channel_description">Notifikācijas priekš Muzik QI Pro versijas</string>
+    <string name="app_update_notification_channel_description">Notifikācijas priekš QPlay versijas</string>
     <string name="app_update_notification_channel_name">Aplikācijas Atjauninājuma Notifikācija</string>
-    <string name="notification_channel_description">Notifikācijas priekš Muzik QI Pro fona un popup atskaņotājiem</string>
-    <string name="notification_channel_name">Muzik QI Pro Notifikācija</string>
+    <string name="notification_channel_description">Notifikācijas priekš QPlay fona un popup atskaņotājiem</string>
+    <string name="notification_channel_name">QPlay Notifikācija</string>
     <string name="file">Fails</string>
     <string name="just_once">Tikai Vienreiz</string>
     <string name="always">Vienmēr</string>
@@ -267,12 +267,12 @@
     <string name="video_detail_by">No %s</string>
     <string name="channel_created_by">Izveidoja %s</string>
     <string name="detail_sub_channel_thumbnail_view_description">Kanāla avatāra attēls</string>
-    <string name="content_not_supported">Muzik QI Pro šo saturu vēl neatbalsta.
+    <string name="content_not_supported">QPlay šo saturu vēl neatbalsta.
 \n
 \nCerams, ka to atbalstīs nākamajā versijā.</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Vai jūs domājat, ka plūsmas atjaunināšana ir pārāk lēna\? Ja tā, mēģiniet iespējot ātro atjaunināšanu (to var mainīt iestatījumos vai nospiežot pogu zemāk).
 \n
-\nMuzik QI Pro piedāvā divas plūsmas atjaunināšanas stratēģijas:
+\nQPlay piedāvā divas plūsmas atjaunināšanas stratēģijas:
 \n• Notiek visa abonēšanas kanāla iegūšana, kas ir lēna, bet pabeigta.
 \n• izmantojot īpašu servisu, kas ir ātrs, bet parasti nav pilnīgs.
 \n
@@ -354,7 +354,7 @@
     <string name="error_timeout">Savienojums pārtraukts</string>
     <string name="error_progress_lost">Progress zaudēts, jo fails tika izdzēsts</string>
     <string name="error_insufficient_storage">Ierīcē nav vietas</string>
-    <string name="error_postprocessing_stopped">Strādājot ar failu, Muzik QI Pro tika aizvērts</string>
+    <string name="error_postprocessing_stopped">Strādājot ar failu, QPlay tika aizvērts</string>
     <string name="error_postprocessing_failed">Pēcapstrāde neizdevās</string>
     <string name="error_http_not_found">Nav atrasts</string>
     <string name="error_http_unsupported_range">Serveris nepieņem vairāku procesu lejupielādes, mēģiniet vēlreiz ar @ string / msg_threads = 1</string>
@@ -426,7 +426,7 @@
     <string name="missions_header_pending">Gaida</string>
     <string name="missions_header_finished">Pabeigts</string>
     <string name="app_update_notification_content_text">Nospiediet, lai lejupielādētu</string>
-    <string name="app_update_notification_content_title">Ir pieejams Muzik QI Pro atjauninājums!</string>
+    <string name="app_update_notification_content_title">Ir pieejams QPlay atjauninājums!</string>
     <string name="auto">Automātiski</string>
     <string name="grid">Tīkls</string>
     <string name="list">Saraksts</string>
@@ -439,7 +439,7 @@
     <string name="updates_setting_title">Atjauninājumi</string>
     <string name="limit_mobile_data_usage_title">Ierobežots izšķirtspēju, izmantojot mobilos datus</string>
     <string name="limit_data_usage_none_description">Nav ierobežojuma</string>
-    <string name="start_accept_privacy_policy">Lai ievērotu Eiropas Vispārējās datu aizsardzības regulu (GDPR), mēs pievēršam jūsu uzmanību Muzik QI Pro privātuma politikai. Lūdzu, rūpīgi izlasiet to.
+    <string name="start_accept_privacy_policy">Lai ievērotu Eiropas Vispārējās datu aizsardzības regulu (GDPR), mēs pievēršam jūsu uzmanību QPlay privātuma politikai. Lūdzu, rūpīgi izlasiet to.
 \nJums ir ta jāpieņem, lai nosūtītu mums kļūdas ziņojumu.</string>
     <string name="playback_reset">Atiestatīt</string>
     <string name="playback_pitch">Tonis</string>
@@ -556,15 +556,15 @@
     <string name="night_theme_summary">Izvēlieties savu iecienītāko nakts motīvu - %s</string>
     <string name="auto_device_theme_title">Automātiski (ierīces motīvs)</string>
     <string name="radio">Radio</string>
-    <string name="paid_content">Šis saturs ir pieejams tikai lietotājiem, kuri ir samaksājuši, tāpēc to nevar straumēt vai lejupielādēt ar Muzik QI Pro.</string>
-    <string name="youtube_music_premium_content">Šis videoklips ir pieejams tikai YouTube Mūzikas Prēmijas dalībniekiem, tāpēc to nevar straumēt vai lejupielādēt ar Muzik QI Pro.</string>
-    <string name="private_content">Šis saturs ir privāts, tāpēc Muzik QI Pro to nevar straumēt vai lejupielādēt.</string>
-    <string name="soundcloud_go_plus_content">Šis ir SoundCloud Go+ audio, vismaz jūsu valstī, tāpēc to nevar straumēt vai lejupielādēt ar Muzik QI Pro.</string>
+    <string name="paid_content">Šis saturs ir pieejams tikai lietotājiem, kuri ir samaksājuši, tāpēc to nevar straumēt vai lejupielādēt ar QPlay.</string>
+    <string name="youtube_music_premium_content">Šis videoklips ir pieejams tikai YouTube Mūzikas Prēmijas dalībniekiem, tāpēc to nevar straumēt vai lejupielādēt ar QPlay.</string>
+    <string name="private_content">Šis saturs ir privāts, tāpēc QPlay to nevar straumēt vai lejupielādēt.</string>
+    <string name="soundcloud_go_plus_content">Šis ir SoundCloud Go+ audio, vismaz jūsu valstī, tāpēc to nevar straumēt vai lejupielādēt ar QPlay.</string>
     <string name="georestricted_content">Šis saturs nav pieejams jūsu valstī.</string>
     <string name="crash_the_app">Avarēt aplikāciju</string>
     <string name="show_channel_details">Rādīt kanāla informāciju</string>
     <string name="restricted_video_no_stream">Šis video ir ierobežots ar vecumu.
-\nŅemot vērā jauno YouTube politiku ar vecuma ierobežotiem videoklipiem, Muzik QI Pro nevar piekļūt šim videoklipam.</string>
+\nŅemot vērā jauno YouTube politiku ar vecuma ierobežotiem videoklipiem, QPlay nevar piekļūt šim videoklipam.</string>
     <string name="night_theme_title">Nakts Motīvs</string>
     <string name="off">Izslēgts</string>
     <string name="on">Ieslēgts</string>
@@ -601,7 +601,7 @@
     <string name="feed_load_error_account_info">Nevarēja ielādēt straumi priekš \'%s\'.</string>
     <string name="feed_load_error">Kļūda lādējot plūsmu</string>
     <string name="feed_load_error_terminated">Autora konts tika slēgts.
-\nMuzik QI Pro turpmāk nevarēs ielādēt šo plūsmu.
+\nQPlay turpmāk nevarēs ielādēt šo plūsmu.
 \nVai vēlaties atteikties no šī kanāla abonēšanas\?</string>
     <string name="feed_load_error_fast_unknown">Ātrās straumes režīms nesniedz vairāk informācijas par šo.</string>
     <string name="service_provides_reason">%s dod šādu pamatojumu:</string>

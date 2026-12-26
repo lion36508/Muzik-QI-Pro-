@@ -101,9 +101,9 @@
     <string name="switch_to_popup">Ani Pəncərəyə Keç</string>
     <string name="switch_to_background">Fona Keç</string>
     <string name="unknown_content">[Bilinməyən]</string>
-    <string name="app_update_notification_channel_description">Yeni \"Muzik QI Pro\" versiyası üçün bildirişlər</string>
+    <string name="app_update_notification_channel_description">Yeni \"QPlay\" versiyası üçün bildirişlər</string>
     <string name="app_update_notification_channel_name">Tətbiq Yeniləmə Bildirişi</string>
-    <string name="notification_channel_description">Fon və ani pəncərə pleyerləri üçün \"Muzik QI Pro\" bildirişləri</string>
+    <string name="notification_channel_description">Fon və ani pəncərə pleyerləri üçün \"QPlay\" bildirişləri</string>
     <string name="all">Hamısı</string>
     <string name="error_report_title">Xəta hesabatı</string>
     <string name="downloads_title">Yükləmələr</string>
@@ -131,7 +131,7 @@
     <string name="feed_notification_loading">Axın yüklənir…</string>
     <string name="feed_subscription_not_loaded_count">Yüklənmədi: %d</string>
     <string name="playlist_page_summary">Oxutma siyahısı səhifəsi</string>
-    <string name="notification_channel_name">\"Muzik QI Pro\" Bildirişi</string>
+    <string name="notification_channel_name">\"QPlay\" Bildirişi</string>
     <string name="file">Fayl</string>
     <string name="just_once">Yalnız Bir Dəfə</string>
     <string name="always">Həmişə</string>
@@ -162,7 +162,7 @@
     <string name="watch_history_deleted">Baxış tarixçəsi silindi.</string>
     <string name="delete_view_history_alert">Bütün baxış tarixçəsi silinsin\?</string>
     <string name="clear_views_history_title">Baxış tarixçəsini təmizlə</string>
-    <string name="clear_cookie_summary">\"ReCAPTCHA\" həll edilərkən \"Muzik QI Pro\"ın saxladığı çərəzləri təmizlə</string>
+    <string name="clear_cookie_summary">\"ReCAPTCHA\" həll edilərkən \"QPlay\"ın saxladığı çərəzləri təmizlə</string>
     <string name="channel_created_by">%s tərəfindən yaradıldı</string>
     <string name="resize_zoom">Yaxınlaşdır</string>
     <string name="resize_fill">Doldur</string>
@@ -217,7 +217,7 @@
     <string name="feed_use_dedicated_fetch_method_disable_button">Sürətli rejimi deaktiv et</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Axının çox yavaş yükləndiyini düşünürsünüz\? Əgər elədirsə, sürətli yükləməni işə salmağı sınayın (ayarlardan dəyişə və ya aşağıdakı düyməni basa bilərsiniz).
 \n
-\nMuzik QI Pro axını yükləmək üçün 2 metod təklif edir:
+\nQPlay axını yükləmək üçün 2 metod təklif edir:
 \n• Bütün abunəlik kanallarını gətirtmək, bu yavaş olsa da tamdır;
 \n• Ayrılmış xidmət uc nöqtəsi istifadə etmək, bu sürətlidir, amma tam deyil.
 \n
@@ -257,7 +257,7 @@
     <string name="player_unrecoverable_failure">Bərpa oluna bilməyən oynadıcı xətası baş verdi</string>
     <string name="ok">Oldu</string>
     <string name="restricted_video_no_stream">Bu video yaş məhdudiyyətlidir.
-\n\"YouTube\"un yeni yaş məhdudiyyətli videolar siyasətinə görə \"Muzik QI Pro\" bu cür videoların yayımını əldə edə bilmir, beləliklə, videonu oynatmaq mümkün deyil.</string>
+\n\"YouTube\"un yeni yaş məhdudiyyətli videolar siyasətinə görə \"QPlay\" bu cür videoların yayımını əldə edə bilmir, beləliklə, videonu oynatmaq mümkün deyil.</string>
     <string name="audio_streams_empty">Səs yayımı tapılmadı</string>
     <string name="permission_display_over_apps">Başqa proqramların üzərində göstərmə icazəsi ver</string>
     <string name="restore_defaults_confirmation">İlkin ayarları qaytarmaq istəyirsiniz\?</string>

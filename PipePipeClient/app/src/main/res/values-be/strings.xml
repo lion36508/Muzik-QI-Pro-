@@ -85,8 +85,8 @@
     <string name="always">Заўсёды</string>
     <string name="just_once">Толькі цяпер</string>
     <string name="file">Файл</string>
-    <string name="notification_channel_name">Апавяшчэнне Muzik QI Pro</string>
-    <string name="notification_channel_description">Апавяшчэнні для Muzik QI Pro ў фоне і ва ўсплываючым акне</string>
+    <string name="notification_channel_name">Апавяшчэнне QPlay</string>
+    <string name="notification_channel_description">Апавяшчэнні для QPlay ў фоне і ва ўсплываючым акне</string>
     <string name="unknown_content">[Невядома]</string>
     <string name="switch_to_background">Перайсці ў фон</string>
     <string name="switch_to_popup">Перайсці ў акно</string>
@@ -173,7 +173,7 @@
     <string name="msg_name">Імя файла</string>
     <string name="msg_threads">Патокі</string>
     <string name="msg_error">Памылка</string>
-    <string name="msg_running">Muzik QI Pro спампоўвае</string>
+    <string name="msg_running">QPlay спампоўвае</string>
     <string name="msg_running_detail">Падрабязнасці</string>
     <string name="msg_wait">Пачакайце…</string>
     <string name="msg_copied">Скапіявана ў буфер абмену</string>
@@ -187,20 +187,20 @@
     <string name="charset_letters_and_digits">Літары і лічбы</string>
     <string name="charset_most_special_characters">Большасць спецзнакаў</string>
     <string name="toast_no_player">Прыкладанне для прайгравання гэтага файла не ўстаноўлена</string>
-    <string name="title_activity_about">Аб Muzik QI Pro</string>
+    <string name="title_activity_about">Аб QPlay</string>
     <string name="tab_about">Аб дадатку</string>
     <string name="app_description">Свабоднае легкавагавае патокавае прайграванне на Android.</string>
     <string name="contribution_title">Дапамога праекту</string>
     <string name="contribution_encouragement">Вітаецца ўсё - ідэі, пераклад, змены дызайну, чыстка кода або велізарныя змены ў кодзе. Чым больш зроблена, тым лепш!</string>
     <string name="view_on_github">Адкрыць на GitHub</string>
     <string name="donation_title">Ахвяраваць</string>
-    <string name="donation_encouragement">Распрацоўшчыкі Muzik QI Pro цаной свайго вольнага часу робяць ваша жыццё крышачку зручней. Адплаціце ім тым жа - атрымліваючы асалоду ад кубачка кавы, яны змогуць зрабіць Muzik QI Pro яшчэ лепей.</string>
+    <string name="donation_encouragement">Распрацоўшчыкі QPlay цаной свайго вольнага часу робяць ваша жыццё крышачку зручней. Адплаціце ім тым жа - атрымліваючы асалоду ад кубачка кавы, яны змогуць зрабіць QPlay яшчэ лепей.</string>
     <string name="website_title">Вэб-сайт</string>
-    <string name="website_encouragement">Дзеля атрымання больш падрабязнай інфармацыі і апошніх навін аб Muzik QI Pro наведайце наш вэб-сайт.</string>
-    <string name="privacy_policy_title">Палітыка прыватнасці Muzik QI Pro</string>
-    <string name="privacy_policy_encouragement">Праект Muzik QI Pro вельмі сур\'ёзна ставіцца да вашай прыватнасці. Таму прыкладанне не збірае ніякіх дадзеных без вашай згоды.
-\nПалітыка прыватнасці Muzik QI Pro падрабязна тлумачыць, якія дадзеныя адпраўляюцца і захоўваюцца пры адпраўцы справаздачы аб збоях.</string>
-    <string name="app_license_title">Ліцэнзія Muzik QI Pro</string>
+    <string name="website_encouragement">Дзеля атрымання больш падрабязнай інфармацыі і апошніх навін аб QPlay наведайце наш вэб-сайт.</string>
+    <string name="privacy_policy_title">Палітыка прыватнасці QPlay</string>
+    <string name="privacy_policy_encouragement">Праект QPlay вельмі сур\'ёзна ставіцца да вашай прыватнасці. Таму прыкладанне не збірае ніякіх дадзеных без вашай згоды.
+\nПалітыка прыватнасці QPlay падрабязна тлумачыць, якія дадзеныя адпраўляюцца і захоўваюцца пры адпраўцы справаздачы аб збоях.</string>
+    <string name="app_license_title">Ліцэнзія QPlay</string>
     <string name="title_activity_history">Гісторыя</string>
     <string name="action_history">Гісторыя</string>
     <string name="delete_item_search_history">Выдаліць гэты элемент з гісторыі пошуку?</string>
@@ -290,7 +290,7 @@
     <string name="skip_silence_checkbox">Прапускаць цішыню</string>
     <string name="playback_step">Крок</string>
     <string name="playback_reset">Скід</string>
-    <string name="start_accept_privacy_policy">У адпаведнасці з Агульным рэгламентам па абароне дадзеных ЕС (GDPR), звяртаем вашу ўвагу на палітыку прыватнасці Muzik QI Pro. Калі ласка, уважліва азнаёмцеся з ёй.
+    <string name="start_accept_privacy_policy">У адпаведнасці з Агульным рэгламентам па абароне дадзеных ЕС (GDPR), звяртаем вашу ўвагу на палітыку прыватнасці QPlay. Калі ласка, уважліва азнаёмцеся з ёй.
 \nВам неабходна прыняць яе ўмовы, каб адправіць нам справаздачу пра памылку.</string>
     <string name="limit_data_usage_none_description">Без абмежаванняў</string>
     <string name="limit_mobile_data_usage_title">Ліміт разрознення ў мабільнай сетцы</string>
@@ -308,7 +308,7 @@
     <string name="settings_category_updates_title">Абнаўленні</string>
     <string name="file_deleted">Файл выдалены</string>
     <string name="app_update_notification_channel_name">Апавяшчэнне аб абнаўленні</string>
-    <string name="app_update_notification_channel_description">Апавяшчэння аб новай версіі Muzik QI Pro</string>
+    <string name="app_update_notification_channel_description">Апавяшчэння аб новай версіі QPlay</string>
     <string name="download_to_sdcard_error_title">Знешняе сховішча недаступна</string>
     <string name="download_to_sdcard_error_message">Загрузка на знешнюю SD-карту немагчымая. Скінуць размяшчэнне тэчкі загрузкі\?</string>
     <string name="saved_tabs_invalid_json">Памылка чытання захаваных укладак. Выкарыстоўваюцца ўкладкі па змаўчанні</string>
@@ -322,7 +322,7 @@
     <string name="list">Спіс</string>
     <string name="grid">Сетка</string>
     <string name="auto">Аўтаматычна</string>
-    <string name="app_update_notification_content_title">Даступна абнаўленне Muzik QI Pro!</string>
+    <string name="app_update_notification_content_title">Даступна абнаўленне QPlay!</string>
     <string name="app_update_notification_content_text">Націсніце для загрузкі</string>
     <string name="missions_header_finished">Скончана</string>
     <string name="missions_header_pending">У чарзе</string>
@@ -365,7 +365,7 @@
     <string name="overwrite_finished_warning">Файл з такім імем ужо існуе</string>
     <string name="overwrite_failed">немагчыма перазапісаць файл</string>
     <string name="download_already_pending">У чарзе ўжо ёсць загрузка з такім імем</string>
-    <string name="error_postprocessing_stopped">Muzik QI Pro была зачынена падчас працы над файлам</string>
+    <string name="error_postprocessing_stopped">QPlay была зачынена падчас працы над файлам</string>
     <string name="error_insufficient_storage">Скончылася вольнае месца на прыладзе</string>
     <string name="error_progress_lost">Прагрэс страчаны, так як файл быў выдалены</string>
     <string name="error_timeout">Час злучэння выйшла</string>
@@ -397,7 +397,7 @@
     <string name="choose_instance_prompt">Выберыце экзэмпляр</string>
     <string name="delete_downloaded_files">Выдаліць загружаныя файлы</string>
     <string name="show_original_time_ago_summary">Арыгінальныя тэксты з сэрвісаў будуць бачны ў ленце элементаў</string>
-    <string name="clear_cookie_summary">Ачысціце cookie, якія Muzik QI Pro захоўвае пры рашэнні reCAPTCHA</string>
+    <string name="clear_cookie_summary">Ачысціце cookie, якія QPlay захоўвае пры рашэнні reCAPTCHA</string>
     <string name="peertube_instance_add_exists">Экзэмпляр ужо існуе</string>
     <string name="peertube_instance_add_fail">Немагчыма праверыць экзэмпляр</string>
     <string name="peertube_instance_add_help">Увесці URL экзэмпляра</string>

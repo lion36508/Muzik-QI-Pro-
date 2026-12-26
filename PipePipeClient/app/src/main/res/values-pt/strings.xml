@@ -65,7 +65,7 @@
     <string name="no_available_dir">Tem que definir, nas definições, uma pasta para as descargas</string>
     <string name="ok">OK</string>
     <string name="msg_threads">Processos</string>
-    <string name="msg_running">Descarga Muzik QI Pro</string>
+    <string name="msg_running">Descarga QPlay</string>
     <string name="app_ui_crash">Aplicação terminou em erro</string>
     <string name="info_labels">O quê:\\nPedido:\\nIdioma do conteúdo:\\nPaís do conteúdo\\nIdioma da aplicação\\nServiço:\\nHora GMT:\\nPacote:\\nVersão:\\nSO Versão:</string>
     <string name="open_in_popup_mode">Abrir no modo popup</string>
@@ -86,11 +86,11 @@
     <string name="show_search_suggestions_title">Sugestões de pesquisa</string>
     <string name="show_search_suggestions_summary">Escolha as sugestões a mostrar ao pesquisar</string>
     <string name="best_resolution">Melhor resolução</string>
-    <string name="title_activity_about">Acerca de Muzik QI Pro</string>
+    <string name="title_activity_about">Acerca de QPlay</string>
     <string name="tab_about">Acerca</string>
     <string name="app_description">Aplicação livre de reprodução de emissões para Android.</string>
     <string name="view_on_github">Ver no GitHub</string>
-    <string name="app_license_title">Licença do Muzik QI Pro</string>
+    <string name="app_license_title">Licença do QPlay</string>
     <string name="contribution_encouragement">Se tem ideias para: tradução, alterações de desenho, limpeza de código, ou alterações significativas no código fonte - todas as ajudas são bem-vindas. Quanto mais se faz, melhor ficará!</string>
     <string name="contribution_title">Participar</string>
     <string name="subscribe_button_title">Inscrever-se</string>
@@ -109,8 +109,8 @@
     <string name="settings_category_player_title">Reprodutor</string>
     <string name="settings_category_history_title">Histórico e cache</string>
     <string name="undo">Anular</string>
-    <string name="notification_channel_name">Notificação Muzik QI Pro</string>
-    <string name="notification_channel_description">Notificações para o reprodutor do Muzik QI Pro</string>
+    <string name="notification_channel_name">Notificação QPlay</string>
+    <string name="notification_channel_description">Notificações para o reprodutor do QPlay</string>
     <string name="search_no_results">Sem resultados</string>
     <string name="empty_subscription_feed_subtitle">Aqui não há nada para ver</string>
     <string name="no_subscribers">Sem subscritores</string>
@@ -190,7 +190,7 @@
     <string name="no_streams_available_download">Não existem vídeos para descarregar</string>
     <string name="dismiss">Rejeitar</string>
     <string name="website_title">Site oficial</string>
-    <string name="website_encouragement">Visite o site Muzik QI Pro para obter mais informação e novidades.</string>
+    <string name="website_encouragement">Visite o site QPlay para obter mais informação e novidades.</string>
     <string name="kiosk_page_summary">Página \'kiosk\'</string>
     <string name="export_complete_toast">Exportado</string>
     <string name="import_complete_toast">Importado</string>
@@ -267,10 +267,10 @@
     <string name="search_history_deleted">Histórico de pesquisa removido</string>
     <string name="one_item_deleted">1 item eliminado.</string>
     <string name="toast_no_player">Não existe uma aplicação para reproduzir este ficheiro</string>
-    <string name="donation_encouragement">Muzik QI Pro é desenvolvido por voluntários que utilizam o seu tempo livre para nos proporcionar a melhor experiência. Retribua para ajudar os programadores a tornarem Muzik QI Pro ainda melhor.</string>
-    <string name="privacy_policy_title">Política de privacidade do Muzik QI Pro</string>
-    <string name="privacy_policy_encouragement">O projeto Muzik QI Pro leva a sua privacidade muito a sério. Por isso, não recolhe nenhum dado sem o seu consentimento.
-\nA polícia de privacidade do Muzik QI Pro explica, em detalhe, os tipos de dados enviados sempre que submete um relatório de erro.</string>
+    <string name="donation_encouragement">QPlay é desenvolvido por voluntários que utilizam o seu tempo livre para nos proporcionar a melhor experiência. Retribua para ajudar os programadores a tornarem QPlay ainda melhor.</string>
+    <string name="privacy_policy_title">Política de privacidade do QPlay</string>
+    <string name="privacy_policy_encouragement">O projeto QPlay leva a sua privacidade muito a sério. Por isso, não recolhe nenhum dado sem o seu consentimento.
+\nA polícia de privacidade do QPlay explica, em detalhe, os tipos de dados enviados sempre que submete um relatório de erro.</string>
     <string name="auto_queue_title">Enfileirar o próximo stream automaticamente</string>
     <string name="import_settings">Também deseja importar as definições\?</string>
     <string name="hold_to_append">Toque longo para colocar na fila</string>
@@ -291,7 +291,7 @@
     <string name="skip_silence_checkbox">Avanço rápido durante silêncio</string>
     <string name="playback_step">Passo</string>
     <string name="playback_reset">Repor</string>
-    <string name="start_accept_privacy_policy">Para cumprir com o Regulamento Geral da Proteção de Dados (RGPD), chamamos a sua atenção para a política de privacidade do Muzik QI Pro. Por favor, leia com atenção.
+    <string name="start_accept_privacy_policy">Para cumprir com o Regulamento Geral da Proteção de Dados (RGPD), chamamos a sua atenção para a política de privacidade do QPlay. Por favor, leia com atenção.
 \nTem que aceitar esta política para nos poder enviar o seu relatório.</string>
     <string name="limit_data_usage_none_description">Sem limite</string>
     <string name="limit_mobile_data_usage_title">Limitar resolução se em dados móveis</string>
@@ -309,7 +309,7 @@
     <string name="settings_category_updates_title">Atualizações</string>
     <string name="file_deleted">Ficheiro eliminado</string>
     <string name="app_update_notification_channel_name">Notificação de nova versão</string>
-    <string name="app_update_notification_channel_description">Notificações para novas versões do Muzik QI Pro</string>
+    <string name="app_update_notification_channel_description">Notificações para novas versões do QPlay</string>
     <string name="download_to_sdcard_error_title">Armazenamento externo indisponível</string>
     <string name="download_to_sdcard_error_message">Não é possível guardar no cartão SD. Repor pasta de descargas\?</string>
     <string name="saved_tabs_invalid_json">Não foi possível ler as guias gravadas, portanto usando as guias predefinidas</string>
@@ -323,7 +323,7 @@
     <string name="list">Lista</string>
     <string name="grid">Grelha</string>
     <string name="auto">Automático</string>
-    <string name="app_update_notification_content_title">Atualização Muzik QI Pro disponível!</string>
+    <string name="app_update_notification_content_title">Atualização QPlay disponível!</string>
     <string name="app_update_notification_content_text">Toque para descarregar</string>
     <string name="missions_header_finished">Terminada</string>
     <string name="paused">em pausa</string>
@@ -366,7 +366,7 @@
     <string name="overwrite_unrelated_warning">Já existe um ficheiro com este nome</string>
     <string name="overwrite_failed">não é possível sobrescrever o ficheiro</string>
     <string name="download_already_pending">Existe uma descarga pendente com este nome</string>
-    <string name="error_postprocessing_stopped">Muzik QI Pro foi fechado enquanto trabalhava no ficheiro</string>
+    <string name="error_postprocessing_stopped">QPlay foi fechado enquanto trabalhava no ficheiro</string>
     <string name="error_insufficient_storage">Não há espaço livre no dispositivo</string>
     <string name="error_progress_lost">Progresso perdido, o ficheiro foi eliminado</string>
     <string name="error_timeout">Ligação expirada</string>
@@ -421,7 +421,7 @@
     <string name="recaptcha_done_button">Aceitar</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Acha que a fonte demora muito tempo a carregar\? Se sim, tente ativar o carregamento rápido (pode alterar a opção nas definições ou no botão abaixo).
 \n
-\nMuzik QI Pro oferece duas estratégias de carregamento:
+\nQPlay oferece duas estratégias de carregamento:
 \n- Obter todo o canal de subscrição - lento, mas completo.
 \n- Usar um \'endpoint\' dedicado - mais rápido, mas não completo.
 \n
@@ -470,7 +470,7 @@
     <string name="mute">Sem som</string>
     <string name="help">Ajuda</string>
     <string name="videos_string">Vídeos</string>
-    <string name="content_not_supported">Este conteúdo ainda não é suportado pelo Muzik QI Pro.
+    <string name="content_not_supported">Este conteúdo ainda não é suportado pelo QPlay.
 \n
 \nEsperamos que seja suportado numa versão futura.</string>
     <string name="infinite_videos">∞ vídeos</string>
@@ -521,7 +521,7 @@
     <string name="show_memory_leaks">Mostrar \'leaks\' de memória</string>
     <string name="enqueued">Colocado na fila</string>
     <string name="enqueue_stream">Colocar na fila</string>
-    <string name="clear_cookie_summary">Limpar cookies que Muzik QI Pro armazena quando resolve um reCAPTCHA</string>
+    <string name="clear_cookie_summary">Limpar cookies que QPlay armazena quando resolve um reCAPTCHA</string>
     <string name="recaptcha_cookies_cleared">Os cookies reCAPTCHA foram limpos</string>
     <string name="clear_cookie_title">Limpar cookies reCAPTCHA</string>
     <string name="notification_colorize_summary">Fazer com que o Android personalize a cor da notificação conforme a cor principal na miniatura (esta opção não está disponível em todos os dispositivos)</string>
@@ -542,11 +542,11 @@
     <string name="open_with">Abrir com</string>
     <string name="crash_the_app">A app travou</string>
     <string name="restricted_video_no_stream">Este vídeo tem uma restrição de idade.
-\nDevido às novas políticas do YouTube com vídeos com restrição de idade, o Muzik QI Pro não pode acessar nenhum dos seus fluxos de vídeo, portanto, é incapaz de reproduzi-lo.</string>
-    <string name="paid_content">Este conteúdo só está disponível para utilizadores que pagaram, portanto não pode ser transmitido ou descarregado pelo Muzik QI Pro.</string>
-    <string name="youtube_music_premium_content">Este vídeo está disponível apenas para os membros do YouTube Music Premium, portanto não pode ser transmitido ou descarregado pelo Muzik QI Pro.</string>
-    <string name="private_content">Este conteúdo é privado, portanto não pode ser transmitido ou descarregado pelo Muzik QI Pro.</string>
-    <string name="soundcloud_go_plus_content">Esta é uma faixa de SoundCloud Go+, pelo menos no seu país, pelo que não pode ser transmitida ou descarregada por Muzik QI Pro.</string>
+\nDevido às novas políticas do YouTube com vídeos com restrição de idade, o QPlay não pode acessar nenhum dos seus fluxos de vídeo, portanto, é incapaz de reproduzi-lo.</string>
+    <string name="paid_content">Este conteúdo só está disponível para utilizadores que pagaram, portanto não pode ser transmitido ou descarregado pelo QPlay.</string>
+    <string name="youtube_music_premium_content">Este vídeo está disponível apenas para os membros do YouTube Music Premium, portanto não pode ser transmitido ou descarregado pelo QPlay.</string>
+    <string name="private_content">Este conteúdo é privado, portanto não pode ser transmitido ou descarregado pelo QPlay.</string>
+    <string name="soundcloud_go_plus_content">Esta é uma faixa de SoundCloud Go+, pelo menos no seu país, pelo que não pode ser transmitida ou descarregada por QPlay.</string>
     <string name="georestricted_content">Este conteúdo não está disponível no seu país.</string>
     <string name="radio">Rádio</string>
     <string name="featured">Destaques</string>
@@ -565,7 +565,7 @@
     <string name="feed_toggle_show_played_items">Mostrar itens vistos</string>
     <string name="feed_load_error_fast_unknown">O modo de feed rápido não fornece mais informações sobre isto.</string>
     <string name="feed_load_error_terminated">A conta do autor foi encerrada.
-\nMuzik QI Pro não será capaz de carregar este feed no futuro.
+\nQPlay não será capaz de carregar este feed no futuro.
 \nQuer cancelar a inscrição deste canal\?</string>
     <string name="feed_load_error_account_info">Não foi possível carregar o feed para \'%s\'.</string>
     <string name="feed_load_error">Erro ao carregar o feed</string>
@@ -622,7 +622,7 @@
     <string name="show_crash_the_player_summary">Mostra uma opção de travamento ao usar o reprodutor</string>
     <string name="error_report_channel_name">Notificação de relatório de erros</string>
     <string name="error_report_channel_description">Notificações para reportar erros</string>
-    <string name="error_report_notification_title">Muzik QI Pro encontrou um erro, toque para relatar</string>
+    <string name="error_report_notification_title">QPlay encontrou um erro, toque para relatar</string>
     <string name="error_report_notification_toast">Ocorreu um erro, veja a notificação</string>
     <string name="show_error_snackbar">Mostrar um snackbar de erro</string>
     <string name="create_error_notification">Criar uma notificação de erro</string>

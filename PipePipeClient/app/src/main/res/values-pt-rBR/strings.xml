@@ -165,10 +165,10 @@
 <string name="just_once">Somente uma vez</string>
 <string name="file">Arquivo</string>
 <string name="notifications">Notificações</string>
-<string name="notification_channel_name">Notificação do Muzik QI Pro</string>
-<string name="notification_channel_description">Notificações do reprodutor do Muzik QI Pro</string>
+<string name="notification_channel_name">Notificação do QPlay</string>
+<string name="notification_channel_description">Notificações do reprodutor do QPlay</string>
 <string name="app_update_notification_channel_name">Notificação de atualização do app</string>
-<string name="app_update_notification_channel_description_new">Notificações sobre novas versões do Muzik QI Pro</string>
+<string name="app_update_notification_channel_description_new">Notificações sobre novas versões do QPlay</string>
 <string name="hash_channel_name">Notificação de hash do vídeo</string>
 <string name="hash_channel_description">Notificações sobre o andamento do cálculo de hash do vídeo</string>
 <string name="streams_notification_channel_name">Novos vídeos</string>
@@ -185,7 +185,7 @@
 <string name="recaptcha_cookies_cleared">Os cookies do reCAPTCHA foram apagados</string>
 <string name="import_data_summary">Substitui seu histórico, inscrições, playlists e, opcionalmente, configurações atuais</string>
 <string name="export_data_summary">Exportar histórico, inscrições, playlists e configurações</string>
-<string name="clear_cookie_summary_new">Apagar os cookies que o Muzik QI Pro armazena quando você resolve um reCAPTCHA</string>
+<string name="clear_cookie_summary_new">Apagar os cookies que o QPlay armazena quando você resolve um reCAPTCHA</string>
 <string name="clear_views_history_title">Limpar histórico de exibição</string>
 <string name="clear_views_history_summary">Apaga o histórico de streams reproduzidos e as posições de reprodução</string>
 <string name="delete_view_history_alert">Apagar todo o histórico de exibição?</string>
@@ -228,7 +228,7 @@
 <string name="restore_defaults_confirmation">Quer restaurar as configurações padrão?</string>
 <string name="permission_display_over_apps">Permita a exibição sobre outros apps</string>
 <!-- error activity -->
-<string name="error_report_notification_title_new">O Muzik QI Pro encontrou um erro. Toque para reportá-lo</string>
+<string name="error_report_notification_title_new">O QPlay encontrou um erro. Toque para reportá-lo</string>
 <string name="error_report_notification_toast">Ocorreu um erro. Veja a notificação</string>
 <string name="sorry_string">Desculpe, isso não deveria ter acontecido.</string>
 <string name="error_report_button_text">Relatar este erro por e-mail</string>
@@ -307,7 +307,7 @@
 <string name="msg_name">Nome do arquivo</string>
 <string name="msg_threads">Threads</string>
 <string name="msg_error">Erro</string>
-<string name="msg_running_new">Muzik QI Pro baixando</string>
+<string name="msg_running_new">QPlay baixando</string>
 <string name="msg_running_detail">Toque para ver os detalhes</string>
 <string name="msg_calculating_hash">Calculando hash</string>
 <string name="msg_wait">Aguarde…</string>
@@ -327,7 +327,7 @@
 <string name="charset_most_special_characters">A maioria dos caracteres especiais</string>
 <string name="toast_no_player">Nenhum app instalado para reproduzir este arquivo</string>
 <!-- About -->
-<string name="title_activity_about_new">Sobre o Muzik QI Pro</string>
+<string name="title_activity_about_new">Sobre o QPlay</string>
 <string name="tab_about">Sobre</string>
 <string name="app_description_new">Um app FLOSS para Android que permite navegar livremente pelo YouTube, NicoNico e BiliBili </string>
 <string name="contribution_title">Contribuir</string>
@@ -531,8 +531,8 @@ Deseja continuar?</string>
 <string name="low_quality_smaller">Baixa qualidade (menor)</string>
 <string name="dont_show">Não mostrar</string>
 <!-- App update notification -->
-<string name="app_update_unavailable_toast">Você está usando a versão mais recente do Muzik QI Pro</string>
-<string name="app_update_notification_content_title_new">Há uma atualização do Muzik QI Pro disponível!</string>
+<string name="app_update_unavailable_toast">Você está usando a versão mais recente do QPlay</string>
+<string name="app_update_notification_content_title_new">Há uma atualização do QPlay disponível!</string>
 <string name="app_update_notification_content_text">Toque para baixar</string>
 <string name="missions_header_finished">Concluído</string>
 <string name="missions_header_pending">Pendente</string>
@@ -568,7 +568,7 @@ Deseja continuar?</string>
 <string name="error_http_unsupported_range">O servidor não aceita downloads multithread. Tente novamente com @string/msg_threads = 1</string>
 <string name="error_http_not_found">Não encontrado</string>
 <string name="error_postprocessing_failed">Falha no pós-processamento</string>
-<string name="error_postprocessing_stopped_new">O Muzik QI Pro foi fechado durante o processamento do arquivo</string>
+<string name="error_postprocessing_stopped_new">O QPlay foi fechado durante o processamento do arquivo</string>
 <string name="error_insufficient_storage">Não há espaço suficiente no dispositivo</string>
 <string name="error_progress_lost">Progresso perdido porque o arquivo foi excluído</string>
 <string name="error_timeout">Tempo limite da conexão</string>
@@ -654,13 +654,13 @@ Deseja continuar?</string>
 <string name="feed_update_threshold_option_always_update">Atualizar sempre</string>
 <string name="feed_load_error">Erro ao carregar o feed</string>
 <string name="feed_load_error_account_info">Não foi possível carregar o feed de \'%s\'.</string>
-<string name="feed_load_error_terminated_new">A conta do autor foi encerrada.\nO Muzik QI Pro não poderá carregar este feed no futuro.\nQuer cancelar a inscrição neste canal?</string>
+<string name="feed_load_error_terminated_new">A conta do autor foi encerrada.\nO QPlay não poderá carregar este feed no futuro.\nQuer cancelar a inscrição neste canal?</string>
 <string name="feed_load_error_fast_unknown">O modo de feed rápido não fornece mais informações sobre isso.</string>
 <string name="feed_use_dedicated_fetch_method_title">Ativar feed RSS do YouTube</string>
 <string name="feed_use_dedicated_fetch_method_summary">Busca vídeos recentes, transmissões ao vivo e Shorts de um canal pelo feed RSS. Mais rápido que o método padrão.</string>
 <string name="feed_use_dedicated_fetch_method_enable_button">Ativar modo rápido</string>
 <string name="feed_use_dedicated_fetch_method_disable_button">Desativar modo rápido</string>
-<string name="feed_use_dedicated_fetch_method_help_text_new">Você acha que o carregamento do feed está lento demais\? Se sim, tente ativar o carregamento rápido (você pode alterar isso nas configurações ou pressionando o botão abaixo).\n\n\nO Muzik QI Pro oferece duas estratégias de carregamento de feeds:\n\n• Buscar o canal de inscrição inteiro, o que é lento, mas completo.\n\n• Usar um endpoint de serviço dedicado, que é rápido, mas geralmente incompleto.\n\n\nA diferença entre as duas é que a opção rápida geralmente não inclui algumas informações, como a duração ou o tipo do item (não é possível distinguir vídeos ao vivo dos normais) e pode retornar menos itens.\n\n\nO YouTube é um exemplo de serviço que oferece esse método rápido por meio do feed RSS.\n\n\nA escolha se resume ao que você prefere: velocidade ou informações precisas.</string>
+<string name="feed_use_dedicated_fetch_method_help_text_new">Você acha que o carregamento do feed está lento demais\? Se sim, tente ativar o carregamento rápido (você pode alterar isso nas configurações ou pressionando o botão abaixo).\n\n\nO QPlay oferece duas estratégias de carregamento de feeds:\n\n• Buscar o canal de inscrição inteiro, o que é lento, mas completo.\n\n• Usar um endpoint de serviço dedicado, que é rápido, mas geralmente incompleto.\n\n\nA diferença entre as duas é que a opção rápida geralmente não inclui algumas informações, como a duração ou o tipo do item (não é possível distinguir vídeos ao vivo dos normais) e pode retornar menos itens.\n\n\nO YouTube é um exemplo de serviço que oferece esse método rápido por meio do feed RSS.\n\n\nA escolha se resume ao que você prefere: velocidade ou informações precisas.</string>
 <string name="feed_toggle_show_played_items">Mostrar itens assistidos</string>
 <string name="sponsor_block">SponsorBlock</string>
 <string name="sponsor_block_category_sponsor">Patrocinador</string>
@@ -746,7 +746,7 @@ Deseja continuar?</string>
 <string name="sponsor_block_show_manual_skip_summary">Exibe na tela botões para pular ou não pular segmentos manualmente. Recomendamos ativar esta opção ao configurar categorias do SponsorBlock para pular manualmente.</string>
 <string name="sponsor_block_download_chapters_title">Adicionar capítulos aos downloads</string>
 <string name="sponsor_block_download_chapters_summary">Marcar segmentos do SponsorBlock como capítulos em vídeos do YouTube baixados (MP4 e WebM)</string>
-<string name="content_not_supported_new">Este conteúdo ainda não é compatível com o Muzik QI Pro.\n\nEsperamos que seja compatível em uma versão futura.</string>
+<string name="content_not_supported_new">Este conteúdo ainda não é compatível com o QPlay.\n\nEsperamos que seja compatível em uma versão futura.</string>
 <string name="detail_sub_channel_thumbnail_view_description">Miniatura do avatar do canal</string>
 <string name="channel_created_by">Criado por %s</string>
 <string name="video_detail_by">Por %s</string>
@@ -762,11 +762,11 @@ Deseja continuar?</string>
 \nInstale um gerenciador de arquivos compatível com o Storage Access Framework</string>
 <string name="georestricted_content">Este conteúdo não está disponível no seu país.</string>
 <string name="private_content_new">Este conteúdo é privado.</string>
-<string name="youtube_music_premium_content_new">Este vídeo está disponível apenas para membros do YouTube Music Premium, então não pode ser reproduzido por streaming nem baixado pelo Muzik QI Pro.</string>
+<string name="youtube_music_premium_content_new">Este vídeo está disponível apenas para membros do YouTube Music Premium, então não pode ser reproduzido por streaming nem baixado pelo QPlay.</string>
 <string name="live_not_started">A transmissão ao vivo ainda não começou.</string>
 <string name="account_terminated">Conta encerrada</string>
 <string name="service_provides_reason">%s informa o seguinte motivo:</string>
-<string name="paid_content_new">Este conteúdo está disponível apenas para usuários que pagaram, então não pode ser reproduzido por streaming nem baixado pelo Muzik QI Pro.</string>
+<string name="paid_content_new">Este conteúdo está disponível apenas para usuários que pagaram, então não pode ser reproduzido por streaming nem baixado pelo QPlay.</string>
 <string name="featured">Em destaque</string>
 <string name="radio">Rádio</string>
 <string name="auto_device_theme_title">Automático (tema do dispositivo)</string>
@@ -922,13 +922,13 @@ Deseja continuar?</string>
 <string name="speeding_playback_title">Mantenha pressionado para acelerar a reprodução</string>
 <string name="view_on_github">Ver no GitHub</string>
 <string name="donation_dialog_title">Apoie o projeto</string>
-<string name="donation_dialog_message">Obrigado por usar o Muzik QI Pro! Se você acha o app útil, considere se tornar apoiador no Ko-Fi. Seu apoio é importante para mim e me ajuda a adicionar novos recursos incríveis. Toda contribuição conta! 😇</string>
+<string name="donation_dialog_message">Obrigado por usar o QPlay! Se você acha o app útil, considere se tornar apoiador no Ko-Fi. Seu apoio é importante para mim e me ajuda a adicionar novos recursos incríveis. Toda contribuição conta! 😇</string>
 <string name="fullscreen_gesture_control_summary">Use gestos para entrar ou sair da tela cheia. Desativa o controle da velocidade de reprodução por gestos</string>
 <string name="fullscreen_gesture_control_title">Controle por gestos na tela cheia</string>
-<string name="require_audio_focus_summary">Garanta que apenas o Muzik QI Pro reproduza áudio</string>
+<string name="require_audio_focus_summary">Garanta que apenas o QPlay reproduza áudio</string>
 <string name="require_audio_focus_title">Exigir foco de áudio</string>
 <string name="decoder_init_failure">Falha ao inicializar o decodificador</string>
-<string name="unable_to_decode_summary">Seu dispositivo não tem os decodificadores de hardware necessários, então não é possível reproduzir este vídeo no Muzik QI Pro.\nBaixe-o e reproduza-o no VLC.</string>
+<string name="unable_to_decode_summary">Seu dispositivo não tem os decodificadores de hardware necessários, então não é possível reproduzir este vídeo no QPlay.\nBaixe-o e reproduza-o no VLC.</string>
 <string name="settings_category_gestures_summary">Gestos</string>
 <string name="settings_category_bullet_comments_summary">Configurações de danmaku</string>
 <string name="settings_category_backup_title">Backup</string>
@@ -1083,7 +1083,7 @@ Deseja continuar?</string>
 <string name="import_soundcloud_subscriptions_title">Importar do SoundCloud</string>
 <string name="import_soundcloud_subscriptions_summary">Importar inscrições de um perfil do SoundCloud</string>
 <string name="clear_subscriptions_title">Limpar inscrições</string>
-<string name="clear_subscriptions_summary">Remover todos os canais inscritos do Muzik QI Pro</string>
+<string name="clear_subscriptions_summary">Remover todos os canais inscritos do QPlay</string>
 <string name="clear_subscriptions_confirmation">Limpar todas as inscrições? Esta ação não pode ser desfeita.</string>
 <string name="subscriptions_cleared">Inscrições removidas</string>
 <string name="fetch_subscription_details_title">Buscar detalhes dos canais?</string>
@@ -1203,9 +1203,9 @@ Deseja continuar?</string>
 <string name="title_most_played_ascending">Mais reproduzidos (menos reproduzidos primeiro)</string>
 <string name="plugins">Plugins</string>
 <string name="plugins_enable_title">Permitir plugins</string>
-<string name="plugins_enable_summary">Os plugins são baixados de repositórios de terceiros e executados com as mesmas permissões do Muzik QI Pro</string>
+<string name="plugins_enable_summary">Os plugins são baixados de repositórios de terceiros e executados com as mesmas permissões do QPlay</string>
 <string name="plugins_warning_title">Ativar plugins?</string>
-<string name="plugins_warning_message">Plugins são códigos baixados dos repositórios que você adiciona. Eles não são revisados pelo Muzik QI Pro nem pela loja de onde você instalou o Muzik QI Pro (como o F-Droid) e são executados com as mesmas permissões e acesso aos dados que o Muzik QI Pro, incluindo seus logins.
+<string name="plugins_warning_message">Plugins são códigos baixados dos repositórios que você adiciona. Eles não são revisados pelo QPlay nem pela loja de onde você instalou o QPlay (como o F-Droid) e são executados com as mesmas permissões e acesso aos dados que o QPlay, incluindo seus logins.
 
 Adicione somente repositórios em que você confia.</string>
 <string name="plugins_warning_accept">Ativar</string>
@@ -1223,12 +1223,12 @@ Adicione somente repositórios em que você confia.</string>
 <string name="plugin_installing">Instalando %s…</string>
 <string name="plugin_install_failed">Não foi possível instalar %1$s: %2$s</string>
 <string name="plugin_repository_failed">Não foi possível carregar %1$s: %2$s</string>
-<string name="plugin_restart_required">Reinicie o Muzik QI Pro para aplicar as alterações nos plugins</string>
+<string name="plugin_restart_required">Reinicie o QPlay para aplicar as alterações nos plugins</string>
 <string name="plugin_restart">Reiniciar</string>
 <string name="plugin_status_loaded">Versão %s</string>
 <string name="plugin_status_pending">Versão %s, ativa após reiniciar</string>
 <string name="plugin_status_error">Versão %1$s, falha ao carregar: %2$s</string>
-<string name="plugin_incompatible">Requer uma versão mais recente do Muzik QI Pro</string>
+<string name="plugin_incompatible">Requer uma versão mais recente do QPlay</string>
 <string name="plugin_key_changed">O plugin agora está assinado com uma chave diferente. Desinstale-o primeiro se confiar no novo publicador.</string>
 <string name="plugin_settings_title">Configurações de %s</string>
 <string name="plugin_uninstall_confirm">Desinstalar %s? Suas inscrições e seu histórico serão mantidos.</string>
@@ -1241,19 +1241,19 @@ Adicione somente repositórios em que você confia.</string>
 <string name="plugins_show_nsfw_title">Mostrar plugins NSFW</string>
 <string name="plugins_show_nsfw_summary">Listar plugins marcados como NSFW entre os disponíveis</string>
 <string name="plugin_installed_other_publisher">Publicado por outra pessoa. Desinstale %1$s antes de instalar este.</string>
-<string name="cast_to_pipepipe">Transmitir para o Muzik QI Pro</string>
-<string name="cast_searching">Procurando dispositivos Muzik QI Pro nesta rede…</string>
+<string name="cast_to_pipepipe">Transmitir para o QPlay</string>
+<string name="cast_searching">Procurando dispositivos QPlay nesta rede…</string>
 <string name="cast_enter_pin">Digite o código exibido em %1$s</string>
 <string name="cast_wrong_pin">Código incorreto</string>
-<string name="cast_locked">Muitos códigos incorretos. Reinicie o Muzik QI Pro no dispositivo que recebe a transmissão para tentar novamente.</string>
+<string name="cast_locked">Muitos códigos incorretos. Reinicie o QPlay no dispositivo que recebe a transmissão para tentar novamente.</string>
 <string name="cast_disconnect">Desconectar</string>
 <string name="cast_pairing_code_toast">%1$s quer transmitir para este dispositivo. Código de pareamento: %2$s</string>
-<string name="cast_receiver_title">Receber transmissões de outros dispositivos Muzik QI Pro</string>
-<string name="cast_receiver_summary">Mantém um serviço de escuta na rede local enquanto o Muzik QI Pro está aberto, o que consome bateria. Ativado por padrão em TVs.</string>
+<string name="cast_receiver_title">Receber transmissões de outros dispositivos QPlay</string>
+<string name="cast_receiver_summary">Mantém um serviço de escuta na rede local enquanto o QPlay está aberto, o que consome bateria. Ativado por padrão em TVs.</string>
 <string name="cast_plugin_missing">%2$s não tem o plugin %1$s instalado, então não pode reproduzir este vídeo.</string>
 <string name="cast_service_unsupported">%1$s não é compatível com o serviço deste vídeo\'s.</string>
 <string name="cast_play_failed">%1$s não conseguiu carregar este vídeo.</string>
-<string name="cast_remote_menu">Controle remoto do Muzik QI Pro</string>
+<string name="cast_remote_menu">Controle remoto do QPlay</string>
 <string name="cast_reconnect">Reconectar</string>
 <string name="cast_reconnecting">Reconectando…</string>
 <string name="cast_disconnected">Desconectado</string>
@@ -1288,12 +1288,12 @@ Adicione somente repositórios em que você confia.</string>
 <item quantity="other">%d playlists</item>
 </plurals>
 <string name="logout_keep_webview_session_title">Manter sessão no site ao sair</string>
-<string name="logout_keep_webview_session_summary">Sair remove a conta apenas do Muzik QI Pro e mantém a sessão no site, agilizando o próximo login</string>
+<string name="logout_keep_webview_session_summary">Sair remove a conta apenas do QPlay e mantém a sessão no site, agilizando o próximo login</string>
 <string name="login_expired_toast">Seu login em %1$s expirou. Você saiu da conta</string>
 <string name="error_report_plugin_button">Informar o autor do plugin</string>
 <string name="error_report_plugin_title">Falha no plugin</string>
-<string name="error_report_plugin_message">Esta falha é causada pelo plugin %1$s, portanto não é um problema do Muzik QI Pro. Informe o problema em %2$s</string>
-<string name="error_report_plugin_no_tracker">Esta falha é causada pelo plugin %1$s, portanto não é um problema do Muzik QI Pro. O plugin não informa um rastreador de problemas; copie o relatório e envie-o ao autor, %2$s.</string>
+<string name="error_report_plugin_message">Esta falha é causada pelo plugin %1$s, portanto não é um problema do QPlay. Informe o problema em %2$s</string>
+<string name="error_report_plugin_no_tracker">Esta falha é causada pelo plugin %1$s, portanto não é um problema do QPlay. O plugin não informa um rastreador de problemas; copie o relatório e envie-o ao autor, %2$s.</string>
 <string name="error_report_plugin_open">Abrir rastreador de problemas</string>
 <string name="anti_bot_hint">%1$s está limitando as solicitações da sua rede. Tente novamente mais tarde ou mude de rede.</string>
 <string name="anti_bot_login_hint">%1$s sinalizou solicitações da sua rede como incomuns. Faça login para continuar ou tente novamente mais tarde.</string>

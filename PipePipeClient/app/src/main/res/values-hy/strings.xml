@@ -80,7 +80,7 @@
         <item quantity="other">%d րոպե</item>
     </plurals>
     <string name="feed_groups_header_title">Ալիքների խմբեր</string>
-    <string name="app_update_notification_content_title">Muzik QI Pro֊ի նոր թարմացում է հասանելի</string>
+    <string name="app_update_notification_content_title">QPlay֊ի նոր թարմացում է հասանելի</string>
     <string name="list">Ցանկ</string>
     <string name="never">Երբեք</string>
     <string name="minimize_on_exit_none_description">Ոչինչ</string>
@@ -117,7 +117,7 @@
     <string name="fragment_feed_title">Ինչ կա֊չկա</string>
     <string name="remove_watched">Հեռացնել դիտվածները</string>
     <string name="video">Տեսանյութ</string>
-    <string name="notification_channel_name">Muzik QI Pro ծանուցում</string>
+    <string name="notification_channel_name">QPlay ծանուցում</string>
     <string name="just_once">Մեկ անգամ</string>
     <string name="always">Միշտ</string>
     <string name="download_dialog_title">Բեռնել</string>

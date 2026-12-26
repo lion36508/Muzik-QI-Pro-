@@ -58,7 +58,7 @@
     <string name="msg_name">Názov súboru</string>
     <string name="msg_threads">Vlákna</string>
     <string name="msg_error">Chyba</string>
-    <string name="msg_running">Muzik QI Pro Preberanie</string>
+    <string name="msg_running">QPlay Preberanie</string>
     <string name="msg_running_detail">Dotykom zobraziť detaily</string>
     <string name="msg_wait">Čakajte prosím…</string>
     <string name="msg_copied">Skopírované do schránky</string>
@@ -99,17 +99,17 @@
     <string name="enable_watch_history_summary">Ukladať históriu pozretých videí</string>
     <string name="resume_on_audio_focus_gain_title">Pokračovať v prehrávaní</string>
     <string name="resume_on_audio_focus_gain_summary">Pokračovať po prerušeniach (napr. telefonát)</string>
-    <string name="notification_channel_name">Muzik QI Pro oznámenia</string>
-    <string name="notification_channel_description">Notifikácie Muzik QI Pro prehrávača</string>
+    <string name="notification_channel_name">QPlay oznámenia</string>
+    <string name="notification_channel_description">Notifikácie QPlay prehrávača</string>
     <string name="settings_category_downloads_title">Preberanie</string>
     <string name="settings_file_charset_title">Povolené znaky v názvoch súborov</string>
     <string name="charset_letters_and_digits">Písmená a číslice</string>
     <string name="charset_most_special_characters">Väčšina špeciálnych znakov</string>
-    <string name="title_activity_about">O Muzik QI Pro</string>
+    <string name="title_activity_about">O QPlay</string>
     <string name="tab_about">O</string>
     <string name="app_description">Ľahké prehrávanie na Androide.</string>
     <string name="view_on_github">Pozrieť na GitHube</string>
-    <string name="app_license_title">Licencia Muzik QI Pro</string>
+    <string name="app_license_title">Licencia QPlay</string>
     <string name="contribution_encouragement">Či už máte nápady, prekladáte, spravíte zmenu dizajnu, čistenie kódu alebo skutočné ťažké zmeny v kóde, pomoc je vždy vítaná. Čím viac, tým lepšie!</string>
     <string name="contribution_title">Zapojiť sa</string>
     <string name="title_activity_history">História</string>
@@ -165,9 +165,9 @@
     <string name="dismiss">Zrušiť</string>
     <string name="rename">Premenovať</string>
     <string name="donation_title">Prispieť</string>
-    <string name="donation_encouragement">Aplikácia Muzik QI Pro je vyvíjaná dobrovoľníkmi v ich voľnom čase snažiac sa vám priniesť najlepší zážitok z appky, ak sa vám páči, odmeňte vývojárov aby mohli Muzik QI Pro naďalej vylepšovať napríklad pri šálke dobrej kávy.</string>
+    <string name="donation_encouragement">Aplikácia QPlay je vyvíjaná dobrovoľníkmi v ich voľnom čase snažiac sa vám priniesť najlepší zážitok z appky, ak sa vám páči, odmeňte vývojárov aby mohli QPlay naďalej vylepšovať napríklad pri šálke dobrej kávy.</string>
     <string name="website_title">Webstránka</string>
-    <string name="website_encouragement">Pre viac informácií a noviniek navštívte webstránku Muzik QI Pro.</string>
+    <string name="website_encouragement">Pre viac informácií a noviniek navštívte webstránku QPlay.</string>
     <string name="delete_item_search_history">Chcete odstrániť túto položku z histórie vyhľadávania?</string>
     <string name="title_last_played">Naposledy prehrávané</string>
     <string name="title_most_played">Najprehrávanejšie</string>
@@ -259,7 +259,7 @@
 \n4. Kliknite na \"Ďalší krok\" a potom na \"Vytvoriť export\"
 \n5. Po chvíli sa objaví tlačidlo s nápisom \"Stiahnuť\"
 \n6. Kliknite na IMPORT ZO SÚBORU a zvoľte stiahnutý zip súbor
-\n7. Ak import zip súbory zlyhá. Stiahnutý súbor otvorte a extrahujte .csv súbor (nachádza sa v \"/Takeout/YouTube a YouTube Music/odbery/\"), tento súbor importujte do Muzik QI Pro</string>
+\n7. Ak import zip súbory zlyhá. Stiahnutý súbor otvorte a extrahujte .csv súbor (nachádza sa v \"/Takeout/YouTube a YouTube Music/odbery/\"), tento súbor importujte do QPlay</string>
     <string name="import_soundcloud_instructions">Importovať SoundCloud profil zadaním URL adresy alebo vášho ID:
 \n
 \n1. Prepnite režim na \"desktop\" (web nie je dostupný pre mobilné zariadenia)
@@ -283,11 +283,11 @@
     <string name="delete_search_history_alert">Vymazať celú históriu vyhľadávania\?</string>
     <string name="search_history_deleted">História vyhľadávaní bola vymazaná</string>
     <string name="one_item_deleted">1 položka bola vymazaná.</string>
-    <string name="privacy_policy_title">Ochrana osobných údajov v Muzik QI Pro</string>
-    <string name="privacy_policy_encouragement">Muzik QI Pro projekt berie vaše súkromie vážne. Preto aplikácia nezhromažďuje žiadne údaje bez vášho súhlasu.
-\nMuzik QI Pro v ochrane súkromia podrobne vysvetľuje, aké údaje budú odoslané a uložené pri hlásení o páde.</string>
+    <string name="privacy_policy_title">Ochrana osobných údajov v QPlay</string>
+    <string name="privacy_policy_encouragement">QPlay projekt berie vaše súkromie vážne. Preto aplikácia nezhromažďuje žiadne údaje bez vášho súhlasu.
+\nQPlay v ochrane súkromia podrobne vysvetľuje, aké údaje budú odoslané a uložené pri hlásení o páde.</string>
     <string name="import_settings">Chcete zároveň importovať aj nastavenia?</string>
-    <string name="start_accept_privacy_policy">V súlade s Európskym Všeobecným Nariadením o Ochrane Údajov (GDPR), chceme upriamiť Vašu pozornosť na zmluvu o ochrane osobných údajov v Muzik QI Pro. Starostlivo si ju prečítajte.
+    <string name="start_accept_privacy_policy">V súlade s Európskym Všeobecným Nariadením o Ochrane Údajov (GDPR), chceme upriamiť Vašu pozornosť na zmluvu o ochrane osobných údajov v QPlay. Starostlivo si ju prečítajte.
 \nMusíte ju prijať pred nahlásením chyby.</string>
     <string name="limit_data_usage_none_description">Bez limitu</string>
     <string name="limit_mobile_data_usage_title">Limitovať rozlíšenie pri použití mobilných dát</string>
@@ -313,7 +313,7 @@
     <string name="events">Udalosti</string>
     <string name="file_deleted">Súbor vymazaný</string>
     <string name="app_update_notification_channel_name">Oznámenie o aktualizácii aplikácie</string>
-    <string name="app_update_notification_channel_description">Upozornenia na novú verziu Muzik QI Pro</string>
+    <string name="app_update_notification_channel_description">Upozornenia na novú verziu QPlay</string>
     <string name="download_to_sdcard_error_title">Externé úložisko je nedostupné</string>
     <string name="download_to_sdcard_error_message">Sťahovanie na externú SD kartu nie je možné. Obnoviť umiestnenie priečinka na sťahovanie\?</string>
     <string name="saved_tabs_invalid_json">Chyba pri načítavaní uložených kariet, použijú sa predvolené</string>
@@ -328,7 +328,7 @@
     <string name="list">Zoznam</string>
     <string name="grid">Mriežka</string>
     <string name="auto">Auto</string>
-    <string name="app_update_notification_content_title">Aktualizácia Muzik QI Pro je k dispozícii!</string>
+    <string name="app_update_notification_content_title">Aktualizácia QPlay je k dispozícii!</string>
     <string name="app_update_notification_content_text">Ťuknite a stiahnite</string>
     <string name="missions_header_finished">Ukončené</string>
     <string name="missions_header_pending">Vo fronte</string>
@@ -369,7 +369,7 @@
     <string name="missing_file">Súbor bol presunutý alebo odstránený</string>
     <string name="overwrite_failed">súbor nemožno prepísať</string>
     <string name="download_already_pending">Súbor s rovnakým názvom už čaká na stiahnutie</string>
-    <string name="error_postprocessing_stopped">Muzik QI Pro bol ukončený počas spracovávania súboru</string>
+    <string name="error_postprocessing_stopped">QPlay bol ukončený počas spracovávania súboru</string>
     <string name="error_insufficient_storage">Máš plnú pamäť</string>
     <string name="error_progress_lost">Nemožno pokračovať, súbor bol vymazaný</string>
     <string name="error_timeout">Spojenie vypršalo</string>
@@ -471,7 +471,7 @@
     <string name="feed_use_dedicated_fetch_method_disable_button">Zakázať rýchly režim</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Myslíte si, že načítavanie informačného kanála je príliš pomalé\? Ak áno, skúste povoliť rýchle načítanie (môžete ho zmeniť v nastaveniach alebo stlačením tlačidla nižšie).
 \n
-\nMuzik QI Pro ponúka dve stratégie načítania informačného kanála:
+\nQPlay ponúka dve stratégie načítania informačného kanála:
 \n• Načítava sa celý kanál prihlásenia na odber, ktorý je pomalý, ale úplný.
 \n• Používanie vyhradeného koncového bodu služby, ktorý je rýchly, ale zvyčajne nie je kompletný.
 \n
@@ -531,7 +531,7 @@
     <string name="show_memory_leaks">Zobraziť memory leaks</string>
     <string name="enqueued">Zaradené do poradia</string>
     <string name="enqueue_stream">Zaradiť do poradia</string>
-    <string name="clear_cookie_summary">Vymazať cookies, ktoré Muzik QI Pro ukladá, keď vyriešite reCAPTCHA</string>
+    <string name="clear_cookie_summary">Vymazať cookies, ktoré QPlay ukladá, keď vyriešite reCAPTCHA</string>
     <string name="recaptcha_cookies_cleared">reCAPTCHA cookies boli vymazané</string>
     <string name="clear_cookie_title">Vymazať cookies reCAPTCHA</string>
     <string name="notification_colorize_summary">Nechajte Android, aby prispôsobil farbu upozornenia podľa hlavnej farby v miniatúre (nemusí to fungovať na všetkých zariadeniach)</string>
@@ -550,14 +550,14 @@
     <string name="comments_tab_description">Komentáre</string>
     <string name="open_with">Otvoriť s</string>
     <string name="no_app_to_open_intent">Aplikácia na otvorenie súboru nie je nainštalovaná</string>
-    <string name="paid_content">Tento obsah je k dispozícii iba platiacim používateľom, preto ho Muzik QI Pro nemôže streamovať ani sťahovať.</string>
-    <string name="youtube_music_premium_content">Toto video je k dispozícii iba členom služby YouTube Music Premium, preto ho Muzik QI Pro nemôže streamovať ani sťahovať.</string>
-    <string name="private_content">Toto je privátny obsah a preto ho Muzik QI Pro nemôže prehrávať ani sťahovať.</string>
-    <string name="soundcloud_go_plus_content">Táto skladba je typu SoundCloud Go+, pre vašu krajinu je tento typ zakázaný a preto ju Muzik QI Pro nemôže streamovať ani sťahovať.</string>
+    <string name="paid_content">Tento obsah je k dispozícii iba platiacim používateľom, preto ho QPlay nemôže streamovať ani sťahovať.</string>
+    <string name="youtube_music_premium_content">Toto video je k dispozícii iba členom služby YouTube Music Premium, preto ho QPlay nemôže streamovať ani sťahovať.</string>
+    <string name="private_content">Toto je privátny obsah a preto ho QPlay nemôže prehrávať ani sťahovať.</string>
+    <string name="soundcloud_go_plus_content">Táto skladba je typu SoundCloud Go+, pre vašu krajinu je tento typ zakázaný a preto ju QPlay nemôže streamovať ani sťahovať.</string>
     <string name="georestricted_content">Tento obsah nie je vo vašej krajine k dispozícii.</string>
     <string name="crash_the_app">Vynútiť zastavenie</string>
     <string name="restricted_video_no_stream">Toto video je vekovo obmedzené.
-\nMuzik QI Pro ho nemôže prehrať z dôvodu nových pravidiel služby YouTube pre videá s vekovým obmedzením.</string>
+\nQPlay ho nemôže prehrať z dôvodu nových pravidiel služby YouTube pre videá s vekovým obmedzením.</string>
     <string name="download_has_started">Sťahovanie začalo</string>
     <string name="select_night_theme_toast">Dolu si môžete vybrať svoju obľúbenú nočnú tému</string>
     <string name="night_theme_summary">Vyberte si svoju obľúbenú nočnú tému — %s</string>
@@ -588,7 +588,7 @@
     <string name="account_terminated">Účet bol zrušený</string>
     <string name="feed_load_error_fast_unknown">Tento rýchly režim neposkytuje viac informácií.</string>
     <string name="feed_load_error_terminated">Účet autora bol zrušený.
-\nPreto ho Muzik QI Pro nebude môcť v budúcnosti načítať.
+\nPreto ho QPlay nebude môcť v budúcnosti načítať.
 \nChcete sa odhlásiť z odberu tohto kanála\?</string>
     <string name="feed_load_error_account_info">Nemožno načítať informačný kanál \'%s\'.</string>
     <string name="feed_load_error">Chyba pri načítaní kanála</string>
@@ -639,7 +639,7 @@
     <string name="crash_the_player">Zlyhanie prehrávača</string>
     <string name="error_report_channel_name">Nahlásenie chyby</string>
     <string name="error_report_channel_description">Hlásenie chýb</string>
-    <string name="error_report_notification_title">V Muzik QI Pro sa vyskytla chyba, klepnutím ju nahláste</string>
+    <string name="error_report_notification_title">V QPlay sa vyskytla chyba, klepnutím ju nahláste</string>
     <string name="error_report_notification_toast">Vyskytla sa chyba, pozrite si upozornenie</string>
     <string name="show_crash_the_player_summary">Zobrazí možnosť zlyhania pri používaní prehrávača</string>
     <string name="show_error_snackbar">Zobraziť krátke oznámenie chyby</string>

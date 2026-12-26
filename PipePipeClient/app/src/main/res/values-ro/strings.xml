@@ -166,10 +166,10 @@
     <string name="just_once">Doar o dată</string>
     <string name="file">Fișier</string>
     <string name="notifications">Notificări</string>
-    <string name="notification_channel_name">Notificare Muzik QI Pro</string>
-    <string name="notification_channel_description">Notificări pentru playerul Muzik QI Pro</string>
+    <string name="notification_channel_name">Notificare QPlay</string>
+    <string name="notification_channel_description">Notificări pentru playerul QPlay</string>
     <string name="app_update_notification_channel_name">Notificare actualizare aplicație</string>
-    <string name="app_update_notification_channel_description_new">Notificări pentru versiunile noi Muzik QI Pro</string>
+    <string name="app_update_notification_channel_description_new">Notificări pentru versiunile noi QPlay</string>
     <string name="hash_channel_name">Notificare hash video</string>
     <string name="hash_channel_description">Notificări pentru progresul calculării hash-ului video</string>
     <string name="streams_notification_channel_name">Fluxuri noi</string>
@@ -186,7 +186,7 @@
     <string name="recaptcha_cookies_cleared">Cookie-urile reCAPTCHA au fost șterse</string>
     <string name="import_data_summary">Suprascrie istoricul, abonamentele, listele de redare și (opțional) setările curente</string>
     <string name="export_data_summary">Exportă istoricul, abonamentele, listele de redare și setările</string>
-    <string name="clear_cookie_summary_new">Șterge cookie-urile pe care Muzik QI Pro le stochează când rezolvați un reCAPTCHA</string>
+    <string name="clear_cookie_summary_new">Șterge cookie-urile pe care QPlay le stochează când rezolvați un reCAPTCHA</string>
     <string name="clear_views_history_title">Șterge istoricul vizionărilor</string>
     <string name="clear_views_history_summary">Șterge istoricul fluxurilor redate și pozițiile de redare</string>
     <string name="delete_view_history_alert">Ștergeți întregul istoric al vizionărilor?</string>
@@ -226,7 +226,7 @@
     <string name="restore_defaults">Restaurează valorile implicite</string>
     <string name="restore_defaults_confirmation">Doriți să restaurați valorile implicite?</string>
     <string name="permission_display_over_apps">Acordați permisiunea de a afișa peste alte aplicații</string>
-    <string name="error_report_notification_title_new">Muzik QI Pro a întâmpinat o eroare; atingeți pentru a o raporta</string>
+    <string name="error_report_notification_title_new">QPlay a întâmpinat o eroare; atingeți pentru a o raporta</string>
     <string name="error_report_notification_toast">A apărut o eroare; consultați notificarea</string>
     <string name="sorry_string">Ne pare rău, acest lucru nu ar fi trebuit să se întâmple.</string>
     <string name="error_report_button_text">Raportați această eroare prin e-mail</string>
@@ -307,7 +307,7 @@
     <string name="msg_name">Nume fișier</string>
     <string name="msg_threads">Fire de execuție</string>
     <string name="msg_error">Eroare</string>
-    <string name="msg_running_new">Muzik QI Pro descarcă</string>
+    <string name="msg_running_new">QPlay descarcă</string>
     <string name="msg_running_detail">Atingeți pentru detalii</string>
     <string name="msg_calculating_hash">Se calculează hash-ul</string>
     <string name="msg_wait">Vă rugăm să așteptați…</string>
@@ -324,7 +324,7 @@
     <string name="charset_letters_and_digits">Litere și cifre</string>
     <string name="charset_most_special_characters">Majoritatea caracterelor speciale</string>
     <string name="toast_no_player">Nu este instalată nicio aplicație pentru a reda acest fișier</string>
-    <string name="title_activity_about_new">Despre Muzik QI Pro</string>
+    <string name="title_activity_about_new">Despre QPlay</string>
     <string name="tab_about">Despre</string>
     <string name="app_description_new">O aplicație Android FLOSS care vă permite să navigați liber pe YouTube, NicoNico și BiliBili</string>
     <string name="contribution_title">Contribuiți</string>
@@ -508,8 +508,8 @@
     <string name="high_quality_larger">Calitate înaltă (mai mare)</string>
     <string name="low_quality_smaller">Calitate scăzută (mai mică)</string>
     <string name="dont_show">Nu afișa</string>
-    <string name="app_update_unavailable_toast">Rulați cea mai recentă versiune Muzik QI Pro</string>
-    <string name="app_update_notification_content_title_new">Este disponibilă o actualizare Muzik QI Pro!</string>
+    <string name="app_update_unavailable_toast">Rulați cea mai recentă versiune QPlay</string>
+    <string name="app_update_notification_content_title_new">Este disponibilă o actualizare QPlay!</string>
     <string name="app_update_notification_content_text">Atingeți pentru a descărca</string>
     <string name="missions_header_finished">Finalizat</string>
     <string name="missions_header_pending">În așteptare</string>
@@ -543,7 +543,7 @@
     <string name="error_http_unsupported_range">Serverul nu acceptă descărcări cu mai multe fire; reîncercați cu @string/msg_threads = 1</string>
     <string name="error_http_not_found">Nu a fost găsit</string>
     <string name="error_postprocessing_failed">Post-procesarea a eșuat</string>
-    <string name="error_postprocessing_stopped_new">Muzik QI Pro s-a închis în timp ce lucra la fișier</string>
+    <string name="error_postprocessing_stopped_new">QPlay s-a închis în timp ce lucra la fișier</string>
     <string name="error_insufficient_storage">Nu mai este spațiu pe dispozitiv</string>
     <string name="error_progress_lost">Progresul a fost pierdut deoarece fișierul a fost șters</string>
     <string name="error_timeout">Conexiunea a expirat</string>
@@ -633,13 +633,13 @@
     <string name="feed_update_threshold_option_always_update">Actualizează întotdeauna</string>
     <string name="feed_load_error">Eroare la încărcarea fluxului</string>
     <string name="feed_load_error_account_info">Nu s-a putut încărca fluxul pentru „%s”.</string>
-    <string name="feed_load_error_terminated_new">Contul autorului a fost închis.\nMuzik QI Pro nu va mai putea încărca acest flux în viitor.\nDoriți să vă dezabonați de la acest canal?</string>
+    <string name="feed_load_error_terminated_new">Contul autorului a fost închis.\nQPlay nu va mai putea încărca acest flux în viitor.\nDoriți să vă dezabonați de la acest canal?</string>
     <string name="feed_load_error_fast_unknown">Modul rapid de flux nu oferă mai multe informații despre aceasta.</string>
     <string name="feed_use_dedicated_fetch_method_enable_button">Activează modul rapid</string>
     <string name="feed_use_dedicated_fetch_method_disable_button">Dezactivează modul rapid</string>
     <string name="feed_use_dedicated_fetch_method_help_text_new">Considerați că încărcarea fluxului este prea lentă? Dacă da, încercați să activați încărcarea rapidă (o puteți modifica din setări sau apăsând butonul de mai jos).
         \n
-        \nMuzik QI Pro oferă două strategii de încărcare a fluxului:
+        \nQPlay oferă două strategii de încărcare a fluxului:
         \n• Preluarea întregului canal al abonamentului, ceea ce este lent, dar complet.
         \n• Folosirea unui endpoint dedicat al serviciului, ceea ce este rapid, dar de obicei incomplet.
         \n
@@ -735,7 +735,7 @@
     <string name="sponsor_block_manual_skip_button">Omite</string>
     <string name="sponsor_block_show_manual_skip_title">Afișează butoanele manuale</string>
     <string name="sponsor_block_show_manual_skip_summary">Afișează butoane pe ecran pentru a omite/anula manual omiterea segmentelor. Se recomandă activarea acestei opțiuni când configurați categoriile SponsorBlock pentru omitere manuală.</string>
-    <string name="content_not_supported_new">Acest conținut nu este încă acceptat de Muzik QI Pro.
+    <string name="content_not_supported_new">Acest conținut nu este încă acceptat de QPlay.
         \n
         \nSperăm că va fi acceptat într-o versiune viitoare.</string>
     <string name="detail_sub_channel_thumbnail_view_description">Miniatura avatarului canalului</string>
@@ -752,11 +752,11 @@
     <string name="no_appropriate_file_manager_message_android_10">Nu a fost găsit un manager de fișiere potrivit pentru această acțiune.
         \nVă rugăm să instalați un manager de fișiere compatibil cu Storage Access Framework</string>
     <string name="georestricted_content">Acest conținut nu este disponibil în țara dvs.</string>
-    <string name="youtube_music_premium_content_new">Acest videoclip este disponibil doar membrilor YouTube Music Premium, deci nu poate fi redat în flux sau descărcat de Muzik QI Pro.</string>
+    <string name="youtube_music_premium_content_new">Acest videoclip este disponibil doar membrilor YouTube Music Premium, deci nu poate fi redat în flux sau descărcat de QPlay.</string>
     <string name="live_not_started">Transmisiunea live nu a început încă.</string>
     <string name="account_terminated">Cont închis</string>
     <string name="service_provides_reason">%s oferă acest motiv:</string>
-    <string name="paid_content_new">Acest conținut este disponibil doar utilizatorilor care au plătit, deci nu poate fi redat în flux sau descărcat de Muzik QI Pro.</string>
+    <string name="paid_content_new">Acest conținut este disponibil doar utilizatorilor care au plătit, deci nu poate fi redat în flux sau descărcat de QPlay.</string>
     <string name="featured">Evidențiate</string>
     <string name="radio">Radio</string>
     <string name="auto_device_theme_title">Automat (tema dispozitivului)</string>
@@ -943,13 +943,13 @@
     <string name="speeding_playback_title">Țineți apăsat pentru a accelera redarea</string>
     <string name="view_on_github">Vizualizați pe GitHub</string>
     <string name="donation_dialog_title">Susțineți proiectul</string>
-    <string name="donation_dialog_message">Vă mulțumim că folosiți Muzik QI Pro! Dacă vă este util, luați în considerare să deveniți susținător pe Ko-fi. Sprijinul dvs. este important pentru mine și mă ajută să adaug funcții noi interesante. Orice contribuție contează! 😇</string>
+    <string name="donation_dialog_message">Vă mulțumim că folosiți QPlay! Dacă vă este util, luați în considerare să deveniți susținător pe Ko-fi. Sprijinul dvs. este important pentru mine și mă ajută să adaug funcții noi interesante. Orice contribuție contează! 😇</string>
     <string name="fullscreen_gesture_control_summary">Folosiți gesturi pentru a intra/ieși din ecranul complet. Dezactivează controlul vitezei de redare prin gesturi</string>
     <string name="fullscreen_gesture_control_title">Controlul ecranului complet prin gesturi</string>
-    <string name="require_audio_focus_summary">Asigurați-vă că doar Muzik QI Pro redă audio</string>
+    <string name="require_audio_focus_summary">Asigurați-vă că doar QPlay redă audio</string>
     <string name="require_audio_focus_title">Solicită focus audio</string>
     <string name="decoder_init_failure">Inițializarea decodorului a eșuat</string>
-    <string name="unable_to_decode_summary">Dispozitivul dvs. nu are decodoarele hardware necesare, deci nu puteți reda acest videoclip în Muzik QI Pro.
+    <string name="unable_to_decode_summary">Dispozitivul dvs. nu are decodoarele hardware necesare, deci nu puteți reda acest videoclip în QPlay.
         \nVă rugăm să îl descărcați și să îl redați în VLC.</string>
     <string name="settings_category_gestures_summary">Gesturi</string>
     <string name="settings_category_bullet_comments_summary">Setări danmaku</string>
@@ -1112,7 +1112,7 @@
     <string name="import_soundcloud_subscriptions_title">Importă din SoundCloud</string>
     <string name="import_soundcloud_subscriptions_summary">Importă abonamente dintr-un profil SoundCloud</string>
     <string name="clear_subscriptions_title">Șterge abonamentele</string>
-    <string name="clear_subscriptions_summary">Elimină toate canalele abonate din Muzik QI Pro</string>
+    <string name="clear_subscriptions_summary">Elimină toate canalele abonate din QPlay</string>
     <string name="clear_subscriptions_confirmation">Ștergeți toate abonamentele? Această acțiune nu poate fi anulată.</string>
     <string name="subscriptions_cleared">Abonamentele au fost șterse</string>
     <string name="fetch_subscription_details_title">Preluați detaliile canalelor?</string>

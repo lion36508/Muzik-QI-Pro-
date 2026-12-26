@@ -76,8 +76,8 @@
     <string name="settings_category_history_title">Historik och cacheminne</string>
     <string name="undo">Ångra</string>
     <string name="play_all">Spela upp alla</string>
-    <string name="notification_channel_name">Aviseringar för Muzik QI Pro</string>
-    <string name="notification_channel_description">Aviseringar för Muzik QI Pros spelare</string>
+    <string name="notification_channel_name">Aviseringar för QPlay</string>
+    <string name="notification_channel_description">Aviseringar för QPlays spelare</string>
     <string name="unknown_content">[Okänd]</string>
     <string name="youtube_signature_deobfuscation_error">Det gick inte att avkoda videoadressens signatur</string>
     <string name="player_stream_failure">Det gick inte att spela upp den här strömmen</string>
@@ -118,7 +118,7 @@
     <string name="msg_name">Filnamn</string>
     <string name="msg_threads">Trådar</string>
     <string name="msg_error">Fel</string>
-    <string name="msg_running">Muzik QI Pro-hämtning</string>
+    <string name="msg_running">QPlay-hämtning</string>
     <string name="msg_running_detail">Tryck för mer information</string>
     <string name="msg_wait">Vänta…</string>
     <string name="msg_copied">Kopierat till urklipp</string>
@@ -129,11 +129,11 @@
     <string name="settings_file_charset_title">Tillåtna tecken i filnamn</string>
     <string name="charset_letters_and_digits">Bokstäver och siffror</string>
     <string name="charset_most_special_characters">De flesta specialtecken</string>
-    <string name="title_activity_about">Om Muzik QI Pro</string>
+    <string name="title_activity_about">Om QPlay</string>
     <string name="tab_about">Om</string>
     <string name="app_description">Öppen och enkel Android-app för mediastreaming.</string>
     <string name="view_on_github">Visa på GitHub</string>
-    <string name="app_license_title">Muzik QI Pros licens</string>
+    <string name="app_license_title">QPlays licens</string>
     <string name="contribution_encouragement">Oavsett om du vill bidra med översättningar, designändringar, kodstädning eller större kodändringar är din hjälp alltid välkommen. Ju mer vi gör, desto bättre blir appen!</string>
     <string name="contribution_title">Bidra</string>
     <string name="title_activity_history">Historik</string>
@@ -156,9 +156,9 @@
     <string name="start_here_on_background">Börja spela upp i bakgrunden</string>
     <string name="start_here_on_popup">Börja spela upp i ett popupfönster</string>
     <string name="donation_title">Donera</string>
-    <string name="donation_encouragement">Muzik QI Pro utvecklas av frivilliga som spenderar sin fritid på att ge dig den bästa användarupplevelsen. Nu är det tid att ge tillbaka för att säkerställa att utvecklarna kan göra Muzik QI Pro ännu bättre medan de njuter av en kopp kaffe.</string>
+    <string name="donation_encouragement">QPlay utvecklas av frivilliga som spenderar sin fritid på att ge dig den bästa användarupplevelsen. Nu är det tid att ge tillbaka för att säkerställa att utvecklarna kan göra QPlay ännu bättre medan de njuter av en kopp kaffe.</string>
     <string name="website_title">Webbplats</string>
-    <string name="website_encouragement">För att få mer information och de senaste nyheterna om Muzik QI Pro, besök vår webbplats.</string>
+    <string name="website_encouragement">För att få mer information och de senaste nyheterna om QPlay, besök vår webbplats.</string>
     <string name="show_info">Visa info</string>
     <string name="tab_bookmarks">Bokmärkta spellistor</string>
     <string name="controls_add_to_playlist_title">Lägg till i</string>
@@ -213,9 +213,9 @@
     <string name="rename">Byt namn</string>
     <string name="one_item_deleted">1 objekt borttaget.</string>
     <string name="toast_no_player">Ingen app som kan spela upp filen är installerad</string>
-    <string name="privacy_policy_title">Muzik QI Pros sekretesspolicy</string>
-    <string name="privacy_policy_encouragement">Muzik QI Pro-projektet tar din integritet på största allvar. Appen samlar därför inte in några uppgifter utan ditt medgivande.
-\nMuzik QI Pros sekretesspolicy förklarar i detalj vad för data som skickas och lagras när du skickar en kraschrapport.</string>
+    <string name="privacy_policy_title">QPlays sekretesspolicy</string>
+    <string name="privacy_policy_encouragement">QPlay-projektet tar din integritet på största allvar. Appen samlar därför inte in några uppgifter utan ditt medgivande.
+\nQPlays sekretesspolicy förklarar i detalj vad för data som skickas och lagras när du skickar en kraschrapport.</string>
     <string name="title_last_played">Senast uppspelade</string>
     <string name="title_most_played">Mest uppspelade</string>
     <string name="export_complete_toast">Exporterad</string>
@@ -275,7 +275,7 @@
     <string name="skip_silence_checkbox">Spola framåt under tystnad</string>
     <string name="playback_step">Steg</string>
     <string name="playback_reset">Återställ</string>
-    <string name="start_accept_privacy_policy">För att uppfylla den Europeiska dataskyddsförordningen (GDPR), uppmärksammar vi härmed Muzik QI Pros sekretesspolicy. Var god och läs den noggrant.
+    <string name="start_accept_privacy_policy">För att uppfylla den Europeiska dataskyddsförordningen (GDPR), uppmärksammar vi härmed QPlays sekretesspolicy. Var god och läs den noggrant.
 \nDu måste acceptera den för att kunna skicka felrapporten.</string>
     <string name="limit_data_usage_none_description">Ingen gräns</string>
     <string name="limit_mobile_data_usage_title">Begränsa upplösningen vid användning av mobildata</string>
@@ -293,7 +293,7 @@
     <string name="settings_category_updates_title">Uppdateringar</string>
     <string name="file_deleted">Filen har tagits bort</string>
     <string name="app_update_notification_channel_name">Avisering för appuppdatering</string>
-    <string name="app_update_notification_channel_description">Aviseringar för nya Muzik QI Pro versioner</string>
+    <string name="app_update_notification_channel_description">Aviseringar för nya QPlay versioner</string>
     <string name="download_to_sdcard_error_title">Extern lagring otillgänglig</string>
     <string name="saved_tabs_invalid_json">Det gick inte att läsa de sparade flikarna. Standardflikarna används i stället</string>
     <string name="restore_defaults">Återställ standardvärden</string>
@@ -306,7 +306,7 @@
     <string name="list">Lista</string>
     <string name="grid">Rutnät</string>
     <string name="auto">Automatiskt</string>
-    <string name="app_update_notification_content_title">En Muzik QI Pro-uppdatering är tillgänglig!</string>
+    <string name="app_update_notification_content_title">En QPlay-uppdatering är tillgänglig!</string>
     <string name="app_update_notification_content_text">Tryck för att hämta</string>
     <string name="missions_header_finished">Slutförda</string>
     <string name="paused">pausad</string>
@@ -455,7 +455,7 @@
     <string name="error_timeout">Tidsgränsen för anslutningen överskreds</string>
     <string name="error_progress_lost">Hämtningsförloppet gick förlorat eftersom filen togs bort</string>
     <string name="error_insufficient_storage">Inget ledigt utrymme på enheten</string>
-    <string name="error_postprocessing_stopped">Muzik QI Pro stängdes under arbete med en fil</string>
+    <string name="error_postprocessing_stopped">QPlay stängdes under arbete med en fil</string>
     <string name="error_report_open_github_notice">Kontrollera först om det redan finns ett ärende om kraschen. Dubbletter tar tid som vi annars skulle kunna ägna åt att rätta felet.</string>
     <string name="error_report_open_issue_button_text">Rapportera på GitHub</string>
     <string name="copy_for_github">Kopiera formaterad felrapport</string>
@@ -479,19 +479,19 @@
     <string name="notification_action_2_title">Tredje åtgärdsknappen</string>
     <string name="notification_action_1_title">Andra åtgärdsknappen</string>
     <string name="notification_action_0_title">Första åtgärdsknappen</string>
-    <string name="content_not_supported">Detta innehåll stöds ännu inte av Muzik QI Pro.
+    <string name="content_not_supported">Detta innehåll stöds ännu inte av QPlay.
 \n
 \nDetta kommer förhoppningsvis ändras i en kommande version.</string>
     <string name="playlist_page_summary">Spellistesida</string>
     <string name="never">Aldrig</string>
     <string name="notification_action_nothing">Ingenting</string>
-    <string name="clear_cookie_summary">Rensar kakor som Muzik QI Pro lagrar när du löser en reCAPTCHA</string>
+    <string name="clear_cookie_summary">Rensar kakor som QPlay lagrar när du löser en reCAPTCHA</string>
     <string name="recaptcha_cookies_cleared">reCAPTCHA-kakor har tagits bort</string>
     <string name="clear_cookie_title">Rensa reCAPTCHA-kakor</string>
     <string name="auto_device_theme_title">Automatiskt (enhetens tema)</string>
     <string name="notification_action_shuffle">Blanda</string>
     <string name="enqueued">Köad</string>
-    <string name="soundcloud_go_plus_content">Det här är ett SoundCloud Go+-spår, åtminstone i ditt land, så det kan inte strömmas eller hämtas via Muzik QI Pro.</string>
+    <string name="soundcloud_go_plus_content">Det här är ett SoundCloud Go+-spår, åtminstone i ditt land, så det kan inte strömmas eller hämtas via QPlay.</string>
     <string name="metadata_host">Värd</string>
     <string name="tablet_mode_title">Surfplatteläge</string>
     <string name="enqueue_stream">Köa</string>
@@ -499,7 +499,7 @@
     <string name="hash_channel_name">Avisering för videohashning</string>
     <string name="feed_use_dedicated_fetch_method_help_text">Tycker du att inläsningen av flödet är för långsamt\? Testa i så fall att aktivera snabbinläsning (du kan ändra det i inställningarna eller genom att trycka på knappen nedan).
 \n
-\nMuzik QI Pro erbjuder två strategier för att ladda flödet:
+\nQPlay erbjuder två strategier för att ladda flödet:
 \n• Att hämta hela den prenumererade kanalen, vilket är långsamt, men komplett.
 \n• Att använda en \"dedicated service endpoint\", vilket är snabbt, men vanligtvis inte komplett.
 \n
@@ -532,17 +532,17 @@
     <string name="description_select_note">Du kan nu markera text i beskrivningen. Sidan kan flimra och länkar kan sluta vara klickbara i markeringsläget.</string>
     <string name="download_has_started">Hämtningen har startat</string>
     <string name="radio">Radio</string>
-    <string name="paid_content">Detta innehåll är endast tillgängligt för användare som har betalat för det, så det kan inte strömmas eller hämtas av Muzik QI Pro.</string>
+    <string name="paid_content">Detta innehåll är endast tillgängligt för användare som har betalat för det, så det kan inte strömmas eller hämtas av QPlay.</string>
     <string name="service_provides_reason">%s anger detta skäl:</string>
     <string name="account_terminated">Kontot har avslutats</string>
-    <string name="youtube_music_premium_content">Denna video är endast tillgänglig för YouTube Music Premium-medlemmar, så den kan inte strömmas eller hämtas av Muzik QI Pro.</string>
-    <string name="private_content">Detta innehåll är privat, så det kan inte strömmas eller hämtas av Muzik QI Pro.</string>
+    <string name="youtube_music_premium_content">Denna video är endast tillgänglig för YouTube Music Premium-medlemmar, så den kan inte strömmas eller hämtas av QPlay.</string>
+    <string name="private_content">Detta innehåll är privat, så det kan inte strömmas eller hämtas av QPlay.</string>
     <string name="georestricted_content">Detta innehåll är inte tillgängligt i ditt land.</string>
     <string name="no_app_to_open_intent">Ingen app på din enhet kan öppna detta</string>
     <string name="chapters">Kapitel</string>
     <string name="feed_load_error_account_info">Det gick inte att läsa in flödet för \"%s\".</string>
     <string name="feed_load_error_terminated">Innehållsskaparens konto har avslutats.
-\nMuzik QI Pro kommer framöver inte kunna läsa in detta flöde.
+\nQPlay kommer framöver inte kunna läsa in detta flöde.
 \nVill du avsluta din prenumeration på denna kanal\?</string>
     <string name="downloads_storage_ask_summary_no_saf_notice">Du kommer att tillfrågas var varje hämtning ska sparas</string>
     <string name="show_channel_details">Visa kanalinformation</string>
@@ -557,7 +557,7 @@
     <string name="description_tab_description">Beskrivning</string>
     <string name="comments_tab_description">Kommentarer</string>
     <string name="restricted_video_no_stream">Denna video här en åldersgräns.
-\nPå grund av nya YouTube-regler med åldersgräns för vissa videor kan Muzik QI Pro inte komma åt någon av dess videoströmmar och kan därmed inte spela upp den.</string>
+\nPå grund av nya YouTube-regler med åldersgräns för vissa videor kan QPlay inte komma åt någon av dess videoströmmar och kan därmed inte spela upp den.</string>
     <string name="open_with">Öppna med</string>
     <string name="show_thumbnail_title">Visa miniatyrbild</string>
     <string name="detail_sub_channel_thumbnail_view_description">Miniatyrbild av kanalens profilbild</string>
@@ -604,7 +604,7 @@
     <string name="show_crash_the_player_summary">Visar ett kraschalternativ vid användning av spelaren</string>
     <string name="error_report_channel_name">Aviseringar om felrapporter</string>
     <string name="error_report_channel_description">Aviseringar för att rapportera fel</string>
-    <string name="error_report_notification_title">Muzik QI Pro stötte på ett fel, tryck för att rapportera</string>
+    <string name="error_report_notification_title">QPlay stötte på ett fel, tryck för att rapportera</string>
     <string name="error_report_notification_toast">Ett fel uppstod, se aviseringen</string>
     <string name="show_error_snackbar">Visa ett felmeddelande i en meddelanderad</string>
     <string name="create_error_notification">Skapa en felavisering</string>
@@ -658,12 +658,12 @@
         <item quantity="other">%s svar</item>
     </plurals>
     <string name="restricted_video_no_stream_new">Den här videon har en åldersgräns.\nLogga in via inställningarna för att titta på den.</string>
-    <string name="app_update_notification_channel_description_new">Aviseringar om nya versioner av Muzik QI Pro</string>
-    <string name="clear_cookie_summary_new">Rensa kakor som Muzik QI Pro lagrar när du löser en reCAPTCHA</string>
-    <string name="error_report_notification_title_new">Ett fel uppstod i Muzik QI Pro. Tryck för att rapportera</string>
+    <string name="app_update_notification_channel_description_new">Aviseringar om nya versioner av QPlay</string>
+    <string name="clear_cookie_summary_new">Rensa kakor som QPlay lagrar när du löser en reCAPTCHA</string>
+    <string name="error_report_notification_title_new">Ett fel uppstod i QPlay. Tryck för att rapportera</string>
     <string name="error_report_open_issue_button_text_new">Rapportera på GitHub</string>
-    <string name="msg_running_new">Muzik QI Pro hämtar</string>
-    <string name="title_activity_about_new">Om Muzik QI Pro</string>
+    <string name="msg_running_new">QPlay hämtar</string>
+    <string name="title_activity_about_new">Om QPlay</string>
     <string name="app_description_new">En fri Android-app med öppen källkod som låter dig utforska YouTube, NicoNico och BiliBili fritt</string>
     <string name="duplicate_in_playlist">De nedtonade spellistorna innehåller redan det här objektet.</string>
     <string name="playlist_add_stream_success_duplicate">Antal gånger dubbletten har lagts till: %d</string>
@@ -677,9 +677,9 @@
     <string name="semitone">Halvton</string>
     <string name="large_grid">Stort rutnät</string>
     <string name="card">Kort</string>
-    <string name="app_update_unavailable_toast">Du använder den senaste versionen av Muzik QI Pro</string>
-    <string name="app_update_notification_content_title_new">En uppdatering av Muzik QI Pro är tillgänglig!</string>
-    <string name="error_postprocessing_stopped_new">Muzik QI Pro stängdes medan filen bearbetades</string>
+    <string name="app_update_unavailable_toast">Du använder den senaste versionen av QPlay</string>
+    <string name="app_update_notification_content_title_new">En uppdatering av QPlay är tillgänglig!</string>
+    <string name="error_postprocessing_stopped_new">QPlay stängdes medan filen bearbetades</string>
     <string name="error_sabr_download_failed">SABR-hämtningen misslyckades</string>
     <string name="error_sabr_download_format">Det här SABR-formatet kan inte hämtas</string>
     <string name="error_sabr_download_initialization">SABR kunde inte initieras</string>
@@ -689,8 +689,8 @@
     <string name="error_sabr_download_muxing">Det gick inte att sammanfoga SABR-medieströmmarna</string>
     <string name="error_sabr_download_storage">Det gick inte att spara SABR-hämtningen</string>
     <string name="error_sabr_download_protocol">Fel i SABR-protokollet</string>
-    <string name="feed_load_error_terminated_new">Innehållsskaparens konto har avslutats.\nMuzik QI Pro kommer inte att kunna läsa in det här flödet framöver.\nVill du sluta prenumerera på den här kanalen?</string>
-    <string name="feed_use_dedicated_fetch_method_help_text_new">Tycker du att flödet läses in för långsamt? Prova att aktivera snabbinläsning. Du kan ändra detta i inställningarna eller med knappen nedan.\n\nMuzik QI Pro erbjuder två sätt att läsa in flödet:\n• Hämta hela kanalen du prenumererar på. Det är långsamt men ger fullständig information.\n• Använda en särskild tjänsteändpunkt. Det är snabbt men ger vanligtvis inte fullständig information.\n\nSkillnaden är att den snabba metoden ofta saknar viss information, till exempel objektets längd eller typ. Den kan inte skilja mellan livesändningar och vanliga videor och kan ge färre objekt.\n\nYouTube är ett exempel på en tjänst som erbjuder den snabba metoden genom sitt RSS-flöde.\n\nValet handlar alltså om vad du föredrar: snabbhet eller exakt information.</string>
+    <string name="feed_load_error_terminated_new">Innehållsskaparens konto har avslutats.\nQPlay kommer inte att kunna läsa in det här flödet framöver.\nVill du sluta prenumerera på den här kanalen?</string>
+    <string name="feed_use_dedicated_fetch_method_help_text_new">Tycker du att flödet läses in för långsamt? Prova att aktivera snabbinläsning. Du kan ändra detta i inställningarna eller med knappen nedan.\n\nQPlay erbjuder två sätt att läsa in flödet:\n• Hämta hela kanalen du prenumererar på. Det är långsamt men ger fullständig information.\n• Använda en särskild tjänsteändpunkt. Det är snabbt men ger vanligtvis inte fullständig information.\n\nSkillnaden är att den snabba metoden ofta saknar viss information, till exempel objektets längd eller typ. Den kan inte skilja mellan livesändningar och vanliga videor och kan ge färre objekt.\n\nYouTube är ett exempel på en tjänst som erbjuder den snabba metoden genom sitt RSS-flöde.\n\nValet handlar alltså om vad du föredrar: snabbhet eller exakt information.</string>
     <string name="sponsor_block">SponsorBlock</string>
     <string name="sponsor_block_category_sponsor">Sponsor</string>
     <string name="sponsor_block_category_intro">Paus/introanimation</string>
@@ -773,10 +773,10 @@
     <string name="sponsor_block_manual_skip_button">Hoppa över</string>
     <string name="sponsor_block_show_manual_skip_title">Visa knappar för manuell överhoppning</string>
     <string name="sponsor_block_show_manual_skip_summary">Visa knappar på skärmen för att hoppa över segment eller ångra överhoppning manuellt. Detta rekommenderas när SponsorBlock-kategorier är inställda på manuell överhoppning.</string>
-    <string name="content_not_supported_new">Det här innehållet stöds ännu inte av Muzik QI Pro.\n\nFörhoppningsvis kommer det att stödjas i en framtida version.</string>
-    <string name="youtube_music_premium_content_new">Den här videon är endast tillgänglig för YouTube Music Premium-medlemmar och kan därför inte strömmas eller hämtas med Muzik QI Pro.</string>
+    <string name="content_not_supported_new">Det här innehållet stöds ännu inte av QPlay.\n\nFörhoppningsvis kommer det att stödjas i en framtida version.</string>
+    <string name="youtube_music_premium_content_new">Den här videon är endast tillgänglig för YouTube Music Premium-medlemmar och kan därför inte strömmas eller hämtas med QPlay.</string>
     <string name="live_not_started">Livesändningen har inte börjat ännu.</string>
-    <string name="paid_content_new">Det här innehållet är endast tillgängligt för användare som har betalat och kan därför inte strömmas eller hämtas med Muzik QI Pro.</string>
+    <string name="paid_content_new">Det här innehållet är endast tillgängligt för användare som har betalat och kan därför inte strömmas eller hämtas med QPlay.</string>
     <string name="metadata_subscribers">Prenumeranter</string>
     <string name="remove_duplicates">Ta bort dubbletter</string>
     <string name="remove_duplicates_popup_title">Ta bort dubbletter av strömmar?</string>
@@ -890,13 +890,13 @@
     <string name="random_play_order_summary">Blanda automatiskt dina lokala spellistor vid uppspelning i bakgrunden</string>
     <string name="speeding_playback_title">Tryck och håll för att öka uppspelningshastigheten</string>
     <string name="donation_dialog_title">Stöd projektet</string>
-    <string name="donation_dialog_message">Tack för att du använder Muzik QI Pro! Om du har nytta av appen får du gärna bli supporter på Ko-Fi. Ditt stöd betyder mycket för mig och hjälper mig att lägga till fler spännande funktioner. Varje bidrag räknas! 😇</string>
+    <string name="donation_dialog_message">Tack för att du använder QPlay! Om du har nytta av appen får du gärna bli supporter på Ko-Fi. Ditt stöd betyder mycket för mig och hjälper mig att lägga till fler spännande funktioner. Varje bidrag räknas! 😇</string>
     <string name="fullscreen_gesture_control_summary">Använd gester för att öppna och lämna helskärmsläget. Inaktiverar gester för uppspelningshastighet</string>
     <string name="fullscreen_gesture_control_title">Helskärmsgester</string>
-    <string name="require_audio_focus_summary">Se till att bara Muzik QI Pro spelar upp ljud</string>
+    <string name="require_audio_focus_summary">Se till att bara QPlay spelar upp ljud</string>
     <string name="require_audio_focus_title">Kräv ljudfokus</string>
     <string name="decoder_init_failure">Avkodaren kunde inte initieras</string>
-    <string name="unable_to_decode_summary">Din enhet saknar de maskinvaruavkodare som krävs, så videon kan inte spelas upp i Muzik QI Pro.\nHämta videon och spela upp den i VLC.</string>
+    <string name="unable_to_decode_summary">Din enhet saknar de maskinvaruavkodare som krävs, så videon kan inte spelas upp i QPlay.\nHämta videon och spela upp den i VLC.</string>
     <string name="settings_category_gestures_summary">Gester</string>
     <string name="settings_category_bullet_comments_summary">Inställningar för danmaku</string>
     <string name="settings_category_backup_title">Säkerhetskopiering</string>
@@ -1049,7 +1049,7 @@
     <string name="import_soundcloud_subscriptions_title">Importera från SoundCloud</string>
     <string name="import_soundcloud_subscriptions_summary">Importera prenumerationer från en SoundCloud-profil</string>
     <string name="clear_subscriptions_title">Rensa prenumerationer</string>
-    <string name="clear_subscriptions_summary">Ta bort alla kanaler du prenumererar på från Muzik QI Pro</string>
+    <string name="clear_subscriptions_summary">Ta bort alla kanaler du prenumererar på från QPlay</string>
     <string name="clear_subscriptions_confirmation">Rensa alla prenumerationer? Detta kan inte ångras.</string>
     <string name="subscriptions_cleared">Prenumerationerna har rensats</string>
     <string name="fetch_subscription_details_title">Hämta kanalinformation?</string>
