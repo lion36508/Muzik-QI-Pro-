@@ -23,9 +23,15 @@ data class QPlayNetworkState(
     val downstreamKbps: Int = 0
 ) {
     val hasValidatedInternet: Boolean get() = availability == QPlayNetworkAvailability.ONLINE
+    /** A limited network has an Internet capability even if Android has not validated it. */
+    val hasInternetCapability: Boolean
+        get() = availability == QPlayNetworkAvailability.ONLINE
+            || availability == QPlayNetworkAvailability.LIMITED
+
     val maxConcurrentRequests: Int
         get() = when {
-            !hasValidatedInternet -> 0
+            !hasInternetCapability -> 0
+            availability == QPlayNetworkAvailability.LIMITED -> 1
             downstreamKbps in 1..1_200 -> 1
             transport == QPlayNetworkTransport.CELLULAR -> 2
             transport == QPlayNetworkTransport.WIFI -> 3
@@ -48,7 +54,7 @@ data class QPlayNetworkState(
         get() = when (availability) {
             QPlayNetworkAvailability.UNKNOWN -> "QPlay is checking internet access."
             QPlayNetworkAvailability.OFFLINE -> "No network is available. Search and streaming will resume after reconnecting."
-            QPlayNetworkAvailability.LIMITED -> "A network is connected, but internet access is not verified yet. QPlay will wait before starting new provider requests."
+            QPlayNetworkAvailability.LIMITED -> "Android cannot fully validate this network. QPlay will still try one provider request at a time and recover if it fails."
             QPlayNetworkAvailability.ONLINE -> when {
                 downstreamKbps in 1..1_200 -> "Your network reports a low link speed. QPlay is reducing parallel provider requests to keep playback responsive."
                 metered -> "You are using a metered connection. Provider requests are kept conservative."
@@ -134,10 +140,10 @@ object QPlayNetworkMonitor {
         )
     }
 
-    suspend fun awaitValidatedInternet(timeoutMs: Long = 12_000L): Boolean {
-        if (state.value.hasValidatedInternet) return true
+    suspend fun awaitInternetCapability(timeoutMs: Long = 12_000L): Boolean {
+        if (state.value.hasInternetCapability) return true
         return withTimeoutOrNull(timeoutMs) {
-            state.first { it.hasValidatedInternet }
+            state.first { it.hasInternetCapability }
             true
         } ?: false
     }

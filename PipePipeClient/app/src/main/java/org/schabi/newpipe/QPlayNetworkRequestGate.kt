@@ -27,12 +27,12 @@ object QPlayNetworkRequestGate {
     }
 
     suspend fun <T> withPermit(block: suspend () -> T): T {
-        if (!QPlayNetworkMonitor.awaitValidatedInternet()) {
-            throw IOException("No verified internet connection. QPlay will wait for the network.")
+        if (!QPlayNetworkMonitor.awaitInternetCapability()) {
+            throw IOException("No Internet-capable network is available. QPlay will wait for reconnection.")
         }
         acquire()
         try {
-            if (!QPlayNetworkMonitor.state.value.hasValidatedInternet) {
+            if (!QPlayNetworkMonitor.state.value.hasInternetCapability) {
                 throw IOException("Internet connectivity was lost before the request started.")
             }
             return block()

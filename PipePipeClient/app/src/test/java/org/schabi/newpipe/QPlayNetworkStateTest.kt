@@ -7,7 +7,7 @@ import org.junit.Test
 
 class QPlayNetworkStateTest {
     @Test
-    fun offlineOrUnvalidatedNetworksDoNotStartProviderBursts() {
+    fun offlineNetworksAreBlockedAndLimitedNetworksStayConservative() {
         val offline = QPlayNetworkState(
             availability = QPlayNetworkAvailability.OFFLINE
         )
@@ -19,9 +19,10 @@ class QPlayNetworkStateTest {
         )
 
         assertEquals(0, offline.maxConcurrentRequests)
-        assertEquals(0, limited.maxConcurrentRequests)
+        assertEquals(1, limited.maxConcurrentRequests)
         assertFalse(offline.hasValidatedInternet)
         assertFalse(limited.hasValidatedInternet)
+        assertTrue(limited.hasInternetCapability)
     }
 
     @Test
