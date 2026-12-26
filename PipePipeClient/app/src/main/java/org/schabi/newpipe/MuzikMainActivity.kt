@@ -288,6 +288,47 @@ private data class LoadedSearch(
     val providerPages: List<SearchProviderPage> = emptyList()
 )
 
+private const val QPLAY_RECENT_SEARCHES_ORDERED_KEY = "muzik_recent_searches_ordered"
+
+private fun loadQPlayRecentSearches(
+    preferences: android.content.SharedPreferences
+): List<String> {
+    if (!preferences.getBoolean("muzik_save_search_history", true)) return emptyList()
+    val ordered = preferences.getString(QPLAY_RECENT_SEARCHES_ORDERED_KEY, null)
+    if (!ordered.isNullOrBlank()) {
+        val decoded = runCatching {
+            val array = org.json.JSONArray(ordered)
+            (0 until array.length()).mapNotNull { index ->
+                array.optString(index).trim().takeIf { it.isNotEmpty() }
+            }
+        }.getOrNull()
+        if (decoded != null) return decoded.distinctBy { it.lowercase(Locale.ROOT) }.take(8)
+    }
+    return preferences.getStringSet("muzik_recent_searches", emptySet())
+        .orEmpty().toList().take(8)
+}
+
+private fun saveQPlayRecentSearches(
+    preferences: android.content.SharedPreferences,
+    searches: List<String>
+) {
+    val ordered = searches.map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase(Locale.ROOT) }
+        .take(8)
+    preferences.edit()
+        .putString(QPLAY_RECENT_SEARCHES_ORDERED_KEY, org.json.JSONArray(ordered).toString())
+        .putStringSet("muzik_recent_searches", LinkedHashSet(ordered))
+        .apply()
+}
+
+private fun clearQPlayRecentSearches(preferences: android.content.SharedPreferences) {
+    preferences.edit()
+        .remove(QPLAY_RECENT_SEARCHES_ORDERED_KEY)
+        .remove("muzik_recent_searches")
+        .apply()
+}
+
 private class SearchScreenState {
     val query = mutableStateOf("")
     val results = mutableStateOf<List<InfoItem>>(emptyList())
@@ -3283,11 +3324,7 @@ private fun SearchPage(
     val searchEngines = remember(context) { availableSearchEngines(context) }
     var recentSearches by rememberSaveable {
         mutableStateOf(
-            if (preferences.getBoolean("muzik_save_search_history", true)) {
-                preferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList()
-            } else {
-                emptyList()
-            }
+            loadQPlayRecentSearches(preferences)
         )
     }
     var submittedQuery by searchState.submittedQuery
@@ -3296,12 +3333,11 @@ private fun SearchPage(
 
     val recentSearchPreferencesListener = remember(preferences) {
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
-            if (key == "muzik_save_search_history" || key == "muzik_recent_searches") {
-                recentSearches = if (sharedPreferences.getBoolean("muzik_save_search_history", true)) {
-                    sharedPreferences.getStringSet("muzik_recent_searches", emptySet()).orEmpty().toList()
-                } else {
-                    emptyList()
-                }
+            if (key == "muzik_save_search_history"
+                || key == "muzik_recent_searches"
+                || key == QPLAY_RECENT_SEARCHES_ORDERED_KEY
+            ) {
+                recentSearches = loadQPlayRecentSearches(sharedPreferences)
             }
         }
     }
@@ -3339,7 +3375,7 @@ private fun SearchPage(
         if (!preferences.getBoolean("muzik_save_search_history", true)) return
         val updated = (listOf(term) + recentSearches.filterNot { it.equals(term, ignoreCase = true) }).take(8)
         recentSearches = updated
-        preferences.edit().putStringSet("muzik_recent_searches", updated.toSet()).apply()
+        saveQPlayRecentSearches(preferences, updated)
     }
 
     fun createSearchHandler(selected: StreamingService, term: String): SearchQueryHandler {
@@ -3922,7 +3958,7 @@ private fun SearchPage(
                             label = "Clear all",
                             onClick = {
                                 recentSearches = emptyList()
-                                preferences.edit().remove("muzik_recent_searches").apply()
+                                clearQPlayRecentSearches(preferences)
                             }
                         )
                     }
@@ -3951,9 +3987,7 @@ private fun SearchPage(
                             IconButton(
                                 onClick = {
                                     recentSearches = recentSearches.filterNot { it == recent }
-                                    preferences.edit().putStringSet(
-                                        "muzik_recent_searches", recentSearches.toSet()
-                                    ).apply()
+                                    saveQPlayRecentSearches(preferences, recentSearches)
                                 },
                                 modifier = Modifier.size(34.dp)
                             ) {
@@ -5020,7 +5054,7 @@ private fun SettingsSectionPage(
                     SettingSwitchRow("Save recent searches", "Keep up to eight recent queries on this device.", saveSearchHistory) {
                         saveSearchHistory = it
                         prefs.edit().putBoolean("muzik_save_search_history", it).apply()
-                        if (!it) prefs.edit().remove("muzik_recent_searches").apply()
+                        if (!it) clearQPlayRecentSearches(prefs)
                     }
                 }
                 item {
@@ -5106,7 +5140,7 @@ private fun SettingsSectionPage(
                     SettingSwitchRow("Save recent searches", "Store search history locally on this device.", saveSearchHistory) {
                         saveSearchHistory = it
                         prefs.edit().putBoolean("muzik_save_search_history", it).apply()
-                        if (!it) prefs.edit().remove("muzik_recent_searches").apply()
+                        if (!it) clearQPlayRecentSearches(prefs)
                     }
                 }
                 item {
