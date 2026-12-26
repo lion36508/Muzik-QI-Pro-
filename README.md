@@ -1,35 +1,40 @@
-# Muzik QI Pro
+# QPlay (Muzik QI Pro)
 
-**Muzik QI Pro** is an Android media app for discovering and playing video and music with a custom Compose interface.
+**QPlay** is an Android video and music discovery app with its own native Jetpack Compose interface. The repository is named **Muzik QI Pro** and the Android application ID remains `com.muzikqi.pro`.
 
-The project combines a new Muzik UI with the existing PipePipe playback and extraction engine. Engine code stays separate from the UI, inside this repository, so the app builds without Git submodules.
+QPlay keeps the playback, extraction and download engines inside the project while presenting its own navigation and UI. The PipePipe source trees are vendored as ordinary repository files; the build does not depend on Git submodules.
 
 ## What is included
 
-- **Home / Discover** — a calmer, premium Compose layout with a featured video card, two compact recommendations, a source picker, rounded search and a paginated feed. Feed cards use real extractor metadata; the UI does not invent views or trending rankings. The bottom navigation has five destinations: Home, Explore, Platforms, Bookmarks and Settings. Bookmarks opens the saved-content hub (favorites, playlists, history, subscriptions and downloads); the Player remains reachable from the playback pill.
-- **Search** — **All sources** queries every currently available provider in parallel, while individual provider filters remain available. Built-in services and compatible installed plugins appear only when they expose a usable search filter. Results use cancellation-safe pagination and filters for videos, channels and playlists. Empty YouTube content-filter selections fall back to the extractor's declared **All** filter rather than indexing an empty list.
-- **Native platforms** — the vendored extractor registry includes YouTube, Bilibili and NicoNico. A provider is selectable for search only when it exposes a usable search filter. Installed service plugins can be surfaced when they are signed, loaded and expose a compatible search path.
-- **Plugin manager** — opt-in plugin loading, the official and optional community repositories, compatible plugin listing, signature/hash verification, install/remove and restart guidance. Plugins execute in-process with app permissions; install only from repositories you trust.
-- **Browser-free playback** — app source contains no Android WebView or Custom Tabs runtime, and media playback/search never launches a browser. YouTube uses the non-SABR VISIONOS client and the extractor's HTTP decoder fallback. Interactive sign-in, automatic cookie rotation, and CAPTCHA verification are intentionally unavailable in this build.
-- **Shared links and playback** — supported YouTube/Bilibili stream links open a Muzik detail page and play through PipePipe's ExoPlayer/PlayerService. The player retains its native queue, media session, background playback path and fullscreen mode.
-- **Library** — subscriptions, feed, bookmarks and Room-backed remote watch history, plus MediaStore scans for audio/video on phone storage and Android-exposed removable SD-card volumes. Local-file plays are kept in a separate on-device history list because `content://` media URIs are not remote extractor stream records.
-- **Downloads** — a Compose quality picker (Best Audio, 1080p MP4, 720p MP4, 480p MP4) starts real Giga missions, including stream selection, video/audio mux metadata and HLS/SABR resource metadata. The Downloads page displays Giga mission progress and pause/resume controls.
-- **Bilibili networking** — Cloudflare DoH with Google DoH fallback is scoped to Bilibili-owned service/API/short-link/CDN hosts. YouTube and unrelated hosts keep the original system DNS path. Existing Bilibili Referer/cookie headers and non-MCDN backup selection remain in the extractor.
+- **Home / Discover** — a custom feed with featured content, compact recommendations, provider selection, quick search, voice search, link opening and real extractor metadata. The six app destinations are Home, Explore, Shorts, Platforms, Bookmarks and Settings. The Player remains available through the playback pill and dedicated player controls.
+- **Explore / Search** — a dedicated full-page search screen opened from the Home search action or Explore destination. It provides All sources and individual provider filters, live suggestions, voice input, recent-search history stored locally on the device, Videos / Channels / Playlists filters, cancellation-safe requests and incremental pagination. All sources publishes each provider's results as that provider finishes instead of waiting for the slowest provider.
+- **QPlay Shorts** — a separate vertical swipe feed. It uses the YouTube extractor's Shorts metadata to identify short-form items, pages more results as the user approaches the end, and hands each selected item to the native PipePipe / ExoPlayer player. The feed includes creator and available view metadata, sharing and a detail action. Availability depends on what the provider returns; it is not a promise of YouTube's personalized recommendation ranking.
+- **Native platforms** — the vendored extractor registry includes YouTube, Bilibili and NicoNico. A provider is selectable for search only when it exposes a usable search filter. Compatible installed plugins can be surfaced when signed, loaded and exposing a supported search path.
+- **Plugin manager** — opt-in plugin loading, official and optional community repositories, compatible plugin listing, signature/hash verification, install/remove and restart guidance. Plugins execute in-process with app permissions; install only from repositories you trust.
+- **Browser-free playback** — app playback and search use native extraction/player paths rather than launching a browser. The app source is checked by the browser-free architecture guard. Interactive sign-in, automatic cookie rotation and CAPTCHA verification are intentionally unavailable in this build.
+- **Shared links and playback** — supported YouTube/Bilibili stream links open a QPlay detail page and play through PipePipe's ExoPlayer / PlayerService. The existing queue, media session, background playback path and fullscreen player are retained.
+- **Player and audio studio** — native playback controls, local video playback, fullscreen and gesture controls, audio-only selection where provided by the stream, and a DJ-style audio mixer panel connected to the active audio session.
+- **Library** — subscriptions, feed, bookmarks, playlists and Room-backed remote watch history, plus MediaStore scans for audio/video on phone storage and Android-exposed removable SD-card volumes. Local-file plays use a separate on-device history because `content://` media URIs are not remote extractor stream records.
+- **Downloads** — a Compose quality picker starts real Giga missions with stream selection and mux/resource metadata. The Downloads page shows mission progress and pause/resume controls, blocks duplicate downloads for the same source and output type, and allows completed files to be played or deleted.
+- **Network recovery** — bounded retry and connection-recovery logic is integrated with playback and provider requests. Bilibili-specific DNS-over-HTTPS routing is scoped to Bilibili-owned service/API/short-link/CDN hosts; YouTube and unrelated hosts retain their original resolver.
 
 The Dynamic Island is a Compose control surface over the existing PlayerService snapshot; it does not create a second remote-stream media engine. The TextureView player surface is attached without setting a background drawable on TextureView, which Android does not support.
 
 ## Download
 
-[Download the universal APK](https://github.com/lion36508/Muzik-QI-Pro-/releases/download/latest-build/Muzik_QI_Pro_v1.0.0.apk)
+The automated workflow publishes one universal APK named **QPlay.apk**, together with a SHA-256 checksum and build information, when a build runs on `main` and publishing succeeds:
 
-The release contains exactly one universal APK for all supported device ABIs, plus a SHA-256 checksum and build information. The current automated build is an installable **debug-signed** pre-release when production signing secrets are absent. The CI job now caches one persistent debug keystore so repeated test builds keep the same signing identity, verifies the APK signature/package/SDK metadata before publishing, and increments versionCode to 2. A production release signature requires the repository's release-keystore secrets to be configured in GitHub Actions.
+[Open the latest QPlay build](https://github.com/lion36508/Muzik-QI-Pro-/releases/tag/latest-build)
+
+The workflow builds an installable **debug-signed pre-release** when production signing secrets are absent. It persists a CI debug keystore between builds and verifies the APK signature, package ID and SDK metadata. A production release signature requires the private release-keystore secrets to be configured in GitHub Actions.
 
 ## Installing and updating
 
-- The app package is `com.muzikqi.pro`, with minimum Android API 24.
-- CI builds without production signing secrets are debug-signed pre-releases. The workflow now persists one debug signing identity between runs and checks the APK signature and package metadata before publishing.
-- The first APK produced before that persistent signing identity was introduced may have a different debug certificate. Android will reject an in-place update across different signing certificates. Back up anything important before removing an older test install; after installing the persistent-key build, later CI updates should keep the same signing identity.
-- A signed production release still requires a private release keystore configured through GitHub Actions secrets. The public repository must not contain that private key.
+- The Android application ID is `com.muzikqi.pro`, with minimum Android API 24.
+- CI builds without production signing secrets are debug-signed pre-releases. The workflow persists one debug signing identity between runs and checks the APK signature and package metadata.
+- Android does not allow an in-place update when the signing certificate changes. Back up anything important before replacing an older test install that may have been signed with an earlier temporary debug key.
+- A signed production release requires a private release keystore configured through GitHub Actions secrets. The public repository must not contain that private key.
+- In-app update checks run only in the signed release variant and accept release APK assets; debug builds do not claim that the CI debug key is a production update identity.
 
 ## Build from source
 
@@ -49,25 +54,27 @@ cd PipePipeClient
 ./gradlew assembleDebug testDebugUnitTest
 ```
 
-For a release build, configure the following GitHub Actions secrets before running the release workflow:
+The CI workflow also runs the extractor unit tests and browser-free architecture check.
+
+For a release build, configure the following GitHub Actions secrets:
 
 - `KEYSTORE_BASE64`
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
 
-The workflow builds the signed release variant when all four secrets are present; otherwise it builds the installable debug variant and publishes it as a pre-release. Only signed builds are published as stable releases. In-app update checks run only in the signed release variant, and the updater accepts only `*-release.apk` assets; debug builds show a note because signing keys are not guaranteed to be stable between CI runs.
+With all four secrets present, the workflow builds the signed release variant. Without them, it builds an installable debug variant and publishes it as a pre-release.
 
 ## Source attribution and licenses
 
-Muzik QI Pro includes source trees from:
+QPlay includes source trees from:
 
 - [PipePipeClient](https://github.com/InfinityLoop1309/PipePipeClient/tree/994c63ddd3596e713557ba0db6caec796c705f24)
 - [PipePipeExtractor](https://github.com/InfinityLoop1309/PipePipeExtractor/tree/3f0e7424adbfa2656668c7055dcbfe7aa81f1b27)
 
 The exact vendored revisions are recorded in [VENDORED_SOURCES.md](VENDORED_SOURCES.md). Their license files are retained at [PipePipeClient/LICENSE](PipePipeClient/LICENSE) and [PipePipeExtractor/LICENSE](PipePipeExtractor/LICENSE).
 
-Muzik QI Pro is an independent project. Upstream names and copyright notices in source headers are retained where required for attribution; the app's user-facing branding is Muzik QI Pro.
+QPlay is an independent app with its own user-facing brand and Compose navigation. Upstream source names and copyright notices are retained where required for attribution. The vendored engine source is not a claim that every upstream provider or upstream UI screen is exposed in QPlay.
 
 ## CI
 

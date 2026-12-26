@@ -26,9 +26,27 @@ fi
 
 # Android's TextureView rejects background drawables on Android 11. Keep all
 # letterbox/background painting in the Compose parent, never on the TextureView.
+# setOpaque(false) controls transparency; it is not a background setter.
 PLAYER_SHELL="$ROOT/PipePipeClient/app/src/main/java/org/schabi/newpipe/MuzikMainActivity.kt"
-if grep -nE 'TextureView.*apply|setBackground' "$PLAYER_SHELL"; then
-  echo "Player surface check failed: a TextureView background setter may crash video opening." >&2
-  exit 1
-fi
+python3 - "$PLAYER_SHELL" <<'PY'
+import pathlib
+import re
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+background_setters = (
+    r"TextureView\s*\([^)]*\)\s*\.\s*apply\s*\{[^}]*\bsetBackground(?:Resource)?\s*\(",
+    r"TextureView\s*\([^)]*\)\s*\.\s*apply\s*\{[^}]*\bbackground\s*=",
+    r"TextureView\s*\([^)]*\)\s*\.\s*setBackground(?:Resource)?\s*\(",
+)
+for pattern in background_setters:
+    match = re.search(pattern, source, flags=re.DOTALL)
+    if match:
+        line = source.count("\\n", 0, match.start()) + 1
+        print(
+            f"{line}: TextureView background setter found; paint letterboxing in the Compose parent.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+PY
 echo "Browser-free source and launch checks passed."

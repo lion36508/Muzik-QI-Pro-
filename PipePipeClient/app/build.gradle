@@ -66,14 +66,14 @@ android {
         debug {
             signingConfig signingConfigs.debug
             debuggable true
-            resValue "string", "app_name", "Muzik QI Pro"
+            resValue "string", "app_name", "QPlay"
         }
 
         release {
             if (signingConfigs.findByName("release")) {
                 signingConfig signingConfigs.release
             }
-            resValue "string", "app_name", "Muzik QI Pro"
+            resValue "string", "app_name", "QPlay"
             minifyEnabled true
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -141,7 +141,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     variant.outputs.each { output ->
         output.versionCode.set(baseVersionCode)
         output.outputFileName.set(
-                "Muzik_QI_Pro_v${appVersionName}-universal-${variant.name}.apk")
+                "QPlay-universal-${variant.name}.apk")
     }
 }
 

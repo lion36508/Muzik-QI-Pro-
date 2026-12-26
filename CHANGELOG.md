@@ -2,16 +2,18 @@
 
 ## Unreleased
 
-- Fix the TextureView initialization crash by removing the unsupported background drawable assignment.
-- Replace the three-destination dock with Home, Explore, Platforms, Bookmarks and Settings; keep Player reachable from the playback pill.
-- Reorganize Home into a featured video, compact recommendations and a paginated source feed with real provider metadata.
-- Allow supported social provider names to be surfaced only after a compatible signed plugin is installed and loaded. TikTok, Instagram and Facebook extractors are not bundled by this change.
+- Add the dedicated QPlay Shorts destination with a vertical feed, extractor-recognized short-form metadata, native player handoff, paginated loading, sharing and detail navigation.
+- Add a focused full-page Explore / Search experience with keyboard focus, voice input, suggestions, provider filters, incremental All sources results and locally stored recent-search history.
+- Brand the app as QPlay and use six app destinations: Home, Explore, Shorts, Platforms, Bookmarks and Settings.
+- Improve the DJ mixer as a touch-responsive console connected to the current audio session.
+- Add bounded playback retry and network recovery, while keeping provider-specific request controls.
+- Improve downloads with duplicate-source protection, clear saved-file playback and confirmed deletion.
 
 ## v1.0.0 (initial public build)
 
 - One Android application package: `com.muzikqi.pro`.
 - YouTube and Bilibili discovery, search, channel and playlist pages.
-- Existing ExoPlayer, PlayerService, media session and download manager retained as the app's internal engine.
+- Existing ExoPlayer, PlayerService, media session and download manager retained as internal engines.
 - Compose Home, Search, Library, Settings, external-link detail pages and mini-player surface.
 - Bilibili-only DNS-over-HTTPS routing; YouTube and unrelated hosts retain their original resolver.
 - One universal APK containing arm64-v8a, armeabi-v7a, x86 and x86_64 native libraries.
@@ -20,4 +22,4 @@
 
 ### Signing note
 
-Builds without configured production keystore secrets are debug-signed pre-releases. CI now stores its debug signing keystore at an explicit project-local path, excludes it from Git, and restores/saves it through Actions cache. These builds are suitable for testing, not as a substitute for a private production release key.
+Builds without configured production keystore secrets are debug-signed pre-releases. CI stores its debug signing keystore outside version control and restores/saves it through Actions cache. These builds are suitable for testing, not as a substitute for a private production release key.

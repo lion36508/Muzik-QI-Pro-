@@ -41,6 +41,9 @@ import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -55,12 +58,21 @@ public final class DownloaderImpl extends Downloader {
     public static final String YOUTUBE_RESTRICTED_MODE_COOKIE = "PREF=f2=8000000";
     public static final String YOUTUBE_DOMAIN = "youtube.com";
 
-    private static final int MAX_DNS_RETRIES = 3;
     private static final long API_CALL_TIMEOUT_SECONDS = 90L;
 
-    /** Bounded exponential backoff for transient device-DNS failures. */
-    private static long dnsRetryDelayMs(final int retryCount) {
-        return Math.min(1_200L, 300L << Math.max(0, retryCount - 1));
+    /** Retry delays never occupy OkHttp dispatcher threads. */
+    private static final ScheduledThreadPoolExecutor RETRY_SCHEDULER = createRetryScheduler();
+
+    private static ScheduledThreadPoolExecutor createRetryScheduler() {
+        final ThreadFactory factory = runnable -> {
+            final Thread thread = new Thread(runnable, "QPlay-NetworkRetry");
+            thread.setDaemon(true);
+            return thread;
+        };
+        final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1, factory);
+        executor.setRemoveOnCancelPolicy(true);
+        executor.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        return executor;
     }
 
     /**
@@ -129,6 +141,7 @@ public final class DownloaderImpl extends Downloader {
     private static DownloaderImpl instance;
     private final Map<String, String> mCookies;
     private final OkHttpClient client;
+    private final OkHttpClient dohClient;
     private volatile Integer customTimeout;
     @Nullable
     private volatile YoutubePlayerResponseCache youtubePlayerResponseCache;
@@ -145,18 +158,18 @@ public final class DownloaderImpl extends Downloader {
         // DNS-over-HTTPS is restricted to Bilibili-owned service and media domains.
         // YouTube and every other extractor continue to use the original resolver.
         final Dns originalDns = baseClient.dns();
-        final OkHttpClient dohClient = baseClient.newBuilder()
+        this.dohClient = baseClient.newBuilder()
                 .dns(Dns.SYSTEM)
                 .build();
         final Dns cloudflareBilibiliDoh = new DnsOverHttps.Builder()
-                .client(dohClient)
+                .client(this.dohClient)
                 .url(HttpUrl.get("https://cloudflare-dns.com/dns-query"))
                 .bootstrapDnsHosts(
                         byteAddress(1, 1, 1, 1),
                         byteAddress(1, 0, 0, 1))
                 .build();
         final Dns googleBilibiliDoh = new DnsOverHttps.Builder()
-                .client(dohClient)
+                .client(this.dohClient)
                 .url(HttpUrl.get("https://dns.google/dns-query"))
                 .bootstrapDnsHosts(
                         byteAddress(8, 8, 8, 8),
@@ -218,6 +231,28 @@ public final class DownloaderImpl extends Downloader {
 
     public OkHttpClient getClient() {
         return client;
+    }
+
+    /**
+     * Evict idle connections owned by QPlay after a sustained outage. Active calls and
+     * downloads are deliberately not cancelled; subsequent requests obtain fresh sockets.
+     */
+    public void recoverNetworkConnections(@NonNull final String reason) {
+        try {
+            client.connectionPool().evictAll();
+            dohClient.connectionPool().evictAll();
+            Log.w("DownloaderImpl", "Evicted QPlay HTTP connection pools: " + reason);
+        } catch (final RuntimeException failure) {
+            Log.w("DownloaderImpl", "Could not evict all QPlay HTTP connections", failure);
+        }
+    }
+
+    private static String safeHost(@NonNull final String url) {
+        try {
+            return HttpUrl.get(url).host();
+        } catch (final IllegalArgumentException ignored) {
+            return "unknown-host";
+        }
     }
 
     /**
@@ -496,34 +531,34 @@ public final class DownloaderImpl extends Downloader {
         }
         final OkHttpClient tmpClient = requestClientBuilder.build();
 
-        int maxRetries = MAX_DNS_RETRIES;
         int retryCount = 0;
-
-        while (retryCount <= maxRetries && response == null) {
+        while (response == null) {
             try {
                 response = tmpClient.newCall(requestBuilder.build()).execute();
-            } catch (UnknownHostException e) {
+            } catch (final IOException failure) {
+                if (!NetworkRetryPolicy.shouldRetry(httpMethod, failure, retryCount)) {
+                    QPlayNetworkRecovery.reportRequestFailure();
+                    throw failure;
+                }
                 retryCount++;
-                if (retryCount <= maxRetries) {
-                    System.err.println("DNS lookup failed. Retrying (attempt " + retryCount + ")...");
-                    try {
-                        Thread.sleep(dnsRetryDelayMs(retryCount)); // Wait briefly for transient DNS recovery
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt(); // Preserve interrupt status
-                        break; // Exit retry loop if interrupted
-                    }
-                } else {
-                    System.err.println("DNS lookup failed after multiple retries.");
-                    throw e;
+                final long delayMs = NetworkRetryPolicy.retryDelayMs(retryCount);
+                Log.w("DownloaderImpl", "Transient " + httpMethod + " network failure; retry "
+                        + retryCount + "/" + NetworkRetryPolicy.MAX_RETRIES
+                        + " in " + delayMs + "ms for " + safeHost(url), failure);
+                try {
+                    Thread.sleep(delayMs);
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    final java.io.InterruptedIOException cancelled =
+                            new java.io.InterruptedIOException("Interrupted while waiting to retry network request");
+                    cancelled.initCause(interrupted);
+                    throw cancelled;
                 }
             }
         }
 
-        if(response == null) {
-            throw new IOException("Failed to execute request. We retried " + retryCount + " times.");
-        }
 
-
+        QPlayNetworkRecovery.reportRequestSuccess();
         final AntiBotException block = getBlock(response, url);
         if (block != null) {
             response.close();
@@ -540,6 +575,9 @@ public final class DownloaderImpl extends Downloader {
                 responseBodyToReturn = new String(rawBodyBytes, StandardCharsets.UTF_8); // Convert bytes to string
                 // The body is closed after body.bytes() is called.
             }
+        } catch (final IOException bodyFailure) {
+            QPlayNetworkRecovery.reportRequestFailure();
+            throw bodyFailure;
         } finally {
             if (body != null) {
                 body.close(); // Ensure the body is closed even if bytes() throws an IOException
@@ -609,23 +647,28 @@ public final class DownloaderImpl extends Downloader {
                 .method(request.httpMethod(), requestBody).url(url);
         applyHeaders(requestBuilder, url, headers);
         okhttp3.Response response = null;
-        int dnsRetryCount = 0;
+        int retryCount = 0;
         while (response == null) {
             try {
                 response = requestClient.newCall(requestBuilder.build()).execute();
-            } catch (final UnknownHostException e) {
-                dnsRetryCount++;
-                if (dnsRetryCount > MAX_DNS_RETRIES) {
-                    throw e;
+            } catch (final IOException failure) {
+                if (!NetworkRetryPolicy.shouldRetry(request.httpMethod(), failure, retryCount)) {
+                    QPlayNetworkRecovery.reportRequestFailure();
+                    throw failure;
                 }
+                retryCount++;
                 try {
-                    Thread.sleep(dnsRetryDelayMs(dnsRetryCount));
+                    Thread.sleep(NetworkRetryPolicy.retryDelayMs(retryCount));
                 } catch (final InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
-                    throw e;
+                    final java.io.InterruptedIOException cancelled =
+                            new java.io.InterruptedIOException("Interrupted while waiting to retry streaming request");
+                    cancelled.initCause(interrupted);
+                    throw cancelled;
                 }
             }
         }
+        QPlayNetworkRecovery.reportRequestSuccess();
         final AntiBotException block = getBlock(response, url);
         if (block != null) {
             response.close();
@@ -667,12 +710,15 @@ public final class DownloaderImpl extends Downloader {
         final Call call = tmpClient.newCall(requestBuilder.build());
         // A DNS retry replaces the okhttp call, so cancel() must reach the current one.
         final AtomicReference<Call> currentCall = new AtomicReference<>(call);
+        final AtomicReference<ScheduledFuture<?>> pendingRetry = new AtomicReference<>();
         final CancellableCall cancellableCall = new CancellableCall(call) {
             private volatile boolean cancelled = false;
 
             @Override
             public void cancel() {
                 cancelled = true;
+                final ScheduledFuture<?> scheduled = pendingRetry.getAndSet(null);
+                if (scheduled != null) scheduled.cancel(false);
                 currentCall.get().cancel();
             }
 
@@ -697,28 +743,54 @@ public final class DownloaderImpl extends Downloader {
             }
         }
         call.enqueue(new Callback() {
-            private int dnsRetryCount = 0;
+            private int retryCount = 0;
 
             @Override
-            public void onFailure(Call call, IOException e) {
-                if (e instanceof UnknownHostException && dnsRetryCount < MAX_DNS_RETRIES
-                        && !cancellableCall.isCancelled()) {
-                    dnsRetryCount++;
+            public void onFailure(final Call failedCall, final IOException failure) {
+                if (cancellableCall.isCancelled()) {
+                    cancellableCall.setFinished();
+                    return;
+                }
+                if (NetworkRetryPolicy.shouldRetry(httpMethod, failure, retryCount)) {
+                    retryCount++;
+                    final long delayMs = NetworkRetryPolicy.retryDelayMs(retryCount);
                     try {
-                        Thread.sleep(dnsRetryDelayMs(dnsRetryCount));
-                        final Call retry = call.clone();
-                        currentCall.set(retry);
+                        final ScheduledFuture<?> scheduled = RETRY_SCHEDULER.schedule(() -> {
+                            pendingRetry.set(null);
+                            if (cancellableCall.isCancelled()) {
+                                cancellableCall.setFinished();
+                                return;
+                            }
+                            final Call retry = failedCall.clone();
+                            currentCall.set(retry);
+                            if (cancellableCall.isCancelled()) {
+                                retry.cancel();
+                                cancellableCall.setFinished();
+                                return;
+                            }
+                            retry.enqueue(this);
+                        }, delayMs, TimeUnit.MILLISECONDS);
+                        pendingRetry.set(scheduled);
                         if (cancellableCall.isCancelled()) {
-                            retry.cancel();
+                            final ScheduledFuture<?> pending = pendingRetry.getAndSet(null);
+                            if (pending != null) pending.cancel(false);
+                            cancellableCall.setFinished();
+                            return;
                         }
-                        retry.enqueue(this);
+                        Log.w("DownloaderImpl", "Scheduling transient " + httpMethod + " retry "
+                                + retryCount + "/" + NetworkRetryPolicy.MAX_RETRIES + " in "
+                                + delayMs + "ms for " + safeHost(url), failure);
                         return;
-                    } catch (final InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
+                    } catch (final java.util.concurrent.RejectedExecutionException rejected) {
+                        Log.w("DownloaderImpl", "Could not schedule a network retry", rejected);
                     }
                 }
                 try {
-                    callback.onError(e);
+                    QPlayNetworkRecovery.reportRequestFailure();
+                    callback.onError(failure);
+                } catch (final Exception callbackError) {
+                    Log.e("DownloaderImpl", "Async network error callback failed for " + safeHost(url),
+                            callbackError);
                 } finally {
                     cancellableCall.setFinished();
                 }
@@ -728,6 +800,7 @@ public final class DownloaderImpl extends Downloader {
             public void onResponse(Call call, okhttp3.Response response) throws IOException {
                 boolean callbackInvoked = false;
                 try {
+                    QPlayNetworkRecovery.reportRequestSuccess();
                     final AntiBotException block = getBlock(response, url);
                     if (block != null) {
                         callbackInvoked = true;
@@ -758,6 +831,9 @@ public final class DownloaderImpl extends Downloader {
                     callbackInvoked = true;
                     callback.onSuccess(newPipeResponse);
                 } catch (final Exception e) {
+                    if (e instanceof IOException) {
+                        QPlayNetworkRecovery.reportRequestFailure();
+                    }
                     Log.e("DownloaderImpl", "Failed while processing HTTP response for " + url, e);
                     if (!callbackInvoked) {
                         callbackInvoked = true;

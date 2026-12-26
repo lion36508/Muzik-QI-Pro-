@@ -20,7 +20,8 @@ data class PlayerSnapshot(
     val videoHeight: Int = 0,
     val pixelWidthHeightRatio: Float = 1f,
     val videoAspectRatio: Float = 0f,
-    val isPortraitVideo: Boolean = false
+    val isPortraitVideo: Boolean = false,
+    val isLoading: Boolean = false
 )
 
 data class LocalMediaRequest(
@@ -60,7 +61,8 @@ data class MuzikDownloadSnapshot(
     val totalBytes: Long,
     val progressPercent: Int,
     val isRunning: Boolean,
-    val isQueued: Boolean
+    val isQueued: Boolean,
+    val isPreparing: Boolean = false
 )
 
 object MuzikDownloadBridge {

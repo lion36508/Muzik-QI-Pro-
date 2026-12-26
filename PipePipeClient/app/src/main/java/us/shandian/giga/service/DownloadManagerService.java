@@ -47,6 +47,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 import us.shandian.giga.get.DownloadMetadata;
 import us.shandian.giga.get.DownloadMission;
@@ -99,7 +102,14 @@ public class DownloadManagerService extends Service {
     private static final String ACTION_OPEN_DOWNLOADS_FINISHED = APPLICATION_ID + ".open_downloads_finished";
 
     private DownloadManagerBinder mBinder;
-    private DownloadManager mManager;
+    @Nullable private volatile DownloadManager mManager;
+    @Nullable private volatile String mInitializationError;
+    private volatile boolean mManagerReady;
+    private final ExecutorService mInitializationExecutor = Executors.newSingleThreadExecutor(runnable -> {
+        final Thread thread = new Thread(runnable, "QPlay-DownloadInit");
+        thread.setDaemon(true);
+        return thread;
+    });
     private Notification mNotification;
     private Handler mHandler;
     private boolean mForeground = false;
@@ -154,8 +164,6 @@ public class DownloadManagerService extends Service {
 
         mPrefs = PreferenceManager.getDefaultSharedPreferences(this);
 
-        mManager = new DownloadManager(this, mHandler, loadMainVideoStorage(), loadMainAudioStorage());
-
         Intent openDownloadListIntent = new Intent(this, org.schabi.newpipe.MuzikMainActivity.class)
                 .setAction(Intent.ACTION_MAIN)
                 .putExtra(org.schabi.newpipe.MuzikMainActivity.EXTRA_LIBRARY_SECTION, "downloads");
@@ -195,12 +203,31 @@ public class DownloadManagerService extends Service {
         mConnectivityManager.registerNetworkCallback(new NetworkRequest.Builder().build(), mNetworkStateListenerL);
 
         mPrefs.registerOnSharedPreferenceChangeListener(mPrefChangeListener);
-
-        handlePreferenceChange(mPrefs, getString(R.string.downloads_cross_network));
-        handlePreferenceChange(mPrefs, PREF_WIFI_ONLY);
-        handlePreferenceChange(mPrefs, getString(R.string.downloads_maximum_retry));
-
         mLock = new LockManager(this);
+
+        // Database reads, stored-folder setup and pending-mission recovery can be slow.
+        // Keep the Android main thread responsive while the existing Giga engine warms up.
+        mInitializationExecutor.execute(() -> {
+            try {
+                final DownloadManager manager = new DownloadManager(
+                        getApplicationContext(), mHandler, loadMainVideoStorage(), loadMainAudioStorage());
+                if (mInitializationExecutor.isShutdown()) return;
+                mManager = manager;
+                applyInitialPreferences(manager);
+                handleConnectivityState(true);
+                if (mInitializationExecutor.isShutdown()) return;
+                mInitializationError = null;
+                mManagerReady = true;
+                final Handler handler = mHandler;
+                if (handler != null) {
+                    handler.post(() -> Log.i(TAG, "Download manager initialization completed."));
+                }
+            } catch (final Exception failure) {
+                mInitializationError = failure.getLocalizedMessage() == null
+                        ? failure.getClass().getSimpleName() : failure.getLocalizedMessage();
+                Log.e(TAG, "Download manager initialization failed", failure);
+            }
+        });
     }
 
     @Override
@@ -215,7 +242,27 @@ public class DownloadManagerService extends Service {
         String action = intent.getAction();
         if (action != null) {
             if (action.equals(Intent.ACTION_RUN)) {
-                mHandler.post(() -> startMission(intent));
+                try {
+                    // A single worker queues new missions behind manager/storage recovery.
+                    mInitializationExecutor.execute(() -> {
+                        try {
+                            startMission(intent);
+                        } catch (final Exception failure) {
+                            Log.e(TAG, "Could not start the requested download", failure);
+                            final Handler handler = mHandler;
+                            if (handler != null) {
+                                handler.post(() -> Toast.makeText(
+                                        DownloadManagerService.this,
+                                        failure.getLocalizedMessage() == null
+                                                ? "The download could not be started."
+                                                : failure.getLocalizedMessage(),
+                                        Toast.LENGTH_LONG).show());
+                            }
+                        }
+                    });
+                } catch (final RejectedExecutionException rejected) {
+                    Log.w(TAG, "Ignoring a download request after service shutdown", rejected);
+                }
             } else if (downloadDoneNotification != null) {
                 if (action.equals(ACTION_RESET_DOWNLOAD_FINISHED) || action.equals(ACTION_OPEN_DOWNLOADS_FINISHED)) {
                     downloadDoneCount = 0;
@@ -237,6 +284,7 @@ public class DownloadManagerService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        mInitializationExecutor.shutdownNow();
 
         if (DEBUG) {
             Log.d(TAG, "Destroying");
@@ -260,7 +308,8 @@ public class DownloadManagerService extends Service {
         if (icLauncher != null) icLauncher.recycle();
 
         mHandler = null;
-        mManager.pauseAllMissions(true);
+        final DownloadManager manager = mManager;
+        if (manager != null) manager.pauseAllMissions(true);
     }
 
     @Override
@@ -357,29 +406,48 @@ public class DownloadManagerService extends Service {
                     + " metered=" + metered + "] " + info.toString());
         }
 
-        if (mManager == null) return;// avoid race-conditions while the service is starting
-        mManager.handleConnectivityState(status, updateOnly);
+        final DownloadManager manager = mManager;
+        if (manager == null) return;// avoid race-conditions while the service is starting
+        manager.handleConnectivityState(status, updateOnly);
+    }
+
+    private void applyInitialPreferences(@NonNull final DownloadManager manager) {
+        try {
+            final String value = mPrefs.getString(
+                    getString(R.string.downloads_maximum_retry),
+                    getString(R.string.downloads_maximum_retry_default));
+            manager.mPrefMaxRetry = value == null ? 0 : Integer.parseInt(value);
+        } catch (final Exception failure) {
+            manager.mPrefMaxRetry = 0;
+            Log.w(TAG, "Invalid maximum retry preference; using default.", failure);
+        }
+        manager.mPrefMeteredDownloads = mPrefs.getBoolean(getString(R.string.downloads_cross_network), false);
+        manager.mPrefWifiOnlyDownloads = mPrefs.getBoolean(PREF_WIFI_ONLY, false);
+        manager.updateMaximumAttempts();
+        manager.refreshConnectivityPolicy();
     }
 
     private void handlePreferenceChange(SharedPreferences prefs, @NonNull String key) {
+        final DownloadManager manager = mManager;
+        if (manager == null || !mManagerReady) return;
         if (key.equals(getString(R.string.downloads_maximum_retry))) {
             try {
                 String value = prefs.getString(key, getString(R.string.downloads_maximum_retry_default));
-                mManager.mPrefMaxRetry = value == null ? 0 : Integer.parseInt(value);
+                manager.mPrefMaxRetry = value == null ? 0 : Integer.parseInt(value);
             } catch (Exception e) {
-                mManager.mPrefMaxRetry = 0;
+                manager.mPrefMaxRetry = 0;
             }
-            mManager.updateMaximumAttempts();
+            manager.updateMaximumAttempts();
         } else if (key.equals(getString(R.string.downloads_cross_network))) {
-            mManager.mPrefMeteredDownloads = prefs.getBoolean(key, false);
-            mManager.refreshConnectivityPolicy();
+            manager.mPrefMeteredDownloads = prefs.getBoolean(key, false);
+            manager.refreshConnectivityPolicy();
         } else if (PREF_WIFI_ONLY.equals(key)) {
-            mManager.mPrefWifiOnlyDownloads = prefs.getBoolean(key, false);
-            mManager.refreshConnectivityPolicy();
+            manager.mPrefWifiOnlyDownloads = prefs.getBoolean(key, false);
+            manager.refreshConnectivityPolicy();
         } else if (key.equals(getString(R.string.download_path_video_key))) {
-            mManager.mMainStorageVideo = loadMainVideoStorage();
+            manager.mMainStorageVideo = loadMainVideoStorage();
         } else if (key.equals(getString(R.string.download_path_audio_key))) {
-            mManager.mMainStorageAudio = loadMainAudioStorage();
+            manager.mMainStorageAudio = loadMainAudioStorage();
         }
     }
 
@@ -502,11 +570,17 @@ public class DownloadManagerService extends Service {
 
         handleConnectivityState(true);// first check the actual network status
 
-        if (!mManager.startMission(mission)) {
+        final DownloadManager manager = mManager;
+        if (manager == null) throw new IllegalStateException("The download manager is not ready.");
+        if (!manager.startMission(mission)) {
             Log.i(TAG, "Skipped duplicate download for source " + source);
-            Toast.makeText(this,
-                    "This video is already in your downloads. No extra file was created.",
-                    Toast.LENGTH_LONG).show();
+            final Handler handler = mHandler;
+            if (handler != null) {
+                handler.post(() -> Toast.makeText(
+                        DownloadManagerService.this,
+                        "This video is already in your downloads. No extra file was created.",
+                        Toast.LENGTH_LONG).show());
+            }
         }
     }
 
@@ -649,7 +723,11 @@ public class DownloadManagerService extends Service {
             return new StoredDirectoryHelper(this, Uri.parse(path), tag);
         } catch (Exception e) {
             Log.e(TAG, "Failed to load the app-managed storage of " + tag + " from " + path, e);
-            Toast.makeText(this, R.string.no_available_dir, Toast.LENGTH_LONG).show();
+            final Handler handler = mHandler;
+            if (handler != null) {
+                handler.post(() -> Toast.makeText(
+                        DownloadManagerService.this, R.string.no_available_dir, Toast.LENGTH_LONG).show());
+            }
         }
 
         return null;
@@ -660,18 +738,30 @@ public class DownloadManagerService extends Service {
     ////////////////////////////////////////////////////////////////////////////////////////////////
 
     public class DownloadManagerBinder extends Binder {
+        @Nullable
         public DownloadManager getDownloadManager() {
-            return mManager;
+            return mManagerReady ? mManager : null;
+        }
+
+        public boolean isReady() {
+            return mManagerReady;
+        }
+
+        @Nullable
+        public String getInitializationError() {
+            return mInitializationError;
         }
 
         @Nullable
         public StoredDirectoryHelper getMainStorageVideo() {
-            return mManager.mMainStorageVideo;
+            final DownloadManager manager = mManager;
+            return !mManagerReady || manager == null ? null : manager.mMainStorageVideo;
         }
 
         @Nullable
         public StoredDirectoryHelper getMainStorageAudio() {
-            return mManager.mMainStorageAudio;
+            final DownloadManager manager = mManager;
+            return !mManagerReady || manager == null ? null : manager.mMainStorageAudio;
         }
 
         public boolean askForSavePath() {

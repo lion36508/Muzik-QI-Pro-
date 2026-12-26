@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +63,7 @@ import us.shandian.giga.postprocessing.Postprocessing
 import us.shandian.giga.service.DownloadManager
 import us.shandian.giga.service.DownloadManagerService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -81,6 +84,7 @@ fun GigaDownloadQualitySheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var binder by remember { mutableStateOf<DownloadManagerService.DownloadManagerBinder?>(null) }
+    var managerReady by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var notice by remember(info.url) { mutableStateOf<DownloadNotice?>(null) }
@@ -89,10 +93,14 @@ fun GigaDownloadQualitySheet(
         object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 binder = service as? DownloadManagerService.DownloadManagerBinder
+                managerReady = false
+                message = null
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
                 binder = null
+                managerReady = false
+                message = "The download manager disconnected. Reopen this panel to reconnect."
             }
         }
     }
@@ -105,6 +113,23 @@ fun GigaDownloadQualitySheet(
         }.getOrDefault(false)
         onDispose {
             if (bound) runCatching { context.unbindService(connection) }
+        }
+    }
+
+    LaunchedEffect(binder) {
+        val currentBinder = binder ?: run {
+            managerReady = false
+            return@LaunchedEffect
+        }
+        managerReady = currentBinder.isReady
+        while (!managerReady) {
+            val failure = currentBinder.initializationError
+            if (!failure.isNullOrBlank()) {
+                message = "Download engine could not start: $failure"
+                break
+            }
+            delay(120)
+            managerReady = currentBinder.isReady
         }
     }
 
@@ -131,8 +156,9 @@ fun GigaDownloadQualitySheet(
     fun beginDownload(quality: String) {
         if (loading) return
         val manager = binder?.downloadManager
-        if (manager == null) {
-            message = "Download manager is connecting. Retry in a moment."
+        if (!managerReady || manager == null) {
+            message = binder?.initializationError?.let { "Download engine could not start: $it" }
+                ?: "Preparing the download engine. Please try again in a moment."
             return
         }
         val isAudio = quality == "Music Best Audio"
@@ -180,7 +206,9 @@ fun GigaDownloadQualitySheet(
                         .apply()
                     StoredDirectoryHelper(context, uri, tag)
                 }
-                startGigaMission(context, info, quality, destination, audioStreams, videoStreams)
+                withContext(Dispatchers.IO) {
+                    startGigaMission(context, info, quality, destination, audioStreams, videoStreams)
+                }
                 notice = DownloadNotice(
                     title = "Added to Downloads",
                     message = "The transfer has been added to your download queue. You can follow its progress and play it when it finishes.",
@@ -222,7 +250,7 @@ fun GigaDownloadQualitySheet(
                 val audioAvailable = audioStreams.isNotEmpty()
                 OutlinedButton(
                     onClick = { beginDownload("Music Best Audio") },
-                    enabled = !loading && audioAvailable && binder != null,
+                    enabled = !loading && audioAvailable && managerReady,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp),
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
@@ -258,7 +286,7 @@ fun GigaDownloadQualitySheet(
                     availableVideoHeights.forEach { target ->
                         OutlinedButton(
                             onClick = { beginDownload("$target" + "p") },
-                            enabled = !loading && binder != null,
+                            enabled = !loading && managerReady,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp),
                             shape = RoundedCornerShape(16.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
@@ -295,14 +323,24 @@ fun GigaDownloadQualitySheet(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                if (binder != null) {
+                if (managerReady) {
                     Text(
-                        "Muzik stores audio and video in its app-managed Music and Movies folders. Giga handles transfer, muxing, retry and pause/resume.",
+                        "QPlay stores audio and video in its Music and Movies folders. Giga handles transfer, muxing, retry and pause/resume.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
                 } else {
-                    Text("Connecting to Giga download manager…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(
+                            message ?: "Preparing the download engine…",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         },

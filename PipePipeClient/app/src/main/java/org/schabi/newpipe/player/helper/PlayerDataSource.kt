@@ -15,7 +15,6 @@ import com.google.android.exoplayer2.source.smoothstreaming.SsMediaSource
 import com.google.android.exoplayer2.extractor.ts.DefaultTsPayloadReaderFactory
 import com.google.android.exoplayer2.upstream.DataSource
 import com.google.android.exoplayer2.upstream.DefaultDataSource
-import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy
 import com.google.android.exoplayer2.upstream.ResolvingDataSource
 import com.google.android.exoplayer2.upstream.TransferListener
 import com.google.android.exoplayer2.upstream.cache.CacheKeyFactory
@@ -31,6 +30,7 @@ import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.Youtub
 import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.YoutubePostLiveStreamDvrDashManifestCreator
 import org.schabi.newpipe.extractor.services.youtube.dashmanifestcreators.YoutubeProgressiveDashManifestCreator
 import org.schabi.newpipe.player.datasource.YoutubeHttpDataSource
+import org.schabi.newpipe.player.datasource.QPlayLoadErrorHandlingPolicy
 import java.io.IOException
 import java.net.URI
 import java.util.concurrent.TimeUnit
@@ -48,6 +48,7 @@ class PlayerDataSource(
     private val userAgent: String,
     private val transferListener: TransferListener,
 ) {
+    private val loadErrorPolicy = QPlayLoadErrorHandlingPolicy()
     private val continueLoadingCheckIntervalBytes =
         PlayerHelper.getProgressiveLoadIntervalBytes(context)
 
@@ -80,6 +81,8 @@ class PlayerDataSource(
         }
         return PurifiedHttpDataSource.Factory()
             .setUserAgent(ua)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(30_000)
             .setDefaultRequestProperties(properties)
     }
 
@@ -108,6 +111,7 @@ class PlayerDataSource(
         cache: Boolean,
     ): ProgressiveMediaSource.Factory =
         ProgressiveMediaSource.Factory(source(headers, cache))
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
             .setContinueLoadingCheckIntervalBytes(continueLoadingCheckIntervalBytes)
 
     fun dashFactory(headers: Map<String, String>, cache: Boolean): DashMediaSource.Factory =
@@ -119,6 +123,7 @@ class PlayerDataSource(
         cache: Boolean,
         playlistParserFactory: HlsPlaylistParserFactory? = null,
     ): HlsMediaSource.Factory = HlsMediaSource.Factory(source(headers, cache)).apply {
+        setLoadErrorHandlingPolicy(loadErrorPolicy)
         if (playlistParserFactory != null) {
             setPlaylistParserFactory(playlistParserFactory)
         }
@@ -127,17 +132,20 @@ class PlayerDataSource(
     fun ssFactory(headers: Map<String, String>, cache: Boolean): SsMediaSource.Factory {
         val dataSource = source(headers, cache)
         return SsMediaSource.Factory(DefaultSsChunkSource.Factory(dataSource), dataSource)
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
     }
 
     fun singleSampleFactory(
         headers: Map<String, String>,
         cache: Boolean,
     ): SingleSampleMediaSource.Factory = SingleSampleMediaSource.Factory(source(headers, cache))
+        .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
     fun liveHlsFactory(headers: Map<String, String>): HlsMediaSource.Factory =
         HlsMediaSource.Factory(source(headers, cache = false))
             .setAllowChunklessPreparation(true)
             .setPlaylistTrackerFactory(::stuckTolerantPlaylistTracker)
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
     fun liveDashFactory(
         headers: Map<String, String>,
@@ -150,6 +158,7 @@ class PlayerDataSource(
 
     private fun dashFactory(dataSource: DataSource.Factory): DashMediaSource.Factory =
         DashMediaSource.Factory(DefaultDashChunkSource.Factory(dataSource), dataSource)
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
 
     // endregion
     // region YouTube
@@ -162,12 +171,13 @@ class PlayerDataSource(
             cached(youtubeHttpFactory(rangeParameter = false, rnParameter = false))
         ).setExtractorFactory(
             DefaultHlsExtractorFactory(DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS, true)
-        )
+        ).setLoadErrorHandlingPolicy(loadErrorPolicy)
 
     fun youtubeProgressiveFactory(): ProgressiveMediaSource.Factory =
         ProgressiveMediaSource.Factory(
             cached(youtubeHttpFactory(rangeParameter = false, rnParameter = true))
-        ).setContinueLoadingCheckIntervalBytes(continueLoadingCheckIntervalBytes)
+        ).setLoadErrorHandlingPolicy(loadErrorPolicy)
+            .setContinueLoadingCheckIntervalBytes(continueLoadingCheckIntervalBytes)
 
     private fun youtubeHttpFactory(
         rangeParameter: Boolean,
@@ -176,6 +186,8 @@ class PlayerDataSource(
         .setRangeParameterEnabled(rangeParameter)
         .setRnParameterEnabled(rnParameter)
         .setUserAgentForNonMobileStreams(userAgent)
+        .setConnectTimeoutMs(12_000)
+        .setReadTimeoutMs(30_000)
 
     // endregion
     // region NicoNico
@@ -213,7 +225,7 @@ class PlayerDataSource(
         return HlsMediaSource.Factory(resolving)
             .setAllowChunklessPreparation(true)
             .setPlaylistTrackerFactory(::stuckTolerantPlaylistTracker)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy())
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
     }
 
     private class NicoLiveStreamData(val url: String, val cookie: String)
