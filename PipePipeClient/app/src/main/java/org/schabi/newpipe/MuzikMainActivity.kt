@@ -3076,8 +3076,18 @@ private fun ShortsPage(
             val item = shorts.getOrNull(page) ?: return@collect
             if (item.url != lastRequestedShortUrl) {
                 lastRequestedShortUrl = item.url
-                // Each vertical swipe selects a single real short-form stream in the native player.
+                // Each vertical swipe selects a real short-form stream in the native player.
                 NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                // A previous background-audio session can leave video tracks disabled.
+                // Shorts are always video-first, so explicitly restore the video renderer.
+                latestPlayer?.let { activePlayer ->
+                    if (activePlayer.isAudioOnlyPlayback()) {
+                        runCatching { activePlayer.setVideoSourceEnabled(true) }
+                            .onFailure { failure ->
+                                Log.w("MuzikShorts", "Could not restore the Shorts video track", failure)
+                            }
+                    }
+                }
             }
             if (shorts.size - page <= 3 && nextPage != null) {
                 loadMore()
@@ -5061,7 +5071,12 @@ private fun SettingsSectionPage(
                     SettingSwitchRow("Save recent searches", "Keep up to eight recent queries on this device.", saveSearchHistory) {
                         saveSearchHistory = it
                         prefs.edit().putBoolean("muzik_save_search_history", it).apply()
-                        if (!it) prefs.edit().remove("muzik_recent_searches").apply()
+                        if (!it) {
+                            prefs.edit()
+                                .remove("muzik_recent_searches")
+                                .remove("muzik_recent_searches_ordered")
+                                .apply()
+                        }
                     }
                 }
                 item {
@@ -5147,7 +5162,12 @@ private fun SettingsSectionPage(
                     SettingSwitchRow("Save recent searches", "Store search history locally on this device.", saveSearchHistory) {
                         saveSearchHistory = it
                         prefs.edit().putBoolean("muzik_save_search_history", it).apply()
-                        if (!it) prefs.edit().remove("muzik_recent_searches").apply()
+                        if (!it) {
+                            prefs.edit()
+                                .remove("muzik_recent_searches")
+                                .remove("muzik_recent_searches_ordered")
+                                .apply()
+                        }
                     }
                 }
                 item {
