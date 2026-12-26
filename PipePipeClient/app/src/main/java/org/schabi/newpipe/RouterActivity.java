@@ -33,23 +33,17 @@ public class RouterActivity extends AppCompatActivity {
 
         final Intent destination;
         if (!TextUtils.isEmpty(url)) {
-            if (QPlayTikTokShorts.isTikTokUrl(url)) {
-                // TikTok videos use the official embedded player in the Shorts feed.
-                destination = new Intent(this, MuzikMainActivity.class)
-                        .putExtra(MuzikMainActivity.EXTRA_TIKTOK_SHORT_URL, url);
-            } else {
-                int serviceId = defaultServiceId;
-                try {
-                    serviceId = NewPipe.getServiceByUrl(url).getServiceId();
-                } catch (final ExtractionException ignored) {
-                    // The Compose detail screen reports unsupported links in the app's own UI.
-                }
-
-                destination = new Intent(this, MuzikMainActivity.class)
-                        .putExtra(MuzikMainActivity.EXTRA_OPEN_URL, url)
-                        .putExtra(MuzikMainActivity.EXTRA_SERVICE_ID, serviceId)
-                        .putExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false);
+            int serviceId = defaultServiceId;
+            try {
+                serviceId = NewPipe.getServiceByUrl(url).getServiceId();
+            } catch (final ExtractionException ignored) {
+                // The Compose detail screen reports unsupported links in the app's own UI.
             }
+
+            destination = new Intent(this, MuzikMainActivity.class)
+                    .putExtra(MuzikMainActivity.EXTRA_OPEN_URL, url)
+                    .putExtra(MuzikMainActivity.EXTRA_SERVICE_ID, serviceId)
+                    .putExtra(MuzikMainActivity.EXTRA_AUTO_PLAY, false);
         } else {
             destination = new Intent(this, MuzikMainActivity.class)
                     .putExtra(MuzikMainActivity.EXTRA_SEARCH_QUERY, sharedText == null ? "" : sharedText)
