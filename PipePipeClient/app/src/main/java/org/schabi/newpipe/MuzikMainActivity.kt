@@ -375,7 +375,10 @@ private data class DownloadMissionRow(
     val isRunning: Boolean,
     val isEnqueued: Boolean,
     val errorCode: Int
-)
+) {
+    val isPreparing: Boolean
+        get() = isRunning && downloadedBytes <= 0L && totalBytes <= 0L
+}
 
 class MuzikMainActivity : AppCompatActivity() {
     companion object {
@@ -536,7 +539,15 @@ private fun QPlayMark(modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(R.drawable.qplay_logo),
         contentDescription = "QPlay",
-        modifier = modifier.size(38.dp),
+        modifier = modifier.size(42.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f),
+                RoundedCornerShape(10.dp)
+            )
+            .padding(1.dp),
         contentScale = ContentScale.Fit
     )
 }
@@ -606,7 +617,12 @@ private fun MuzikTopBar(
                             )
                             Text(
                                 downloadSnapshot?.let {
-                                    (if (it.isRunning) "Downloading · " else "Queued · ") + it.progressPercent.toString() + "%"
+                                    when {
+                                        it.isPreparing -> "Connecting to source…"
+                                        it.isRunning -> "Downloading · " + it.progressPercent + "%"
+                                        it.isQueued -> "Queued"
+                                        else -> "Transfer ready"
+                                    }
                                 } ?: snapshot?.uploader?.takeIf { it.isNotBlank() } ?: "Open player",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -967,7 +983,8 @@ private fun MuzikApplication() {
                             videoHeight = videoHeight,
                             pixelWidthHeightRatio = pixelWidthHeightRatio,
                             videoAspectRatio = videoAspectRatio,
-                            isPortraitVideo = videoAspectRatio > 0f && videoAspectRatio < 1f
+                            isPortraitVideo = videoAspectRatio > 0f && videoAspectRatio < 1f,
+                            isLoading = player.currentState.isLoading
                         )
                     } else {
                         null
@@ -5193,6 +5210,16 @@ private fun DownloadsPage(
     var deleteTarget by remember { mutableStateOf<DownloadMissionRow?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+    val fileCountLabel = if (rows.size == 1) "1 file" else rows.size.toString() + " files"
+    val activeDownload = rows.firstOrNull { it.isRunning || it.isEnqueued }
+    val transferStatus = when {
+        loading -> "preparing download engine…"
+        connectionError != null -> "engine unavailable"
+        activeDownload?.isPreparing == true -> "connecting to source…"
+        activeDownload?.isRunning == true -> "transfer active"
+        activeDownload?.isEnqueued == true -> "queued"
+        else -> "ready"
+    }
 
     val serviceConnection = remember(context) {
         object : ServiceConnection {
@@ -5227,15 +5254,20 @@ private fun DownloadsPage(
     }
 
     LaunchedEffect(binder) {
-        loading = binder == null
+        loading = binder?.isReady != true
         while (currentCoroutineContext().isActive) {
             val currentBinder = binder
             if (currentBinder != null) {
-                try {
+                val manager = currentBinder.downloadManager
+                if (!currentBinder.isReady || manager == null) {
+                    val failure = currentBinder.initializationError
+                    connectionError = failure?.let { "Download engine could not start: $it" }
+                    loading = failure == null
+                } else try {
                     val snapshot = withContext(Dispatchers.IO) {
-                        currentBinder.downloadManager.missionsSnapshot
+                        manager.missionsSnapshot
                     }
-                    val refreshedRows = snapshot.mapIndexed { index, mission ->
+                    val refreshedRows = snapshot.map { mission ->
                         val storageName = runCatching { mission.storage?.name }.getOrNull().orEmpty()
                         val title = storageName.ifBlank {
                             mission.source?.substringBefore("?")?.substringAfterLast("/")?.ifBlank {
@@ -5282,7 +5314,8 @@ private fun DownloadsPage(
                                 totalBytes = active.totalBytes,
                                 progressPercent = percent,
                                 isRunning = active.isRunning,
-                                isQueued = active.isEnqueued
+                                isQueued = active.isEnqueued,
+                                isPreparing = active.isPreparing
                             )
                         }
                     )
@@ -5294,8 +5327,10 @@ private fun DownloadsPage(
                     connectionError = userFacingError(context, t, R.string.muzik_detail_load_error)
                     loading = false
                 }
+            } else {
+                loading = true
             }
-            delay(900)
+            delay(if (loading) 140 else 900)
         }
     }
 
@@ -5312,7 +5347,7 @@ private fun DownloadsPage(
             Column(Modifier.weight(1f)) {
                 Text("Downloads", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "${rows.size} files · transfer engine connected",
+                    "$fileCountLabel · $transferStatus",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -5375,6 +5410,7 @@ private fun DownloadsPage(
                                     Text(row.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     val status = when {
                                         row.isFinished -> "Completed"
+                                        row.isPreparing -> "Connecting to source…"
                                         row.isRunning -> "Downloading"
                                         row.isEnqueued -> "Queued"
                                         row.errorCode != DownloadMission.ERROR_NOTHING -> "Needs attention · error ${row.errorCode}"
@@ -5408,12 +5444,20 @@ private fun DownloadsPage(
                                 (row.downloadedBytes.toFloat() / row.totalBytes.toFloat()).coerceIn(0f, 1f)
                             } else 0f
                             if (!row.isFinished) {
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
+                                if (row.totalBytes > 0L) {
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                } else if (row.isRunning) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -5427,7 +5471,8 @@ private fun DownloadsPage(
                                     Text(
                                         if (row.isFinished) "Saved on this device"
                                         else if (row.totalBytes > 0L) "of ${formatBytes(row.totalBytes)}"
-                                        else "Total size unknown",
+                                        else if (row.isPreparing) "Resolving file size and opening connection…"
+                                        else "File size not provided by source",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -5665,6 +5710,12 @@ private fun NowPlayingPage(
         val positionMs = (snapshot?.currentProgress?.toLong() ?: player.currentPosition)
             .coerceIn(0L, durationMs.coerceAtLeast(0L))
         val isPlaying = snapshot?.isPlaying ?: player.isPlaying
+        val isLoading = player.currentState.isLoading || snapshot?.isLoading == true
+        val loadingMessage = when {
+            player.currentState.isPreflight || player.currentState.isBlocked -> "Connecting to stream…"
+            audioOnlyMode -> "Buffering audio…"
+            else -> "Buffering video…"
+        }
         val currentFraction = seekFraction ?: if (durationMs > 0L) {
             positionMs.toFloat() / durationMs.toFloat()
         } else 0f
@@ -5717,21 +5768,15 @@ private fun NowPlayingPage(
                 contentAlignment = Alignment.Center
             ) {
                 if (audioOnlyMode) {
-                    Box(
-                        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                            .background(Brush.linearGradient(listOf(Color(0xFF16263F), Color(0xFF38244C), Color(0xFF713653)))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.LibraryMusic, contentDescription = null,
-                                tint = Color.White, modifier = Modifier.size(56.dp))
-                            Text("AUDIO ONLY", color = Color.White, fontWeight = FontWeight.ExtraBold,
-                                style = MaterialTheme.typography.titleLarge)
-                            Text(title, color = Color.White.copy(alpha = 0.82f), maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                    QPlayAudioSurface(
+                        title = title,
+                        uploader = uploader,
+                        thumbnailUrl = snapshot?.thumbnailUrl,
+                        imageLoader = imageLoader,
+                        isLoading = isLoading,
+                        loadingMessage = loadingMessage,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    )
                 } else {
                     TextureVideoSurface(
                         player = player,
@@ -5739,6 +5784,8 @@ private fun NowPlayingPage(
                         zoomMode = zoomMode,
                         thumbnailUrl = snapshot?.thumbnailUrl,
                         imageLoader = imageLoader,
+                        isLoading = isLoading,
+                        loadingMessage = loadingMessage,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -5791,20 +5838,22 @@ private fun NowPlayingPage(
                         }
 
                         Spacer(Modifier.weight(1f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.30f)),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("−10s", color = Color.White,
-                                modifier = Modifier.clickable { player.fastRewind() }.padding(14.dp))
-                            IconButton(onClick = { player.playPause() }, modifier = Modifier.size(60.dp)) {
-                                Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = Color.White, modifier = Modifier.size(34.dp))
+                        if (!isLoading) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.30f)),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("−10s", color = Color.White,
+                                    modifier = Modifier.clickable { player.fastRewind() }.padding(14.dp))
+                                IconButton(onClick = { player.playPause() }, modifier = Modifier.size(60.dp)) {
+                                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (isPlaying) "Pause" else "Play",
+                                        tint = Color.White, modifier = Modifier.size(34.dp))
+                                }
+                                Text("+10s", color = Color.White,
+                                    modifier = Modifier.clickable { player.fastForward() }.padding(14.dp))
                             }
-                            Text("+10s", color = Color.White,
-                                modifier = Modifier.clickable { player.fastForward() }.padding(14.dp))
                         }
                         Spacer(Modifier.weight(1f))
                         Column(
@@ -5858,7 +5907,7 @@ private fun NowPlayingPage(
                         Column(Modifier.weight(1f)) {
                             Text("Now Playing", style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold)
-                            Text("Muzik video player", style = MaterialTheme.typography.bodySmall,
+                            Text(if (audioOnlyMode) "QPlay music player" else "QPlay video player", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -5873,14 +5922,15 @@ private fun NowPlayingPage(
                     contentAlignment = Alignment.Center
                 ) {
                     if (audioOnlyMode) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.LibraryMusic, contentDescription = null,
-                                tint = Color.White, modifier = Modifier.size(54.dp))
-                            Text("AUDIO ONLY", color = Color.White, fontWeight = FontWeight.ExtraBold)
-                        }
+                        QPlayAudioSurface(
+                            title = title,
+                            uploader = uploader,
+                            thumbnailUrl = snapshot?.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            isLoading = isLoading,
+                            loadingMessage = loadingMessage,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     } else {
                         TextureVideoSurface(
                             player = player,
@@ -5888,6 +5938,8 @@ private fun NowPlayingPage(
                             zoomMode = zoomMode,
                             thumbnailUrl = snapshot?.thumbnailUrl,
                             imageLoader = imageLoader,
+                            isLoading = isLoading,
+                            loadingMessage = loadingMessage,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -5914,7 +5966,7 @@ private fun NowPlayingPage(
                             }
                         )
                         QPlayInlinePlaybackControls(
-                            visible = inlineControlsVisible,
+                            visible = inlineControlsVisible && !isLoading,
                             isPlaying = isPlaying,
                             modifier = Modifier.align(Alignment.Center),
                             onRewind = {
@@ -6047,31 +6099,47 @@ private fun NowPlayingPage(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         FilterChip(
+                            selected = !audioOnlyMode,
+                            onClick = {
+                                runCatching {
+                                    player.setVideoSourceEnabled(true)
+                                    audioOnlyMode = false
+                                }.onFailure {
+                                    Toast.makeText(context, "Video mode could not be enabled for this stream.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Video") },
+                            leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) }
+                        )
+                        FilterChip(
                             selected = audioOnlyMode,
                             onClick = {
-                                val nextMode = !audioOnlyMode
                                 runCatching {
-                                    player.setVideoSourceEnabled(!nextMode)
-                                    audioOnlyMode = nextMode
+                                    player.setVideoSourceEnabled(false)
+                                    audioOnlyMode = true
                                 }.onFailure {
-                                    Toast.makeText(context, "Audio-only mode could not be enabled for this stream.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Music mode could not be enabled for this stream.", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             enabled = audioStreamAvailable || audioOnlyMode,
-                            label = { Text("Background audio") },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Music") },
                             leadingIcon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) }
                         )
-                        Text(
-                            "Continues audio in the background without video when a separate audio stream is available. Data savings may be limited for combined streams.",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
+                    Text(
+                        if (audioOnlyMode) {
+                            "Music mode plays the available audio stream while keeping playback in the background."
+                        } else {
+                            "Video mode keeps the picture, quality controls, fullscreen and picture-in-picture available."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     MuzikSeekBar(progress = currentFraction, enabled = durationMs > 0L,
                         fullscreen = false, onValueChange = { seekFraction = it },
@@ -6143,12 +6211,139 @@ private fun NowPlayingPage(
 }
 
 @Composable
+private fun QPlayLoadingOverlay(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xD91A2331),
+        tonalElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(25.dp),
+                color = Color.White,
+                strokeWidth = 3.dp
+            )
+            Text(
+                message,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
+    }
+}
+
+@Composable
+private fun QPlayAudioSurface(
+    title: String,
+    uploader: String,
+    thumbnailUrl: String?,
+    imageLoader: ImageLoader,
+    isLoading: Boolean,
+    loadingMessage: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(
+                listOf(Color(0xFF101B2A), Color(0xFF253A50), Color(0xFF472E4A))
+            )),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = thumbnailUrl,
+                imageLoader = imageLoader,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xB80C1420), Color(0xD90C1420), Color(0xE60C1420))
+                    )
+                )
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            if (!thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    imageLoader = imageLoader,
+                    contentDescription = null,
+                    modifier = Modifier.size(104.dp).clip(RoundedCornerShape(18.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.size(104.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White.copy(alpha = 0.12f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.LibraryMusic,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(48.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                "QPLAY MUSIC",
+                color = Color.White.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.8.sp
+            )
+            Text(
+                title,
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                uploader.ifBlank { "Now playing" },
+                color = Color.White.copy(alpha = 0.76f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isLoading) {
+            QPlayLoadingOverlay(
+                message = loadingMessage,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+    }
+}
+
+@Composable
 private fun TextureVideoSurface(
     player: Player,
     aspectRatio: Float,
     zoomMode: Boolean,
     thumbnailUrl: String?,
     imageLoader: ImageLoader,
+    isLoading: Boolean,
+    loadingMessage: String,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(
@@ -6197,6 +6392,12 @@ private fun TextureVideoSurface(
                 factory = { viewContext -> TextureView(viewContext).apply { setOpaque(false) } },
                 update = { texture -> player.attachComposeTextureView(texture) },
                 onRelease = { texture -> player.detachComposeTextureView(texture) }
+            )
+        }
+        if (isLoading) {
+            QPlayLoadingOverlay(
+                message = loadingMessage,
+                modifier = Modifier.align(Alignment.Center)
             )
         }
     }
