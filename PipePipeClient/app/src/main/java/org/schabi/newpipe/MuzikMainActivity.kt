@@ -26,6 +26,7 @@ import android.media.audiofx.AudioEffect
 import android.widget.Toast
 import android.util.Log
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Build
 import android.content.res.Configuration
 import android.util.Rational
@@ -207,6 +208,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import org.schabi.newpipe.util.ExtractorHelper
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -758,8 +763,7 @@ private fun MuzikFloatingDock(
     onHome: () -> Unit,
     onExplore: () -> Unit,
     onShorts: () -> Unit,
-    onPlatforms: () -> Unit,
-    onBookmarks: () -> Unit,
+    onLibrary: () -> Unit,
     onSettings: () -> Unit
 ) {
     val isHomeSelected = tab == MuzikTab.HOME ||
@@ -768,9 +772,8 @@ private fun MuzikFloatingDock(
         (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SEARCH)
     val isShortsSelected = tab == MuzikTab.SHORTS ||
         (tab == MuzikTab.DETAIL && detailReturnTab == MuzikTab.SHORTS)
-    val isPlatformsSelected = tab == MuzikTab.SETTINGS && settingsSection == "platforms"
-    val isBookmarksSelected = tab == MuzikTab.LIBRARY
-    val isSettingsSelected = tab == MuzikTab.SETTINGS && settingsSection != "platforms"
+    val isLibrarySelected = tab == MuzikTab.LIBRARY
+    val isSettingsSelected = tab == MuzikTab.SETTINGS
 
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
@@ -807,21 +810,14 @@ private fun MuzikFloatingDock(
             colors = colors
         )
         NavigationBarItem(
-            selected = tab == MuzikTab.SETTINGS && settingsSection == "platforms",
-            onClick = onPlatforms,
-            icon = { Icon(Icons.Default.VideoLibrary, contentDescription = "Platforms") },
-            label = { Text("Platforms", maxLines = 1) },
+            selected = isLibrarySelected,
+            onClick = onLibrary,
+            icon = { Icon(Icons.Default.LibraryMusic, contentDescription = "Library") },
+            label = { Text("Library", maxLines = 1) },
             colors = colors
         )
         NavigationBarItem(
-            selected = tab == MuzikTab.LIBRARY && librarySection == "bookmarks",
-            onClick = onBookmarks,
-            icon = { Icon(Icons.Default.PlaylistAdd, contentDescription = "Bookmarks") },
-            label = { Text("Bookmarks", maxLines = 1) },
-            colors = colors
-        )
-        NavigationBarItem(
-            selected = tab == MuzikTab.SETTINGS && settingsSection != "platforms",
+            selected = isSettingsSelected,
             onClick = onSettings,
             icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
             label = { Text("Settings", maxLines = 1) },
@@ -1153,12 +1149,8 @@ private fun MuzikApplication() {
                         playerReturnTab = MuzikTab.SHORTS
                         tab = MuzikTab.SHORTS
                     },
-                    onPlatforms = {
-                        settingsSection = "platforms"
-                        tab = MuzikTab.SETTINGS
-                    },
-                    onBookmarks = {
-                        librarySection = "bookmarks"
+                    onLibrary = {
+                        librarySection = null
                         tab = MuzikTab.LIBRARY
                     },
                     onSettings = {
@@ -1729,6 +1721,85 @@ private fun ExternalDetailPage(
                     )
                 }
             }
+            item {
+                // Share + Save only. No Like/Subscribe: this app has no login.
+                var detailSaved by remember(detailItem.url) { mutableStateOf(false) }
+                var detailSaving by remember(detailItem.url) { mutableStateOf(false) }
+                val saveItem = remember(detailItem.url) {
+                    detailItem.playableStream?.let { info ->
+                        StreamInfoItem(info.serviceId, info.url, info.name, info.streamType).apply {
+                            setUploaderName(info.uploaderName)
+                            setDuration(info.duration)
+                            setViewCount(info.viewCount)
+                            setThumbnailUrl(info.thumbnailUrl)
+                        }
+                    }
+                }
+                LaunchedEffect(detailItem.url) {
+                    if (saveItem != null) {
+                        detailSaved = withContext(Dispatchers.IO) {
+                            runCatching {
+                                MuzikPlaylistRepository.isFavorite(context, saveItem)
+                            }.getOrDefault(false)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, detailItem.title)
+                                putExtra(Intent.EXTRA_TEXT, detailItem.url)
+                            }
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(share, "Share")
+                                )
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null)
+                        Text(" Share")
+                    }
+                    if (saveItem != null) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            enabled = !detailSaving,
+                            onClick = {
+                                detailSaving = true
+                                detailScope.launch {
+                                    detailSaved = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            MuzikPlaylistRepository.toggleFavorite(
+                                                context, saveItem
+                                            )
+                                        }.getOrDefault(detailSaved)
+                                    }
+                                    detailSaving = false
+                                    Toast.makeText(
+                                        context,
+                                        if (detailSaved) "Saved to Library"
+                                        else "Removed from Library",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        ) {
+                            Icon(
+                                if (detailSaved) Icons.Default.Favorite
+                                else Icons.Default.BookmarkBorder,
+                                contentDescription = null
+                            )
+                            Text(if (detailSaved) " Saved" else " Save")
+                        }
+                    }
+                }
+            }
             if (detailItem.description.isNotBlank()) {
                 item {
                     Text(stringResource(R.string.muzik_description), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -1971,31 +2042,110 @@ private fun FlowFeedRow(
     providerName: String,
     onClick: () -> Unit
 ) {
+    // Clean large video card: full-width 16:9 thumbnail, title, channel,
+    // and only Share + Save actions (no Like/Subscribe: no login in this app).
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saved by remember(item.url) { mutableStateOf(false) }
+    var saving by remember(item.url) { mutableStateOf(false) }
+    LaunchedEffect(item.url) {
+        saved = withContext(Dispatchers.IO) {
+            runCatching { MuzikPlaylistRepository.isFavorite(context, item) }
+                .getOrDefault(false)
+        }
+    }
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AsyncImage(
-                model = item.thumbnailUrl,
-                imageLoader = imageLoader,
-                contentDescription = item.name,
-                modifier = Modifier.size(width = 112.dp, height = 82.dp).clip(RoundedCornerShape(14.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(providerName, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text(item.name, style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(item.uploaderName.orEmpty(), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                AsyncImage(
+                    model = item.thumbnailUrl,
+                    imageLoader = imageLoader,
+                    contentDescription = item.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+                if (item.duration > 0L) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.78f)
+                    ) {
+                        Text(
+                            formatTime(item.duration),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        item.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        listOf(item.uploaderName.orEmpty(), providerName)
+                            .filter { it.isNotBlank() }.joinToString("  ·  "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, item.name)
+                        putExtra(Intent.EXTRA_TEXT, item.url)
+                    }
+                    runCatching {
+                        context.startActivity(Intent.createChooser(share, "Share video"))
+                    }
+                }) {
+                    Icon(Icons.Default.Share, contentDescription = "Share")
+                }
+                IconButton(
+                    onClick = {
+                        if (!saving) {
+                            saving = true
+                            scope.launch {
+                                saved = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        MuzikPlaylistRepository.toggleFavorite(context, item)
+                                    }.getOrDefault(saved)
+                                }
+                                saving = false
+                                Toast.makeText(
+                                    context,
+                                    if (saved) "Saved to Library" else "Removed from Library",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    enabled = !saving
+                ) {
+                    Icon(
+                        if (saved) Icons.Default.Favorite else Icons.Default.BookmarkBorder,
+                        contentDescription = if (saved) "Saved" else "Save",
+                        tint = if (saved) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -2966,7 +3116,26 @@ private fun ShortsPage(
     val handler by feedState.handler
     val pagerState = rememberPagerState(pageCount = { shorts.size })
     var lastRequestedShortUrl by remember(feedState) { mutableStateOf("") }
+    var requestedAtMs by remember(feedState) { mutableStateOf(0L) }
+    var playerTick by remember { mutableStateOf(0) }
     val latestPlayer by rememberUpdatedState(player)
+    // Player state is not Compose state: tick so the pager re-checks it,
+    // and loop a finished Short instead of leaving a dead frame.
+    LaunchedEffect(player) {
+        while (true) {
+            delay(400)
+            playerTick++
+            val active = latestPlayer
+            if (active != null && active.currentState.isCompleted) {
+                val currentUrl = runCatching {
+                    active.currentStreamInfo.orElse(null)?.url
+                }.getOrNull()
+                if (currentUrl != null && currentUrl == lastRequestedShortUrl) {
+                    runCatching { active.seekTo(0); active.play() }
+                }
+            }
+        }
+    }
 
     fun loadInitial() {
         if (feedState.loading.value || feedState.items.value.isNotEmpty()) return
@@ -3072,27 +3241,36 @@ private fun ShortsPage(
     }
 
     LaunchedEffect(pagerState, shorts) {
-        snapshotFlow { pagerState.currentPage }.collect { page ->
-            val item = shorts.getOrNull(page) ?: return@collect
-            if (item.url != lastRequestedShortUrl) {
-                lastRequestedShortUrl = item.url
-                // Each vertical swipe selects a real short-form stream in the native player.
-                NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
-                // A previous background-audio session can leave video tracks disabled.
-                // Shorts are always video-first, so explicitly restore the video renderer.
-                latestPlayer?.let { activePlayer ->
-                    if (activePlayer.isAudioOnlyPlayback()) {
-                        runCatching { activePlayer.setVideoSourceEnabled(true) }
-                            .onFailure { failure ->
-                                Log.w("MuzikShorts", "Could not restore the Shorts video track", failure)
+        // Only act on the settled page: firing mid-swipe thrashes the player
+        // and starts competing extractions for pages swiped past.
+        snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }
+            .filter { !it.second }
+            .map { it.first }
+            .distinctUntilChanged()
+            .collect { page ->
+                val item = shorts.getOrNull(page) ?: return@collect
+                if (item.url != lastRequestedShortUrl) {
+                    lastRequestedShortUrl = item.url
+                    requestedAtMs = SystemClock.elapsedRealtime()
+                    NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                    // Prefetch the next Short's info into the shared cache so
+                    // the next swipe can start playing without extraction wait.
+                    shorts.getOrNull(page + 1)?.let { next ->
+                        scope.launch(Dispatchers.IO) {
+                            runCatching {
+                                QPlayNetworkRequestGate.withPermit {
+                                    ExtractorHelper.getStreamInfo(
+                                        ServiceList.YouTube.serviceId, next.url, false
+                                    ).blockingGet()
+                                }
                             }
+                        }
                     }
                 }
+                if (shorts.size - page <= 3 && nextPage != null) {
+                    loadMore()
+                }
             }
-            if (shorts.size - page <= 3 && nextPage != null) {
-                loadMore()
-            }
-        }
     }
 
     Box(
@@ -3104,6 +3282,7 @@ private fun ShortsPage(
                 modifier = Modifier.fillMaxSize()
             ) { page ->
                 val item = shorts[page]
+                val tick = playerTick // read: re-check player state on every tick
                 val matchesPlayer = player != null && runCatching {
                     player.currentStreamInfo.orElse(null)?.url == item.url
                 }.getOrDefault(false)
@@ -3138,16 +3317,40 @@ private fun ShortsPage(
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
+                        val stuck = page == pagerState.currentPage &&
+                            requestedAtMs > 0L &&
+                            SystemClock.elapsedRealtime() - requestedAtMs > 20_000L
                         Box(
                             Modifier.align(Alignment.Center)
                                 .background(Color(0xA8000000), RoundedCornerShape(30.dp))
-                                .padding(14.dp)
+                                .padding(14.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(
-                                Modifier.size(34.dp),
-                                color = Color.White,
-                                strokeWidth = 3.dp
-                            )
+                            if (stuck) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        "This Short could not load.",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Button(onClick = {
+                                        lastRequestedShortUrl = item.url
+                                        requestedAtMs = SystemClock.elapsedRealtime()
+                                        NavigationHelper.playOnMainPlayer(
+                                            context, SinglePlayQueue(item), false
+                                        )
+                                    }) { Text("Retry") }
+                                }
+                            } else {
+                                CircularProgressIndicator(
+                                    Modifier.size(34.dp),
+                                    color = Color.White,
+                                    strokeWidth = 3.dp
+                                )
+                            }
                         }
                     }
 
@@ -4505,13 +4708,6 @@ private fun LibraryPage(
         }
         item {
             LibraryAction(
-                stringResource(R.string.muzik_library_subscriptions),
-                stringResource(R.string.muzik_library_subscriptions_summary),
-                Icons.Default.Subscriptions
-            ) { onOpenSection("subscriptions") }
-        }
-        item {
-            LibraryAction(
                 stringResource(R.string.muzik_library_history),
                 stringResource(R.string.muzik_library_history_summary),
                 Icons.Default.History
@@ -4533,9 +4729,9 @@ private fun LibraryPage(
         }
         item {
             LibraryAction(
-                "Favorites",
-                "Liked songs and videos saved in the Room playlist database",
-                Icons.Default.Favorite
+                "Saved",
+                "Videos and songs you saved in this app",
+                Icons.Default.BookmarkBorder
             ) { onOpenSection("favorites") }
         }
         item {
@@ -4551,13 +4747,6 @@ private fun LibraryPage(
                 stringResource(R.string.muzik_library_downloads_summary),
                 Icons.Default.Download
             ) { onOpenSection("downloads") }
-        }
-        item {
-            LibraryAction(
-                stringResource(R.string.muzik_library_feed),
-                stringResource(R.string.muzik_library_feed_summary),
-                Icons.Default.VideoLibrary
-            ) { onOpenSection("feed") }
         }
     }
 }

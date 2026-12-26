@@ -369,6 +369,24 @@ public final class DownloaderImpl extends Downloader {
         return null;
     }
 
+
+    /**
+     * Reports the real outcome to network recovery and returns any anti-bot
+     * block. A 403/429/5xx or bot-check response must count as a failure,
+     * otherwise recovery never triggers for server-side intermittent errors.
+     */
+    @Nullable
+    private static AntiBotException reportHttpOutcome(
+            @NonNull final okhttp3.Response response, @NonNull final String url) {
+        final AntiBotException block = getBlock(response, url);
+        if (block != null || response.code() == 429 || response.code() >= 500) {
+            QPlayNetworkRecovery.reportRequestFailure();
+        } else if (response.code() < 400) {
+            QPlayNetworkRecovery.reportRequestSuccess();
+        }
+        return block;
+    }
+
     /**
      * Sets the default User-Agent and cookies and then the request specific {@code headers},
      * which override the defaults. Cookies of a solved challenge are added to a Cookie header
@@ -558,8 +576,7 @@ public final class DownloaderImpl extends Downloader {
         }
 
 
-        QPlayNetworkRecovery.reportRequestSuccess();
-        final AntiBotException block = getBlock(response, url);
+        final AntiBotException block = reportHttpOutcome(response, url);
         if (block != null) {
             response.close();
             throw block;
@@ -668,8 +685,7 @@ public final class DownloaderImpl extends Downloader {
                 }
             }
         }
-        QPlayNetworkRecovery.reportRequestSuccess();
-        final AntiBotException block = getBlock(response, url);
+        final AntiBotException block = reportHttpOutcome(response, url);
         if (block != null) {
             response.close();
             throw block;
@@ -800,8 +816,7 @@ public final class DownloaderImpl extends Downloader {
             public void onResponse(Call call, okhttp3.Response response) throws IOException {
                 boolean callbackInvoked = false;
                 try {
-                    QPlayNetworkRecovery.reportRequestSuccess();
-                    final AntiBotException block = getBlock(response, url);
+                    final AntiBotException block = reportHttpOutcome(response, url);
                     if (block != null) {
                         callbackInvoked = true;
                         callback.onError(block);

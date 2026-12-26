@@ -38,6 +38,7 @@ import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 import androidx.preference.PreferenceManager;
 
+import org.schabi.newpipe.MediaStorePublisher;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.download.DownloadActivity;
 import org.schabi.newpipe.player.helper.LockManager;
@@ -338,13 +339,32 @@ public class DownloadManagerService extends Service {
         DownloadMission mission = (DownloadMission) msg.obj;
 
         switch (msg.what) {
-            case MESSAGE_FINISHED:
-                notifyMediaScanner(mission.storage.getUri());
-                notifyFinishedDownload(mission.storage.getName());
-                mManager.setFinished(mission);
-                handleConnectivityState(false);
-                updateForegroundState(mManager.runMissions());
+            case MESSAGE_FINISHED: {
+                // Publish to public Movies/Music (Gallery-visible) on a worker
+                // thread, then mark finished with the public URI persisted.
+                final DownloadMission finishedMission = mission;
+                new Thread(() -> {
+                    try {
+                        final StoredFileHelper published = MediaStorePublisher.publish(
+                                this, finishedMission.storage,
+                                finishedMission.kind == 'v');
+                        if (published != null) {
+                            finishedMission.storage = published;
+                        }
+                    } catch (final Exception ignored) {
+                        // Private file stays playable if publishing fails.
+                    }
+                    if (mHandler != null) {
+                        mHandler.post(() -> {
+                            notifyFinishedDownload(finishedMission.storage.getName());
+                            mManager.setFinished(finishedMission);
+                            handleConnectivityState(false);
+                            updateForegroundState(mManager.runMissions());
+                        });
+                    }
+                }, "muzik-publish-download").start();
                 break;
+            }
             case MESSAGE_RUNNING:
                 updateForegroundState(true);
                 break;

@@ -63,6 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.exoplayer2.ExoPlayer as MediaStoreExoPlayer
+import com.google.android.exoplayer2.PlaybackParameters
+import com.google.android.exoplayer2.Player as ExoPlayerState
+import com.google.android.exoplayer2.ui.AspectRatioFrameLayout
 import com.google.android.exoplayer2.MediaItem as MediaStoreMediaItem
 import com.google.android.exoplayer2.ui.PlayerView as MediaStorePlayerView
 import kotlinx.coroutines.Dispatchers
@@ -296,6 +299,26 @@ fun LocalDeviceMediaPlayerPage(
     var isPlaying by remember(uri) { mutableStateOf(false) }
     var scrubbing by remember(uri) { mutableStateOf<Float?>(null) }
     var controlsVisible by remember(uri, isFullscreen) { mutableStateOf(true) }
+    var speed by remember(uri) { mutableStateOf(1f) }
+    var resizeMode by remember(uri) {
+        mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
+    }
+    var playbackError by remember(uri) { mutableStateOf<String?>(null) }
+    var isBuffering by remember(uri) { mutableStateOf(false) }
+    fun cycleSpeed() {
+        val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        speed = speeds[(speeds.indexOf(speed) + 1).mod(speeds.size)]
+        exoPlayer.playbackParameters = PlaybackParameters(speed)
+    }
+    fun cycleResize() {
+        resizeMode = when (resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT ->
+                AspectRatioFrameLayout.RESIZE_MODE_FILL
+            AspectRatioFrameLayout.RESIZE_MODE_FILL ->
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+    }
 
     val progress = if (totalDuration > 0L) {
         (scrubbing ?: (currentPosition.toFloat() / totalDuration.toFloat())).coerceIn(0f, 1f)
@@ -310,6 +333,10 @@ fun LocalDeviceMediaPlayerPage(
             currentPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
             totalDuration = exoPlayer.duration.takeIf { it > 0L } ?: 0L
             isPlaying = exoPlayer.isPlaying
+            isBuffering = exoPlayer.playbackState == ExoPlayerState.STATE_BUFFERING
+            playbackError = exoPlayer.playerError?.let {
+                "This file could not be played on this device."
+            }
             if (isPlaying && !historyRecorded) {
                 val historyEnabled = androidx.preference.PreferenceManager
                     .getDefaultSharedPreferences(context)
@@ -395,9 +422,10 @@ fun LocalDeviceMediaPlayerPage(
                         MediaStorePlayerView(viewContext).apply {
                             useController = false
                             player = exoPlayer
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         }
                     },
-                    update = { it.player = exoPlayer }
+                    update = { it.player = exoPlayer; it.resizeMode = resizeMode }
                 )
 
                 if (controlsVisible && !isFullscreen) {
@@ -418,6 +446,17 @@ fun LocalDeviceMediaPlayerPage(
                     }
                 }
 
+                if (isBuffering && playbackError == null) {
+                    androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+                }
+                if (playbackError != null) {
+                    Text(
+                        playbackError!!,
+                        color = Color.White,
+                        modifier = Modifier.background(Color(0xB0000000), RoundedCornerShape(12.dp))
+                            .padding(14.dp)
+                    )
+                }
                 if (controlsVisible && isFullscreen) {
                     Column(
                         modifier = Modifier.fillMaxSize()
@@ -490,6 +529,12 @@ fun LocalDeviceMediaPlayerPage(
                                     },
                                     modifier = Modifier.size(56.dp)
                                 ) { Text("+10", color = Color.White) }
+                                IconButton(onClick = { cycleSpeed() }) {
+                                    Text("${speed}x", color = Color.White)
+                                }
+                                IconButton(onClick = { cycleResize() }) {
+                                    Text("Fit", color = Color.White)
+                                }
                             }
                         }
                     }
@@ -531,6 +576,13 @@ fun LocalDeviceMediaPlayerPage(
                     Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play", modifier = Modifier.size(32.dp))
                 }
                 IconButton(onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }, modifier = Modifier.size(56.dp)) { Text("+10") }
+                IconButton(onClick = { cycleSpeed() }, modifier = Modifier.size(56.dp)) { Text("${speed}x") }
+                if (isVideo) {
+                    IconButton(onClick = { cycleResize() }, modifier = Modifier.size(56.dp)) { Text("Fit") }
+                }
+            }
+            if (playbackError != null) {
+                Text(playbackError!!, color = MaterialTheme.colorScheme.error)
             }
         }
     }
