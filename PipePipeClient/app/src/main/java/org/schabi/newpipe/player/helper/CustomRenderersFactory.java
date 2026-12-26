@@ -57,7 +57,7 @@ public final class CustomRenderersFactory extends DefaultRenderersFactory {
      * playback-params flags, which a hand-built DefaultAudioSink dropped.
      */
     @Override
-    protected AudioSink buildAudioSink() {
+    protected AudioSink buildAudioSink(final Context context, final boolean enableFloatOutput, final boolean enableAudioTrackPlaybackParams, final boolean enableOffload) {
         final DjEqualizerProcessor processor = new DjEqualizerProcessor();
         DjDspController.INSTANCE.register(processor);
         return new DefaultAudioSink.Builder()

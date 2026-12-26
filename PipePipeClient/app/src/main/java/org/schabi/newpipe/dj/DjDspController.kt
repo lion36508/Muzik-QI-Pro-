@@ -153,6 +153,6 @@ class DjRenderersFactory(
     // Only supply the processor: DefaultRenderersFactory.buildAudioSink()
     // then keeps AudioCapabilities (surround/passthrough) and the float /
     // playback-params flags, which a hand-built DefaultAudioSink dropped.
-    override fun buildAudioSink(): AudioSink =
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean, enableOffload: Boolean): AudioSink =
         DefaultAudioSink.Builder().setAudioProcessors(arrayOf(processor)).build()
 }
