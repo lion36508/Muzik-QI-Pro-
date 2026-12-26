@@ -57,6 +57,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -81,6 +82,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -121,6 +124,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -183,6 +187,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -202,8 +209,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -212,8 +217,6 @@ import javax.net.ssl.SSLException
 import org.schabi.newpipe.DownloaderImpl
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.about.AboutActivity
-import org.schabi.newpipe.security.SecurityGate
-import org.schabi.newpipe.security.TermsPrivacyViewer
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.StreamingService
@@ -238,18 +241,13 @@ import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.util.NavigationHelper
 import org.schabi.newpipe.util.PermissionChecker
 import org.schabi.newpipe.util.ThemeHelper
+import org.schabi.newpipe.security.SecurityGate
+import org.schabi.newpipe.security.TermsPrivacyViewer
 import us.shandian.giga.get.DownloadMission
 import us.shandian.giga.get.FinishedMission
 import us.shandian.giga.get.Mission
 import us.shandian.giga.service.DownloadManagerService
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 private enum class MuzikTab { HOME, SEARCH, SHORTS, DETAIL, PLAYER, LIBRARY, SETTINGS }
 
 private object MuzikPipState {
@@ -258,7 +256,7 @@ private object MuzikPipState {
 }
 
 /** Bound extractor requests to prevent All sources from bursting a mobile connection. */
-private val extractorRequestLimiter = Semaphore(permits = 3)
+
 
 private data class AvailablePluginEntry(
     val repositoryUrl: String,
@@ -440,7 +438,10 @@ private data class DownloadMissionRow(
     val isRunning: Boolean,
     val isEnqueued: Boolean,
     val errorCode: Int
-)
+) {
+    val isPreparing: Boolean
+        get() = isRunning && downloadedBytes <= 0L && totalBytes <= 0L
+}
 
 class MuzikMainActivity : AppCompatActivity() {
     companion object {
@@ -479,8 +480,6 @@ class MuzikMainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MuzikTheme {
-                // Integrity -> first-launch consent -> signed remote config (paused/update)
-                // gates run before the main UI; see security/SecurityGate.kt.
                 SecurityGate {
                     MuzikApplication()
                 }
@@ -622,6 +621,7 @@ private fun MuzikMark(modifier: Modifier = Modifier) {
 private fun MuzikTopBar(
     snapshot: PlayerSnapshot?,
     downloadSnapshot: MuzikDownloadSnapshot?,
+    networkState: QPlayNetworkState,
     imageLoader: ImageLoader,
     onOpenPlayer: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -644,9 +644,9 @@ private fun MuzikTopBar(
         ) {
             MuzikMark()
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("MUZIK", color = MaterialTheme.colorScheme.onSurface,
+                Text("QPlay", color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                Text("QI PRO", color = MaterialTheme.colorScheme.primary,
+                Text("VIDEO · MUSIC", color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
             if (showPlaybackPill && (downloadSnapshot != null || snapshot != null)) {
@@ -682,7 +682,12 @@ private fun MuzikTopBar(
                             )
                             Text(
                                 downloadSnapshot?.let {
-                                    (if (it.isRunning) "Downloading · " else "Queued · ") + it.progressPercent.toString() + "%"
+                                    when {
+                                        it.isPreparing -> "Connecting to source…"
+                                        it.isRunning -> "Downloading · " + it.progressPercent + "%"
+                                        it.isQueued -> "Queued"
+                                        else -> "Transfer ready"
+                                    }
                                 } ?: snapshot?.uploader?.takeIf { it.isNotBlank() } ?: "Open player",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -694,6 +699,12 @@ private fun MuzikTopBar(
                                 Icon(if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = if (snapshot?.isPlaying == true) "Pause playback" else "Resume playback")
                             }
+                        } else if (downloadSnapshot.isPreparing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         } else {
                             Text(downloadSnapshot.progressPercent.toString() + "%",
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
@@ -703,6 +714,29 @@ private fun MuzikTopBar(
                 }
             } else {
                 Spacer(Modifier.weight(1f))
+            }
+            if (networkState.availability != QPlayNetworkAvailability.ONLINE
+                || networkState.downstreamKbps in 1..1_200
+            ) {
+                val statusColor = when (networkState.availability) {
+                    QPlayNetworkAvailability.OFFLINE -> MaterialTheme.colorScheme.error
+                    QPlayNetworkAvailability.LIMITED -> MaterialTheme.colorScheme.tertiary
+                    QPlayNetworkAvailability.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+                    QPlayNetworkAvailability.ONLINE -> MaterialTheme.colorScheme.tertiary
+                }
+                Column(
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.size(8.dp).background(statusColor, RoundedCornerShape(50)))
+                    Text(
+                        if (networkState.availability == QPlayNetworkAvailability.ONLINE) "Slow"
+                        else networkState.shortLabel.substringBefore(' '),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        maxLines = 1
+                    )
+                }
             }
             if (showSearchAction) {
                 IconButton(onClick = onOpenSearch) { Icon(Icons.Default.Search, contentDescription = "Search") }
@@ -1467,7 +1501,7 @@ private fun ExternalDetailPage(
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (detail?.url == detailItem.url) {
                     error = userFacingError(context, t, R.string.muzik_detail_more_error)
                 }
@@ -1967,7 +2001,6 @@ private fun FlowFeedRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun QPlayNetworkBanner(
     networkState: QPlayNetworkState,
@@ -2003,7 +2036,6 @@ private fun QPlayNetworkBanner(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-
 private fun HomePage(
     modifier: Modifier,
     networkState: QPlayNetworkState,
@@ -2783,12 +2815,12 @@ private fun HomePage(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            items(rowItems, key = { it.url }) { feedItem ->
+            items(rowItems, key = { it.url }) { item ->
                 FlowFeedRow(
-                    item = feedItem,
+                    item = item,
                     imageLoader = imageLoader,
                     providerName = providerName,
-                    onClick = { onOpenDetail(feedItem.url) }
+                    onClick = { onOpenDetail(item.url) }
                 )
             }
         }
@@ -3044,14 +3076,8 @@ private fun ShortsPage(
             val item = shorts.getOrNull(page) ?: return@collect
             if (item.url != lastRequestedShortUrl) {
                 lastRequestedShortUrl = item.url
-                // Keep Shorts on the native video path. Background-audio mode must never
-                // leak into a vertical video feed.
+                // Each vertical swipe selects a single real short-form stream in the native player.
                 NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
-                latestPlayer?.let { active ->
-                    runCatching { active.setVideoSourceEnabled(true) }
-                        .onFailure { Log.w("QPlayShorts", "Could not re-enable the Shorts video track", it) }
-                    runCatching { active.refreshComposeTextureView() }
-                }
             }
             if (shorts.size - page <= 3 && nextPage != null) {
                 loadMore()
@@ -3278,7 +3304,6 @@ private fun ShortsPage(
         }
     }
 }
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -5726,6 +5751,16 @@ private fun DownloadsPage(
     var deleteTarget by remember { mutableStateOf<DownloadMissionRow?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+    val fileCountLabel = if (rows.size == 1) "1 file" else rows.size.toString() + " files"
+    val activeDownload = rows.firstOrNull { it.isRunning || it.isEnqueued }
+    val transferStatus = when {
+        loading -> "preparing download engine…"
+        connectionError != null -> "engine unavailable"
+        activeDownload?.isPreparing == true -> "connecting to source…"
+        activeDownload?.isRunning == true -> "transfer active"
+        activeDownload?.isEnqueued == true -> "queued"
+        else -> "ready"
+    }
 
     val serviceConnection = remember(context) {
         object : ServiceConnection {
@@ -5760,15 +5795,20 @@ private fun DownloadsPage(
     }
 
     LaunchedEffect(binder) {
-        loading = binder == null
+        loading = binder?.isReady != true
         while (currentCoroutineContext().isActive) {
             val currentBinder = binder
             if (currentBinder != null) {
-                try {
+                val manager = currentBinder.downloadManager
+                if (!currentBinder.isReady || manager == null) {
+                    val failure = currentBinder.initializationError
+                    connectionError = failure?.let { "Download engine could not start: $it" }
+                    loading = failure == null
+                } else try {
                     val snapshot = withContext(Dispatchers.IO) {
-                        currentBinder.downloadManager.missionsSnapshot
+                        manager.missionsSnapshot
                     }
-                    val refreshedRows = snapshot.mapIndexed { index, mission ->
+                    val refreshedRows = snapshot.map { mission ->
                         val storageName = runCatching { mission.storage?.name }.getOrNull().orEmpty()
                         val title = storageName.ifBlank {
                             mission.source?.substringBefore("?")?.substringAfterLast("/")?.ifBlank {
@@ -5815,7 +5855,8 @@ private fun DownloadsPage(
                                 totalBytes = active.totalBytes,
                                 progressPercent = percent,
                                 isRunning = active.isRunning,
-                                isQueued = active.isEnqueued
+                                isQueued = active.isEnqueued,
+                                isPreparing = active.isPreparing
                             )
                         }
                     )
@@ -5827,8 +5868,10 @@ private fun DownloadsPage(
                     connectionError = userFacingError(context, t, R.string.muzik_detail_load_error)
                     loading = false
                 }
+            } else {
+                loading = true
             }
-            delay(900)
+            delay(if (loading) 140 else 900)
         }
     }
 
@@ -5845,7 +5888,7 @@ private fun DownloadsPage(
             Column(Modifier.weight(1f)) {
                 Text("Downloads", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "${rows.size} files · transfer engine connected",
+                    "$fileCountLabel · $transferStatus",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -5908,6 +5951,7 @@ private fun DownloadsPage(
                                     Text(row.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     val status = when {
                                         row.isFinished -> "Completed"
+                                        row.isPreparing -> "Connecting to source…"
                                         row.isRunning -> "Downloading"
                                         row.isEnqueued -> "Queued"
                                         row.errorCode != DownloadMission.ERROR_NOTHING -> "Needs attention · error ${row.errorCode}"
@@ -5941,12 +5985,20 @@ private fun DownloadsPage(
                                 (row.downloadedBytes.toFloat() / row.totalBytes.toFloat()).coerceIn(0f, 1f)
                             } else 0f
                             if (!row.isFinished) {
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
+                                if (row.totalBytes > 0L) {
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                } else if (row.isRunning) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -5960,7 +6012,8 @@ private fun DownloadsPage(
                                     Text(
                                         if (row.isFinished) "Saved on this device"
                                         else if (row.totalBytes > 0L) "of ${formatBytes(row.totalBytes)}"
-                                        else "Total size unknown",
+                                        else if (row.isPreparing) "Resolving file size and opening connection…"
+                                        else "File size not provided by source",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -6088,6 +6141,15 @@ private fun NowPlayingPage(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    LaunchedEffect(context) {
+        // Start warming Giga while the user watches/controls a stream, not after pressing Download.
+        // The service initializes storage and its mission database on its own worker thread.
+        runCatching {
+            context.startService(Intent(context, DownloadManagerService::class.java))
+        }.onFailure { failure ->
+            Log.w("QPlayDownload", "Download engine warm-up was deferred", failure)
+        }
+    }
     val activity = remember(context) { context.findMuzikActivity() }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(player, lifecycleOwner) {
@@ -6108,7 +6170,14 @@ private fun NowPlayingPage(
     var audioOnlyMode by remember(player) { mutableStateOf(player?.isAudioOnlyPlayback() == true) }
     var zoomMode by remember(player) { mutableStateOf(false) }
     var fullscreenControlsVisible by remember(player) { mutableStateOf(true) }
+    var inlineControlsVisible by remember(player) { mutableStateOf(true) }
+    var inlineControlsVersion by remember(player) { mutableStateOf(0) }
     var screenLocked by remember(player) { mutableStateOf(false) }
+
+    val revealInlineControls: () -> Unit = {
+        inlineControlsVisible = true
+        inlineControlsVersion++
+    }
 
     LaunchedEffect(player, snapshot?.title, isAppResumed) {
         if (isAppResumed) {
@@ -6191,9 +6260,25 @@ private fun NowPlayingPage(
         val positionMs = (snapshot?.currentProgress?.toLong() ?: player.currentPosition)
             .coerceIn(0L, durationMs.coerceAtLeast(0L))
         val isPlaying = snapshot?.isPlaying ?: player.isPlaying
+        val isLoading = player.currentState.isLoading || snapshot?.isLoading == true
+        val loadingMessage = when {
+            player.currentState.isPreflight || player.currentState.isBlocked -> "Connecting to stream…"
+            audioOnlyMode -> "Buffering audio…"
+            else -> "Buffering video…"
+        }
         val currentFraction = seekFraction ?: if (durationMs > 0L) {
             positionMs.toFloat() / durationMs.toFloat()
         } else 0f
+
+        // Inline YouTube-style controls stay visible while paused and fade after playback
+        // resumes. Each gesture/button press restarts the hide timer.
+        LaunchedEffect(isFullscreen, isPictureInPicture, isPlaying,
+            inlineControlsVisible, inlineControlsVersion) {
+            if (!isFullscreen && !isPictureInPicture && isPlaying && inlineControlsVisible) {
+                delay(3_500)
+                inlineControlsVisible = false
+            }
+        }
 
         val pipAction = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -6222,66 +6307,74 @@ private fun NowPlayingPage(
                                 if (!screenLocked) fullscreenControlsVisible = !fullscreenControlsVisible
                             },
                             onDoubleTap = { offset ->
-                                if (offset.x < size.width / 2f) player.fastRewind()
-                                else player.fastForward()
-                                fullscreenControlsVisible = true
+                                if (!screenLocked) {
+                                    if (offset.x < size.width / 2f) player.fastRewind()
+                                    else player.fastForward()
+                                    fullscreenControlsVisible = true
+                                }
                             }
                         )
                     },
                 contentAlignment = Alignment.Center
             ) {
                 if (audioOnlyMode) {
-                    Box(
-                        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                            .background(Brush.linearGradient(listOf(Color(0xFF16263F), Color(0xFF38244C), Color(0xFF713653)))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.LibraryMusic, contentDescription = null,
-                                tint = Color.White, modifier = Modifier.size(56.dp))
-                            Text("AUDIO ONLY", color = Color.White, fontWeight = FontWeight.ExtraBold,
-                                style = MaterialTheme.typography.titleLarge)
-                            Text(title, color = Color.White.copy(alpha = 0.82f), maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                    QPlayAudioSurface(
+                        title = title,
+                        uploader = uploader,
+                        thumbnailUrl = snapshot?.thumbnailUrl,
+                        imageLoader = imageLoader,
+                        isLoading = isLoading,
+                        loadingMessage = loadingMessage,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    )
                 } else {
                     TextureVideoSurface(
-                        player = player, aspectRatio = videoAspectRatio,
-                        zoomMode = zoomMode, modifier = Modifier.fillMaxSize()
+                        player = player,
+                        aspectRatio = videoAspectRatio,
+                        zoomMode = zoomMode,
+                        thumbnailUrl = snapshot?.thumbnailUrl,
+                        imageLoader = imageLoader,
+                        isLoading = isLoading,
+                        loadingMessage = loadingMessage,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
 
                 if (!isPictureInPicture && fullscreenControlsVisible) {
                     Column(Modifier.fillMaxSize()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().height(42.dp)
                                 .background(Brush.verticalGradient(
                                     listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
                                 ))
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                                .padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            IconButton(onClick = {
-                                onFullscreenChange(false)
-                                fullscreenControlsVisible = true
-                                screenLocked = false
-                            }) {
+                            IconButton(
+                                onClick = {
+                                    onFullscreenChange(false)
+                                    fullscreenControlsVisible = true
+                                    screenLocked = false
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Exit fullscreen", tint = Color.White)
+                                    contentDescription = "Exit fullscreen", tint = Color.White,
+                                    modifier = Modifier.size(19.dp))
                             }
                             Text(title, modifier = Modifier.weight(1f), color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
                             Text(if (zoomMode) "Zoom" else "Fit", color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.clickable { zoomMode = !zoomMode }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp))
+                                    .padding(horizontal = 5.dp, vertical = 4.dp))
                             Box {
-                                Text("Speed", color = Color.White,
+                                Text("Speed", color = Color.White, style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.clickable { fullscreenSpeedMenuExpanded = true }
-                                        .padding(horizontal = 8.dp, vertical = 10.dp))
+                                        .padding(horizontal = 5.dp, vertical = 4.dp))
                                 DropdownMenu(expanded = fullscreenSpeedMenuExpanded,
                                     onDismissRequest = { fullscreenSpeedMenuExpanded = false }) {
                                     listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
@@ -6296,25 +6389,29 @@ private fun NowPlayingPage(
                                 }
                             }
                             Text(if (screenLocked) "Unlock" else "Lock", color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.clickable { screenLocked = !screenLocked }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp))
+                                    .padding(horizontal = 5.dp, vertical = 4.dp))
                         }
 
                         Spacer(Modifier.weight(1f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.30f)),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("−10s", color = Color.White,
-                                modifier = Modifier.clickable { player.fastRewind() }.padding(14.dp))
-                            IconButton(onClick = { player.playPause() }, modifier = Modifier.size(60.dp)) {
-                                Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = if (isPlaying) "Pause" else "Play",
-                                    tint = Color.White, modifier = Modifier.size(34.dp))
+                        if (!isLoading) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                    .background(Color.Black.copy(alpha = 0.30f)),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("−10s", color = Color.White,
+                                    modifier = Modifier.clickable { player.fastRewind() }.padding(14.dp))
+                                IconButton(onClick = { player.playPause() }, modifier = Modifier.size(44.dp)) {
+                                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (isPlaying) "Pause" else "Play",
+                                        tint = Color.White, modifier = Modifier.size(27.dp))
+                                }
+                                Text("+10s", color = Color.White,
+                                    modifier = Modifier.clickable { player.fastForward() }.padding(14.dp))
                             }
-                            Text("+10s", color = Color.White,
-                                modifier = Modifier.clickable { player.fastForward() }.padding(14.dp))
                         }
                         Spacer(Modifier.weight(1f))
                         Column(
@@ -6368,7 +6465,7 @@ private fun NowPlayingPage(
                         Column(Modifier.weight(1f)) {
                             Text("Now Playing", style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold)
-                            Text("Muzik video player", style = MaterialTheme.typography.bodySmall,
+                            Text(if (audioOnlyMode) "QPlay music player" else "QPlay video player", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -6383,31 +6480,84 @@ private fun NowPlayingPage(
                     contentAlignment = Alignment.Center
                 ) {
                     if (audioOnlyMode) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.LibraryMusic, contentDescription = null,
-                                tint = Color.White, modifier = Modifier.size(54.dp))
-                            Text("AUDIO ONLY", color = Color.White, fontWeight = FontWeight.ExtraBold)
-                        }
+                        QPlayAudioSurface(
+                            title = title,
+                            uploader = uploader,
+                            thumbnailUrl = snapshot?.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            isLoading = isLoading,
+                            loadingMessage = loadingMessage,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     } else {
-                        TextureVideoSurface(player, videoAspectRatio, zoomMode, Modifier.fillMaxSize())
+                        TextureVideoSurface(
+                            player = player,
+                            aspectRatio = videoAspectRatio,
+                            zoomMode = zoomMode,
+                            thumbnailUrl = snapshot?.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            isLoading = isLoading,
+                            loadingMessage = loadingMessage,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
+
                     if (!isPictureInPicture && !audioOnlyMode) {
-                        IconButton(
-                            onClick = { onFullscreenChange(true); fullscreenControlsVisible = true },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-                        ) {
-                            Icon(Icons.Default.Fullscreen, contentDescription = "Enter fullscreen",
-                                tint = Color.White)
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            Text("PiP", color = Color.White,
-                                modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
-                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-                                    .clickable { pipAction() }.padding(horizontal = 10.dp, vertical = 6.dp))
+                        // This transparent gesture layer sits above the video but below the
+                        // buttons, so tapping Play/Pause never toggles the overlay itself.
+                        Box(
+                            modifier = Modifier.fillMaxSize().pointerInput(player, audioOnlyMode) {
+                                detectTapGestures(
+                                    onTap = {
+                                        if (inlineControlsVisible) inlineControlsVisible = false
+                                        else revealInlineControls()
+                                    },
+                                    onDoubleTap = { offset ->
+                                        when {
+                                            offset.x < size.width * 0.36f -> player.fastRewind()
+                                            offset.x > size.width * 0.64f -> player.fastForward()
+                                            else -> player.playPause()
+                                        }
+                                        revealInlineControls()
+                                    }
+                                )
+                            }
+                        )
+                        QPlayInlinePlaybackControls(
+                            visible = inlineControlsVisible && !isLoading,
+                            isPlaying = isPlaying,
+                            modifier = Modifier.align(Alignment.Center),
+                            onRewind = {
+                                player.fastRewind()
+                                revealInlineControls()
+                            },
+                            onPlayPause = {
+                                player.playPause()
+                                revealInlineControls()
+                            },
+                            onFastForward = {
+                                player.fastForward()
+                                revealInlineControls()
+                            }
+                        )
+                        if (inlineControlsVisible) {
+                            IconButton(
+                                onClick = {
+                                    onFullscreenChange(true)
+                                    fullscreenControlsVisible = true
+                                },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            ) {
+                                Icon(Icons.Default.Fullscreen, contentDescription = "Enter fullscreen",
+                                    tint = Color.White)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Text("PiP", color = Color.White,
+                                    modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
+                                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                        .clickable { pipAction() }.padding(horizontal = 10.dp, vertical = 6.dp))
+                            }
                         }
                     }
                 }
@@ -6507,31 +6657,47 @@ private fun NowPlayingPage(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         FilterChip(
+                            selected = !audioOnlyMode,
+                            onClick = {
+                                runCatching {
+                                    player.setVideoSourceEnabled(true)
+                                    audioOnlyMode = false
+                                }.onFailure {
+                                    Toast.makeText(context, "Video mode could not be enabled for this stream.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Video") },
+                            leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) }
+                        )
+                        FilterChip(
                             selected = audioOnlyMode,
                             onClick = {
-                                val nextMode = !audioOnlyMode
                                 runCatching {
-                                    player.setVideoSourceEnabled(!nextMode)
-                                    audioOnlyMode = nextMode
+                                    player.setVideoSourceEnabled(false)
+                                    audioOnlyMode = true
                                 }.onFailure {
-                                    Toast.makeText(context, "Audio-only mode could not be enabled for this stream.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Music mode could not be enabled for this stream.", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             enabled = audioStreamAvailable || audioOnlyMode,
-                            label = { Text("Background audio") },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Music") },
                             leadingIcon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) }
                         )
-                        Text(
-                            "Continues audio in the background without video when a separate audio stream is available. Data savings may be limited for combined streams.",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
+                    Text(
+                        if (audioOnlyMode) {
+                            "Music mode plays the available audio stream while keeping playback in the background."
+                        } else {
+                            "Video mode keeps the picture, quality controls, fullscreen and picture-in-picture available."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     MuzikSeekBar(progress = currentFraction, enabled = durationMs > 0L,
                         fullscreen = false, onValueChange = { seekFraction = it },
@@ -6598,6 +6764,131 @@ private fun NowPlayingPage(
                     onOpenDownloads = onOpenDownloads
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun QPlayLoadingOverlay(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xD91A2331),
+        tonalElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(25.dp),
+                color = Color.White,
+                strokeWidth = 3.dp
+            )
+            Text(
+                message,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
+    }
+}
+
+@Composable
+private fun QPlayAudioSurface(
+    title: String,
+    uploader: String,
+    thumbnailUrl: String?,
+    imageLoader: ImageLoader,
+    isLoading: Boolean,
+    loadingMessage: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(
+                listOf(Color(0xFF101B2A), Color(0xFF253A50), Color(0xFF472E4A))
+            )),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!thumbnailUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = thumbnailUrl,
+                imageLoader = imageLoader,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xB80C1420), Color(0xD90C1420), Color(0xE60C1420))
+                    )
+                )
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            if (!thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    imageLoader = imageLoader,
+                    contentDescription = null,
+                    modifier = Modifier.size(104.dp).clip(RoundedCornerShape(18.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.size(104.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White.copy(alpha = 0.12f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.LibraryMusic,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(48.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                "QPLAY MUSIC",
+                color = Color.White.copy(alpha = 0.78f),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.8.sp
+            )
+            Text(
+                title,
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                uploader.ifBlank { "Now playing" },
+                color = Color.White.copy(alpha = 0.76f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isLoading) {
+            QPlayLoadingOverlay(
+                message = loadingMessage,
+                modifier = Modifier.align(Alignment.Center)
+            )
         }
     }
 }
@@ -6670,68 +6961,46 @@ private fun TextureVideoSurface(
     }
 }
 
-
 @Composable
-private fun QPlayLoadingOverlay(
-    message: String,
-    modifier: Modifier = Modifier
+private fun QPlayInlinePlaybackControls(
+    visible: Boolean,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+    onRewind: () -> Unit,
+    onPlayPause: () -> Unit,
+    onFastForward: () -> Unit
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xD91A2331),
-        tonalElevation = 4.dp
+    // Keep animation outside BoxScope/ColumnScope receiver nesting so the generic
+    // AnimatedVisibility overload is selected consistently by Compose.
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.52f), RoundedCornerShape(40.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(25.dp),
-                color = Color.White,
-                strokeWidth = 3.dp
-            )
-            Text(
-                message,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.labelLarge
-            )
-        }
-    }
-}
-
-
-@Composable
-private fun TextureVideoSurface(
-    player: Player,
-    aspectRatio: Float,
-    zoomMode: Boolean,
-    modifier: Modifier = Modifier
-) {
-    BoxWithConstraints(
-        modifier = modifier.clipToBounds().background(Color.Black),
-        contentAlignment = Alignment.Center
-    ) {
-        val ratio = aspectRatio.takeIf { it.isFinite() && it > 0f } ?: (16f / 9f)
-        val containerAspect = maxWidth.value.coerceAtLeast(1f) / maxHeight.value.coerceAtLeast(1f)
-        val fitWidth = if (containerAspect > ratio) maxHeight * ratio else maxWidth
-        val fitHeight = if (containerAspect > ratio) maxHeight else maxWidth / ratio
-        val cropWidth = if (containerAspect < ratio) maxHeight * ratio else maxWidth
-        val cropHeight = if (containerAspect < ratio) maxHeight else maxWidth / ratio
-        val viewWidth = if (zoomMode) cropWidth else fitWidth
-        val viewHeight = if (zoomMode) cropHeight else fitHeight
-
-        key(player) {
-            AndroidView(
-                modifier = Modifier.width(viewWidth).height(viewHeight),
-                // TextureView rejects background drawables on Android 11 and other API levels.
-                // The Compose BoxWithConstraints parent already paints the video letterbox black.
-                factory = { viewContext -> TextureView(viewContext) },
-                update = { texture -> player.attachComposeTextureView(texture) },
-                onRelease = { texture -> player.detachComposeTextureView(texture) }
-            )
+            IconButton(onClick = onRewind, modifier = Modifier.size(54.dp)) {
+                Text("−10", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            androidx.compose.material3.FilledIconButton(
+                onClick = onPlayPause,
+                modifier = Modifier.size(66.dp)
+            ) {
+                Icon(
+                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause video" else "Play video",
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            IconButton(onClick = onFastForward, modifier = Modifier.size(54.dp)) {
+                Text("+10", color = Color.White, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
