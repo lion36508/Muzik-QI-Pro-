@@ -227,6 +227,11 @@ public class App extends MultiDexApplication {
                     actualThrowable = throwable;
                 }
 
+                if (actualThrowable == null) {
+                    Log.w(TAG, "RxJava delivered an undeliverable exception without a cause");
+                    return;
+                }
+
                 final List<Throwable> errors;
                 if (actualThrowable instanceof CompositeException) {
                     errors = ((CompositeException) actualThrowable).getExceptions();
@@ -234,19 +239,32 @@ public class App extends MultiDexApplication {
                     errors = Collections.singletonList(actualThrowable);
                 }
 
+                boolean onlyExpectedNetworkOrCancellationErrors = !errors.isEmpty();
                 for (final Throwable error : errors) {
+                    if (error == null) {
+                        onlyExpectedNetworkOrCancellationErrors = false;
+                        continue;
+                    }
                     if (isThrowableIgnored(error)) {
                         if (DEBUG && ExceptionUtils.hasAssignableCause(error,
                                 IOException.class, SocketException.class,
                                 InterruptedException.class, InterruptedIOException.class)) {
                             Log.w(TAG, "Ignoring an undeliverable network or cancellation error", error);
                         }
-                        return;
+                        continue;
                     }
+                    onlyExpectedNetworkOrCancellationErrors = false;
                     if (isThrowableCritical(error)) {
                         reportException(error);
                         return;
                     }
+                }
+
+                // A CompositeException can contain several disposed network calls and a real
+                // programming error. Ignore it only when every cause is a known transient or
+                // cancellation condition, never just because the first cause happened to be one.
+                if (onlyExpectedNetworkOrCancellationErrors) {
+                    return;
                 }
 
                 // Out-of-lifecycle exceptions should only be reported if a debug user wishes so,
