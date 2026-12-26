@@ -141,7 +141,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     variant.outputs.each { output ->
         output.versionCode.set(baseVersionCode)
         output.outputFileName.set(
-                "QPlay_v${appVersionName}-universal-${variant.name}.apk")
+                "QPlay-universal-${variant.name}.apk")
     }
 }
 

@@ -8,6 +8,7 @@ on:
       - feature/browser-free-native-architecture
       - feature/muzik-qipro-redesign-2026
       - feature/player-audio-quality-download-gallery-2026
+      - feature/qplay-brand-network-stability-2026
   pull_request:
     branches:
       - main
@@ -17,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: muzik-qi-pro-build-${{ github.ref }}
+  group: qplay-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -294,7 +295,7 @@ jobs:
           fi
 
           mkdir -p dist
-          primary_name="QPlay_v${app_version}.apk"
+          primary_name="QPlay.apk"
           cp "$primary" "dist/$primary_name"
           (
             cd dist
@@ -310,7 +311,7 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Muzik-QI-Pro-Universal-APK
+          name: QPlay-APK
           path: dist/
           if-no-files-found: error
           retention-days: 30
