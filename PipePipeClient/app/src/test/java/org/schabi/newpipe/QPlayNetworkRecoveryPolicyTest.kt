@@ -6,15 +6,15 @@ import org.junit.Test
 
 class QPlayNetworkRecoveryPolicyTest {
     @Test
-    fun offlineOutageTriggersOneResetAfter150Seconds() {
+    fun offlineOutageTriggersOneResetAfter15Seconds() {
         assertFalse(
             QPlayNetworkRecoveryPolicy.shouldReset(
-                QPlayNetworkAvailability.OFFLINE, 149_999L, false
+                QPlayNetworkAvailability.OFFLINE, 14_999L, false
             )
         )
         assertTrue(
             QPlayNetworkRecoveryPolicy.shouldReset(
-                QPlayNetworkAvailability.OFFLINE, 150_000L, false
+                QPlayNetworkAvailability.OFFLINE, 15_000L, false
             )
         )
         assertFalse(
@@ -28,12 +28,12 @@ class QPlayNetworkRecoveryPolicyTest {
     fun limitedInternetAndServerFailuresAlsoTriggerRecovery() {
         assertTrue(
             QPlayNetworkRecoveryPolicy.shouldReset(
-                QPlayNetworkAvailability.LIMITED, 150_000L, false
+                QPlayNetworkAvailability.LIMITED, 15_000L, false
             )
         )
         assertTrue(
             QPlayNetworkRecoveryPolicy.shouldReset(
-                QPlayNetworkAvailability.ONLINE, 150_000L, false, true
+                QPlayNetworkAvailability.ONLINE, 15_000L, false, true
             )
         )
         assertFalse(

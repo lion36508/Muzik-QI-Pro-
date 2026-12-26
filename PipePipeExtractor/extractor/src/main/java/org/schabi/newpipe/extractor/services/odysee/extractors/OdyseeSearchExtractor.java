@@ -33,7 +33,8 @@ public class OdyseeSearchExtractor extends SearchExtractor {
     }
 
     @Override
-    protected InfoItemsPage<InfoItem> getInitialPageInternal() {
+    protected InfoItemsPage<InfoItem> getInitialPageInternal()
+            throws IOException, ExtractionException {
         return page(firstPage, 1);
     }
 
@@ -46,7 +47,8 @@ public class OdyseeSearchExtractor extends SearchExtractor {
     }
 
     private InfoItemsPage<InfoItem> page(final List<StreamInfoItem> items,
-                                         final int pageNumber) {
+                                         final int pageNumber)
+            throws IOException, ExtractionException {
         final Page next = items.size() >= OdyseeApi.PAGE_SIZE
                 && pageNumber < HubJson.MAX_PAGE
                 ? new Page(getUrl(), String.valueOf(pageNumber + 1))

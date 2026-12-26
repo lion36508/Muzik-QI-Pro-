@@ -331,8 +331,8 @@ internal fun qplayFormatTime(milliseconds: Long): String {
 internal fun QPlayGlassChip(
     label: String,
     active: Boolean = true,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
     Box(

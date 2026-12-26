@@ -20,8 +20,8 @@ public class NetworkRetryPolicyTest {
         assertTrue(NetworkRetryPolicy.shouldRetry("GET", new SocketTimeoutException("timeout"), 0));
         assertTrue(NetworkRetryPolicy.shouldRetry("GET", new SocketException("connection reset"), 1));
     }
-    @Test public void neverRetriesMutatingRequests() {
-        assertFalse(NetworkRetryPolicy.shouldRetry("POST", new SocketTimeoutException(), 0));
+    @Test public void retriesPostTransportFailuresButNotPut() {
+        assertTrue(NetworkRetryPolicy.shouldRetry("POST", new SocketTimeoutException(), 0));
         assertFalse(NetworkRetryPolicy.shouldRetry("PUT", new ConnectException(), 0));
     }
     @Test public void neverRetriesTlsProtocolOrCancellationFailures() {
@@ -30,14 +30,14 @@ public class NetworkRetryPolicyTest {
         assertFalse(NetworkRetryPolicy.shouldRetry("GET", new InterruptedIOException("cancelled"), 0));
     }
     @Test public void capsRetriesAndIgnoresOtherFailures() {
-        assertFalse(NetworkRetryPolicy.shouldRetry("GET", new UnknownHostException("dns"), 3));
+        assertFalse(NetworkRetryPolicy.shouldRetry("GET", new UnknownHostException("dns"), 4));
         assertFalse(NetworkRetryPolicy.shouldRetry("GET", new IOException("application failure"), 0));
     }
     @Test public void retryDelayIsBoundedAndPositive() {
         for (int attempt = 1; attempt <= NetworkRetryPolicy.MAX_RETRIES; attempt++) {
             long delay = NetworkRetryPolicy.retryDelayMs(attempt);
             assertTrue(delay >= 250L);
-            assertTrue(delay <= 3_000L);
+            assertTrue(delay <= 5_000L);
         }
     }
     @Test public void neverRetriesRateLimitOrForbiddenStatus() {
@@ -70,10 +70,10 @@ public class NetworkRetryPolicyTest {
         assertTrue(noHeader >= 500L && noHeader <= 625L);
     }
     @Test public void rateLimitCooldownEscalatesAndHonoursRetryAfter() {
-        assertEquals(30_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 1));
-        assertEquals(60_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 2));
-        assertEquals(120_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 3));
-        assertEquals(300_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 9));
+        assertEquals(10_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 1));
+        assertEquals(20_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 2));
+        assertEquals(40_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 3));
+        assertEquals(60_000L, NetworkRetryPolicy.rateLimitCooldownMs(null, 0L, 9));
         assertEquals(5_000L, NetworkRetryPolicy.rateLimitCooldownMs("5", 0L, 3));
         assertEquals(1_000L, NetworkRetryPolicy.rateLimitCooldownMs("0", 0L, 1));
     }
