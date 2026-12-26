@@ -1,6 +1,6 @@
 # Muzik QI Pro Privacy Notes
 
-**Last updated: 24 December 2026**
+**Last updated: 26 December 2026**
 
 Muzik QI Pro is an independent Android app built on the PipePipeClient and PipePipeExtractor source trees. These notes describe the app integrations currently present in this repository. They are not a privacy policy for third-party services.
 
@@ -9,6 +9,16 @@ Muzik QI Pro is an independent Android app built on the PipePipeClient and PipeP
 Muzik QI Pro does not operate a separate Muzik QI Pro account server. When you search, browse, play, comment, subscribe, sign in or download through a supported service, the app sends requests to that service and its media hosts. YouTube and Bilibili process those requests under their own terms and privacy policies.
 
 When you choose to sign in to a service, its session data is handled by the existing service integration. Do not share exported app data, cookies or error reports publicly unless you have reviewed them first.
+
+## Remote configuration and temporary download logs
+
+On first launch the app shows a Terms of Service & Privacy Policy screen that must be accepted before the main app or any download can be used. The same text can be re-read anytime in Settings → Terms & Privacy Policy.
+
+For anti-abuse, security and service-integrity purposes, the app checks a signed remote configuration from the developer's server (Cloudflare Worker). It controls whether the app or the download engine is paused, which domains are blocked, and whether an update is required. The response is cryptographically signed; tampered or unsigned responses are rejected. If no valid configuration can be verified for more than 24 hours, the download engine locks until the app can verify again; local playback of media already on the device keeps working.
+
+When you start a download, and only after you have accepted the terms and while logging is enabled in the remote configuration, the app sends a temporary log entry to the developer's server containing: the downloaded media link, its domain, the platform/domain, the app version, and an anonymous device ID. The anonymous ID is a random value generated on your device (only its SHA-256 hash is stored and sent); it is not linked to your name, email, phone number, contacts or local files, and there are no user accounts. These log entries are automatically and permanently deleted after 24 hours (rolling cleanup on each write plus an hourly server-side purge).
+
+No personal identity (name, email, phone number, contacts, or local files) is collected by this system. The developer can pause the download engine, block specific domains, or require updates remotely, as described in the in-app terms.
 
 ## DNS and network routing
 

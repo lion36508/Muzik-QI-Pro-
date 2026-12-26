@@ -56,6 +56,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfo;
 import org.schabi.newpipe.extractor.stream.SubtitlesStream;
 import org.schabi.newpipe.extractor.stream.VideoStream;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
+import org.schabi.newpipe.security.SecurityControlManager;
 import org.schabi.newpipe.settings.NewPipeSettings;
 import org.schabi.newpipe.streams.SrtFromTtmlWriter;
 import org.schabi.newpipe.streams.io.NoFileManagerSafeGuard;
@@ -1021,6 +1022,15 @@ public class DownloadDialog extends DialogFragment
     }
 
     private void continueSelectedDownload(@NonNull final StoredFileHelper storage) {
+        // Kill switch / blocked host / 24h-offline gate (same check as the Compose
+        // download sheet, so this legacy path cannot bypass it). Minimal hook:
+        // block with a toast, otherwise fall through to the existing logic.
+        final String blockReason = SecurityControlManager.checkDownloadAllowed(
+                context, currentInfo != null ? currentInfo.getUrl() : null);
+        if (blockReason != null) {
+            Toast.makeText(context, blockReason, Toast.LENGTH_LONG).show();
+            return;
+        }
         if (!storage.canWrite()) {
             showFailedDialog(R.string.permission_denied);
             return;
@@ -1163,6 +1173,10 @@ public class DownloadDialog extends DialogFragment
                 currentInfo.getUrl(), psName, psArgs, nearLength, recoveryInfo,
                 resourceDeliveryMethods, resourceManifestUrls, resourceIsUrls,
                 resourceRequestHeaders, kind == 'a' || kind == 'v' ? DownloadMetadata.from(currentInfo) : null);
+
+        // Consent-gated 24h telemetry; async, silent on failure.
+        SecurityControlManager.logDownload(
+                context, currentInfo != null ? currentInfo.getUrl() : null, null);
 
         Toast.makeText(context, getString(R.string.download_has_started),
                 Toast.LENGTH_SHORT).show();

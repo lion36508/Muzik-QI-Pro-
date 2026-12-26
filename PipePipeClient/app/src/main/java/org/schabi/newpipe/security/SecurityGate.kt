@@ -1,0 +1,98 @@
+package org.schabi.newpipe.security
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+
+/**
+ * Wrapper around the main UI. Gate order:
+ * integrity (release only) -> consent (first launch) -> remote config
+ * (app paused screen / update dialog) -> main app.
+ * Local playback inside the main app is never blocked by download controls.
+ */
+@Composable
+fun SecurityGate(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val official = remember(context) { AppIntegrityGuard.isOfficialBuild(context) }
+    if (!official) {
+        ServicePausedScreen(
+            title = "Modified or unofficial APK detected",
+            message = "Please download the official version of Muzik QI Pro."
+        )
+        return
+    }
+
+    var consentAccepted by remember(context) {
+        mutableStateOf(SecurityPrefs.hasConsent(context))
+    }
+    if (!consentAccepted) {
+        ConsentScreen(onAccepted = { consentAccepted = true })
+        return
+    }
+
+    var config by remember(context) {
+        mutableStateOf(SecurityControlManager.currentConfig(context))
+    }
+    LaunchedEffect(context) {
+        // Cold start: always re-check when network is available; cache is the fallback.
+        config = SecurityControlManager.refresh(context, force = true)
+    }
+
+    if (config.verified && !config.appEnabled) {
+        ServicePausedScreen(
+            title = "Service paused",
+            message = config.notice.ifBlank {
+                "Muzik QI Pro is temporarily paused by the developer. Please try again later."
+            }
+        )
+        return
+    }
+
+    content()
+
+    val belowMin = SecurityControlManager.isBelowMinVersion(context, config)
+    val updateAvailable = SecurityControlManager.isUpdateAvailable(context, config)
+    var updateDismissed by remember(config.latestVersion, config.minVersionCode) {
+        mutableStateOf(false)
+    }
+    if ((belowMin || updateAvailable) && config.updateUrl.isNotBlank() && !updateDismissed) {
+        AlertDialog(
+            onDismissRequest = { if (!belowMin) updateDismissed = true },
+            title = { Text("Update available") },
+            text = {
+                Text(
+                    config.notice.ifBlank {
+                        if (belowMin) {
+                            "This version is no longer supported. Please update Muzik QI Pro to continue."
+                        } else {
+                            "A new version (${config.latestVersion}) of Muzik QI Pro is available."
+                        }
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(config.updateUrl))
+                        )
+                    }
+                }) { Text("Update") }
+            },
+            dismissButton = if (belowMin) {
+                null
+            } else {
+                { TextButton(onClick = { updateDismissed = true }) { Text("Later") } }
+            }
+        )
+    }
+}

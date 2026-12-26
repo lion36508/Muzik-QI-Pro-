@@ -26,6 +26,18 @@ android {
         versionName appVersionName
         multiDexEnabled true
 
+        // Remote-control (kill switch) config. PUBLIC values only: the Worker URL,
+        // the ECDSA public key (X.509 SPKI base64) and the release signing-cert
+        // SHA-256 fingerprint. Private keys/passwords/keystores NEVER go here.
+        // Empty public key / fingerprint = that check is safely skipped until the
+        // owner fills the real public values (Gradle property or CI env override).
+        buildConfigField "String", "WORKER_URL",
+                "\"${project.findProperty('workerUrl') ?: System.getenv('WORKER_URL') ?: 'https://dawn-rain-e801.lionebkindia.workers.dev'}\""
+        buildConfigField "String", "PUBLIC_KEY_BASE64",
+                "\"${project.findProperty('publicKeyBase64') ?: System.getenv('PUBLIC_KEY_BASE64') ?: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEzFPczyXIIOAr+G8Vf6Mn1lnUi3aMJndHzQtTSuxvV7al8R0uqRmz5M64DqxCNJzq898kIEKrFTGQvnD/4Et4FQ=='}\""
+        buildConfigField "String", "EXPECTED_CERT_SHA256",
+                "\"${project.findProperty('expectedCertSha256') ?: System.getenv('EXPECTED_CERT_SHA256') ?: ''}\""
+
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
         javaCompileOptions {
@@ -66,14 +78,14 @@ android {
         debug {
             signingConfig signingConfigs.debug
             debuggable true
-            resValue "string", "app_name", "QPlay"
+            resValue "string", "app_name", "Muzik QI Pro"
         }
 
         release {
             if (signingConfigs.findByName("release")) {
                 signingConfig signingConfigs.release
             }
-            resValue "string", "app_name", "QPlay"
+            resValue "string", "app_name", "Muzik QI Pro"
             minifyEnabled true
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -141,7 +153,7 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     variant.outputs.each { output ->
         output.versionCode.set(baseVersionCode)
         output.outputFileName.set(
-                "QPlay-universal-${variant.name}.apk")
+                "Muzik_QI_Pro_v${appVersionName}-universal-${variant.name}.apk")
     }
 }
 
