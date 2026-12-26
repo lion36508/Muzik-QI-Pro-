@@ -5,6 +5,11 @@
     <color name="defaultIconTint">?android:attr/textColorPrimary</color>
 
     <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="qplay_silver">#BFC8D2</color>
+    <color name="qplay_ink">#253346</color>
+    <color name="qplay_network_online">#168A68</color>
+    <color name="qplay_network_limited">#C58A22</color>
+    <color name="qplay_network_offline">#C34B54</color>
     <color name="placeholder_background">#999999</color>
     <color name="placeholder_foreground">#6C6C6C</color>
 

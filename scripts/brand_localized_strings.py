@@ -18,7 +18,7 @@ NAME_ATTR = re.compile(r'\bname="([^"]+)"')
 TRANSLATION_BASELINE_COMMIT = "0523a2069e03612537f2f8a154bf153e81d9d8c8"
 
 TEXT_OVERRIDES = {
-    "app_name": "Muzik QI Pro",
+    "app_name": "QPlay",
     "app_description_new": (
         "An open-source Android app for discovering and playing videos from YouTube, "
         "Bilibili and other supported services."
@@ -45,13 +45,13 @@ TEXT_OVERRIDES = {
     "view_on_github": "Project details",
     "settings_category_proxy_title": "Proxy settings",
     "donation_title": "Project information",
-    "donation_encouragement": "Muzik QI Pro is maintained as an independent open-source project.",
+    "donation_encouragement": "QPlay is maintained as an independent open-source project.",
     "donation_dialog_title": "Project information",
-    "donation_dialog_message": "Muzik QI Pro is maintained as an independent open-source project.",
+    "donation_dialog_message": "QPlay is maintained as an independent open-source project.",
     "subscription_kofi_title": "Project information",
     "sponsor_promote": "Project information",
     "contribution_title": "Project information",
-    "contribution_encouragement": "Muzik QI Pro is maintained as an independent open-source project.",
+    "contribution_encouragement": "QPlay is maintained as an independent open-source project.",
 }
 
 # Restore these values from the original locale file for translated folders.
@@ -106,7 +106,7 @@ PROXY_TITLE_TRANSLATIONS = {
     "values-zh-rTW": "代理設定",
 }
 
-BRAND_WORDS = re.compile(r"(?:PipePipe|NewPipe)", re.IGNORECASE)
+BRAND_WORDS = re.compile(r"(?:Muzik\\s+QI\\s+Pro|Muzik|PipePipe|NewPipe)", re.IGNORECASE)
 
 
 def resource_values(xml: str) -> dict[str, str]:
@@ -157,7 +157,7 @@ def transform(path: Path) -> tuple[bool, int]:
         name = name_match.group(1) if name_match else ""
 
         if name == "app_name":
-            new_value = "Muzik QI Pro"
+            new_value = "QPlay"
         elif name == "copy_for_github":
             if is_default_locale:
                 new_value = TEXT_OVERRIDES[name]
@@ -192,17 +192,17 @@ def transform(path: Path) -> tuple[bool, int]:
             if name == "youtube_login_warning_message" and original_value is not None:
                 new_value = remove_final_update_support_paragraph(new_value)
             if original_value is not None and name not in PRESERVE_UPSTREAM_TERMS:
-                new_value = BRAND_WORDS.sub("Muzik QI Pro", new_value)
+                new_value = BRAND_WORDS.sub("QPlay", new_value)
         elif name == "licenses_intro":
             # Keep upstream component names intact for legal/source attribution.
             new_value = (
-                value.replace("Muzik QI ProClient", "PipePipeClient")
-                .replace("Muzik QI ProExtractor", "PipePipeExtractor")
+                value.replace("QPlayClient", "PipePipeClient")
+                .replace("QPlayExtractor", "PipePipeExtractor")
                 .replace("NewPipeClient", "PipePipeClient")
                 .replace("NewPipeExtractor", "PipePipeExtractor")
             )
         else:
-            new_value = BRAND_WORDS.sub("Muzik QI Pro", value)
+            new_value = BRAND_WORDS.sub("QPlay", value)
 
         if new_value != value:
             changed = True

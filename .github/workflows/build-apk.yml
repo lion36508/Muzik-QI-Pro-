@@ -1,4 +1,4 @@
-name: Muzik QI Pro APK
+name: QPlay Android APK
 
 on:
   push:
@@ -146,7 +146,7 @@ jobs:
             if ! git diff --cached --quiet; then
               git config user.name "github-actions[bot]"
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git commit -m "brand: update localized Muzik QI Pro strings"
+              git commit -m "brand: update localized QPlay strings"
               pushed=false
               for attempt in 1 2 3; do
                 git fetch origin main
@@ -294,13 +294,13 @@ jobs:
           fi
 
           mkdir -p dist
-          primary_name="Muzik_QI_Pro_v${app_version}.apk"
+          primary_name="QPlay_v${app_version}.apk"
           cp "$primary" "dist/$primary_name"
           (
             cd dist
             sha256sum "$primary_name" > SHA256SUMS.txt
           )
-          printf 'Muzik QI Pro build commit: %s\n' "$BUILD_SHA" > dist/BUILD_INFO.txt
+          printf 'QPlay build commit: %s\n' "$BUILD_SHA" > dist/BUILD_INFO.txt
           echo "APP_VERSION=$app_version" >> "$GITHUB_ENV"
           echo "PRIMARY_APK_NAME=$primary_name" >> "$GITHUB_ENV"
           echo "Universal APK: $primary"
@@ -345,9 +345,9 @@ jobs:
           tag_name: latest-build
           name: v${{ env.APP_VERSION }}
           body: |
-            Automated Muzik QI Pro build from commit ${{ env.BUILD_SHA }}.
+            Automated QPlay build from commit ${{ env.BUILD_SHA }}.
 
-            One universal all-ABI Muzik QI Pro APK is published. Separate ABI-specific APKs are intentionally disabled.
+            One universal all-ABI QPlay APK is published. Separate ABI-specific APKs are intentionally disabled.
           files: |
             dist/${{ env.PRIMARY_APK_NAME }}
             dist/SHA256SUMS.txt
