@@ -1,6 +1,6 @@
 # Muzik QI Pro Privacy Notes
 
-**Last updated: 26 December 2026**
+**Last updated: 27 December 2026**
 
 Muzik QI Pro is an independent Android app built on the PipePipeClient and PipePipeExtractor source trees. These notes describe the app integrations currently present in this repository. They are not a privacy policy for third-party services.
 
@@ -10,17 +10,24 @@ Muzik QI Pro does not operate a separate Muzik QI Pro account server. When you s
 
 When you choose to sign in to a service, its session data is handled by the existing service integration. Do not share exported app data, cookies or error reports publicly unless you have reviewed them first.
 
-## Remote configuration and temporary download logs
+## Remote configuration and anonymous usage stats
 
-On first launch the app shows a Terms of Service & Privacy Policy screen that must be accepted before the main app or any download can be used. The same text can be re-read anytime in Settings → Terms & Privacy Policy.
+On first launch the app shows a Terms of Service & Privacy Policy screen that must be accepted before the main app or any download can be used. When the terms change materially (for example the watched-stats disclosure added in consent version 2), the screen is shown again and must be re-accepted. The same text can be re-read anytime in Settings → Terms & Privacy Policy.
 
 For anti-abuse, security and service-integrity purposes, the app checks a signed remote configuration from the developer's server (Cloudflare Worker). It controls whether the app or the download engine is paused, which domains are blocked, and whether an update is required. The response is cryptographically signed; tampered or unsigned responses are rejected. If no valid configuration can be verified for more than 24 hours, the download engine locks until the app can verify again; local playback of media already on the device keeps working.
 
-When you start a download, and only after you have accepted the terms and while logging is enabled in the remote configuration, the app sends a temporary log entry to the developer's server containing: the downloaded media link, its domain, the platform/domain, the app version, and an anonymous device ID. The anonymous ID is a random value generated on your device (only its SHA-256 hash is stored and sent); it is not linked to your name, email, phone number, contacts or local files, and there are no user accounts. These log entries are automatically and permanently deleted after 24 hours (rolling cleanup on each write plus an hourly server-side purge).
+After you have accepted the terms, and unless you turn it off in Settings → Privacy → "Share anonymous usage stats", the app shares anonymous usage stats with the developer's server. Every report carries a hashed anonymous device ID (a random value generated on your device; only its SHA-256 hash is stored and sent) and the app version. The reports are:
 
-While the app is in the foreground and after you have accepted the terms, the app also sends an anonymous presence heartbeat to the developer's server about once a minute, containing only the hashed anonymous device ID and the app version. This lets the developer see how many people are using the app right now ("live users") in the private admin panel. Presence records are automatically deleted after 24 hours.
+- **Live presence:** while the app is in the foreground, a heartbeat about once a minute, so the developer can see how many people are using the app right now ("live users") in the private admin panel.
+- **Watched:** when you play an online stream (including Shorts), the stream title (truncated to 300 characters), the platform name and the time, and only while logging is enabled in the remote configuration. The stream link/URL is not sent, files stored on your device are never reported, and re-playing the same stream within 10 minutes is de-duplicated on-device. Your full watch history stays on your device.
+- **Downloads:** when you start a download, and only while logging is enabled in the remote configuration, the downloaded media link, its domain and the platform/domain.
+- **Crash reports:** if the app crashes or shows a serious error, the technical error log, app version, Android version and device model (see "Crash reports and live users" below).
 
-No personal identity (name, email, phone number, contacts, or local files) is collected by this system. The developer can pause the download engine, block specific domains, or require updates remotely, as described in the in-app terms.
+The detailed records above are automatically and permanently deleted after 24 hours (rolling cleanup on each write plus an hourly server-side purge). Only anonymous aggregates are kept longer — total counts and top watched titles, with no device ID attached — so they cannot be linked back to a device.
+
+Turning off Settings → Privacy → "Share anonymous usage stats" stops all of it: the presence heartbeat, watched reporting, download logs and crash-report uploads (including discarding crash reports queued before the opt-out). Playback and downloads keep working.
+
+No personal identity (name, email, phone number, contacts, location, or local files) is collected by this system, and there are no user accounts. The developer can pause the download engine, block specific domains, or require updates remotely, as described in the in-app terms.
 
 ## DNS and network routing
 
@@ -44,7 +51,7 @@ Android's storage, notification and background-playback controls determine how f
 
 ## Error reports and plugins
 
-ACRA uses a custom on-device sender: when an uncaught crash is captured, it opens the app's local error-report screen. After consent, crash/error reports are automatically sent to the developer server and deleted within 24 hours (see below). A report can include technical details such as the app version, Android/device information, the failed action and stack traces. Copying or sharing a report is user-initiated; review it before sharing.
+ACRA uses a custom on-device sender: when an uncaught crash is captured, it opens the app's local error-report screen. After consent, and while "Share anonymous usage stats" is on, crash/error reports are automatically sent to the developer server and deleted within 24 hours (see below). A report can include technical details such as the app version, Android/device information, the failed action and stack traces. Copying or sharing a report is user-initiated; review it before sharing.
 
 The app supports third-party extractor plugins. A plugin runs with the permissions and data access available to the app, including service-session data where applicable. Install plugins only from repositories you trust.
 
@@ -54,9 +61,9 @@ Muzik QI Pro does not control the privacy practices of YouTube, Bilibili, Cloudf
 
 These notes are updated as the app's integrations change. They should not be read as a claim that the app performs no diagnostics, network requests or local storage.
 
-## Crash reports and live users
+## Crash reports, live users and watched stats
 
-After consent, the app sends an anonymous presence heartbeat (hashed install ID + app version, about once a minute while open) so the developer can see live/active users; records auto-delete after 24 hours. If the app crashes or shows a serious error, an anonymous crash report (technical stack trace, app/Android version, device model, hashed install ID) is automatically sent to the developer's server so the problem can be fixed; crash reports auto-delete after 24 hours. No personal data is collected.
+After consent, and while "Share anonymous usage stats" (Settings → Privacy) is on, the app sends an anonymous presence heartbeat (hashed install ID + app version, about once a minute while open) so the developer can see live/active users, and a watched report (stream title + platform + time, hashed install ID, app version; never the link, never local files) when an online stream plays, so the developer can see total watched counts and top titles. If the app crashes or shows a serious error, an anonymous crash report (technical stack trace, app/Android version, device model, hashed install ID) is automatically sent to the developer's server so the problem can be fixed. Detailed presence, watched and crash records auto-delete after 24 hours; only anonymous aggregates (total counts, top titles, no install ID) are kept longer. Turning the stats setting off stops presence, watched, download-log and crash reporting entirely. No personal data (name, location, contacts) is collected.
 
 ## VPN (WireGuard, bring your own server)
 

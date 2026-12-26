@@ -60,6 +60,9 @@ object PresenceReporter {
         runCatching {
             if (!SecurityControlManager.isConfigured()) return
             if (!SecurityPrefs.hasConsent(context)) return
+            // Opt-out stops ALL anonymous reporting. Checked every heartbeat,
+            // so turning the setting back on resumes without an app restart.
+            if (!SecurityPrefs.statsSharingEnabled(context)) return
             val payload = JSONObject()
                 .put("install_id", SecurityPrefs.installId(context))
                 .put("app_version", SecurityControlManager.appVersionName(context))

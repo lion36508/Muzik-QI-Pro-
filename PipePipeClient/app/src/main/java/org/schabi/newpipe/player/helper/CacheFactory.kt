@@ -10,6 +10,10 @@ import com.google.android.exoplayer2.upstream.TransferListener
 import com.google.android.exoplayer2.upstream.cache.CacheDataSink
 import com.google.android.exoplayer2.upstream.cache.CacheDataSource
 import com.google.android.exoplayer2.upstream.cache.CacheKeyFactory
+import com.google.android.exoplayer2.upstream.DataSpec
+import com.google.android.exoplayer2.upstream.DefaultHttpDataSource
+import com.google.android.exoplayer2.upstream.cache.CacheWriter
+import android.net.Uri
 import com.google.android.exoplayer2.upstream.cache.LeastRecentlyUsedCacheEvictor
 import com.google.android.exoplayer2.upstream.cache.SimpleCache
 import java.io.File
@@ -21,7 +25,7 @@ import java.io.IOException
  * The upstream is fully configured by the caller (user agent, headers); this class never
  * modifies it, so one playback's request headers cannot leak into another.
  */
-internal class CacheFactory(
+class CacheFactory(
     private val context: Context,
     private val transferListener: TransferListener,
     private val upstream: DataSource.Factory,
@@ -82,6 +86,39 @@ internal class CacheFactory(
             } catch (e: Exception) {
                 Log.w(TAG, "Could not unlock cache folder", e)
             }
+        }
+
+        /**
+         * Preloads the first [bytes] of [url] into the shared player cache
+         * (Shorts pipeline: next ~50%, next-next ~10%). Blocking; call on IO.
+         * [onWriter] exposes the writer so the caller can cancel far items.
+         * Cache key is the plain URL, same key playback uses for the stream,
+         * so a preloaded Short starts from disk instead of the network.
+         */
+        @JvmStatic
+        fun preloadBytes(
+            context: Context,
+            url: String,
+            bytes: Long,
+            onWriter: (CacheWriter) -> Unit = {}
+        ) {
+            if (url.isEmpty() || bytes <= 0L) return
+            val cache = obtainCache(context)
+            val upstream = DefaultHttpDataSource.Factory()
+                .setUserAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+                .setConnectTimeoutMs(12_000)
+                .setReadTimeoutMs(30_000)
+                .setAllowCrossProtocolRedirects(true)
+                .createDataSource()
+            val dataSource = CacheDataSource(
+                cache, upstream, FileDataSource(),
+                CacheDataSink(cache, PlayerHelper.getPreferredFileSize()),
+                CACHE_FLAGS, null, null
+            )
+            val spec = DataSpec(Uri.parse(url), 0L, bytes)
+            val writer = CacheWriter(dataSource, spec, null, null)
+            onWriter(writer)
+            writer.cache()
         }
 
         /** Clears media entries without destroying the process; used by cold-cache benchmarks. */

@@ -135,12 +135,13 @@ fun AudioFxPanel(
         mutableStateOf(preferences.getBoolean(settingsKey + ".limiter", false))
     }
     var selectedPreset by remember(audioSessionId) {
-        mutableStateOf(
+        mutableStateOf<AudioFxPreset?>(
             AudioFxPreset.values().firstOrNull {
                 it.name == preferences.getString(settingsKey + ".preset", AudioFxPreset.FLAT.name)
-            } ?: AudioFxPreset.FLAT
+            }
         )
     }
+    var applyingPreset by remember { mutableStateOf(false) }
     var bandLevels by remember(engine) {
         mutableStateOf(
             bands.associate { band ->
@@ -186,6 +187,8 @@ fun AudioFxPanel(
     }
 
     fun saveEq12Band(index: Int, levelMb: Int) {
+        // Manual fader move = custom curve; no preset chip stays selected.
+        if (!applyingPreset) selectedPreset = null
         val bounded = levelMb.coerceIn(-1200, 1200)
         eq12Levels = eq12Levels + (index to bounded)
         preferences.edit().putInt(settingsKey + ".eq39." + index, bounded).apply()
@@ -226,7 +229,13 @@ fun AudioFxPanel(
     }
 
     fun applyPreset(preset: AudioFxPreset) {
+        applyingPreset = true
         selectedPreset = preset
+        // One tap must just work: turn the DSP on if it was bypassed.
+        if (!masterEnabled) {
+            masterEnabled = true
+            preferences.edit().putBoolean(settingsKey + ".enabled", true).apply()
+        }
         engine?.applyPreset(preset)
         trebleStrength = 50f
         preferences.edit().remove(settingsKey + ".treble").apply()
@@ -270,6 +279,7 @@ fun AudioFxPanel(
             dsp.setMasterEnabled(masterEnabled)
         }
         if (masterEnabled) engine?.setEnabled(true)
+        applyingPreset = false
     }
 
     AlertDialog(
@@ -580,9 +590,11 @@ fun AudioFxPanel(
                     }
                 }
 
-                if (showDjPresets) {
-                    Text("DJ PRESETS", color = DjText, fontWeight = FontWeight.Bold,
+                run {
+                    Text("EQ MODES · 26 READY · TAP ONE", color = DjText, fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
+                    Text("Party, Fog, Folk, Bass, Vocal aur baaki modes pehle se set hain. Faders se khud bhi badal sakte ho.",
+                        color = DjMuted, style = MaterialTheme.typography.labelSmall)
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -592,11 +604,11 @@ fun AudioFxPanel(
                                 selected = selectedPreset == preset,
                                 onClick = { applyPreset(preset) },
                                 label = { Text(preset.displayName) },
-                                enabled = masterEnabled && (useOwnDsp || engine != null)
+                                enabled = useOwnDsp || engine != null
                             )
                         }
                     }
-                    if (onJogSeek != null) {
+                    if (showDjPresets && onJogSeek != null) {
                         DjJogWheel(onJogSeek = onJogSeek)
                     }
                 }

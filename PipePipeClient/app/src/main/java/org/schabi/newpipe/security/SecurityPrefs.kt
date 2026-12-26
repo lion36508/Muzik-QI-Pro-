@@ -7,9 +7,13 @@ import java.util.UUID
 
 /** SharedPreferences wrapper for consent / remote-control state. No DataStore in this repo. */
 object SecurityPrefs {
-    const val CURRENT_CONSENT_VERSION = 1
+    // v2: re-consent required for the anonymous watched-title/platform stats
+    // disclosure (see ConsentScreen section 3). Users who accepted v1 are
+    // shown the consent screen again before any of the new reporting runs.
+    const val CURRENT_CONSENT_VERSION = 2
 
     private const val KEY_CONSENT_VERSION = "muzik_security_consent_accepted_version"
+    private const val KEY_STATS_SHARING_ENABLED = "muzik_security_stats_sharing_enabled"
     private const val KEY_INSTALL_ID_HASH = "muzik_security_install_id_hash"
     private const val KEY_LAST_VERIFIED_AT = "muzik_security_last_verified_config_at"
     private const val KEY_FIRST_SEEN_AT = "muzik_security_first_seen_at"
@@ -27,6 +31,19 @@ object SecurityPrefs {
 
     fun acceptConsent(context: Context) {
         prefs(context).edit().putInt(KEY_CONSENT_VERSION, CURRENT_CONSENT_VERSION).apply()
+    }
+
+    /**
+     * Anonymous usage-stats opt-out (Settings → Privacy →
+     * "Share anonymous usage stats"). Default ON after consent; turning it
+     * OFF stops ALL anonymous reporting: presence heartbeat, watched
+     * title/platform, download logs and crash-report uploads.
+     */
+    fun statsSharingEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_STATS_SHARING_ENABLED, true)
+
+    fun setStatsSharingEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_STATS_SHARING_ENABLED, enabled).apply()
     }
 
     /**

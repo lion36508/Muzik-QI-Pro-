@@ -104,6 +104,9 @@ class DjEqualizerProcessor : AudioProcessor {
     private var currentOutputGain = 1f
     private var limiterGain = 1f
     private var envelope = 0f
+    private var gateGain = 1f
+    private var hissRisk = false
+    private var ditherState = 0x2545F491
     private var dcState = FloatArray(0) // per-channel DC-blocker memory
 
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
@@ -133,6 +136,19 @@ class DjEqualizerProcessor : AudioProcessor {
         }
         var gain = (bandGainDb[band] + bassDb * bassWeight + trebleDb * trebleWeight)
             .coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB)
+        // Hiss guard: the top bands sit where source hiss/codec noise
+        // lives and 39 overlapping peaking filters stack there, so positive
+        // gain is capped harder the higher the band (air bands max +3 dB).
+        // This was the dangerous background-noise cause at treble +12.
+        if (gain > 0f) {
+            val hissCap = when {
+                hz >= 16000.0 -> 3f
+                hz >= 12000.0 -> 5f
+                hz >= 8000.0 -> 8f
+                else -> MAX_GAIN_DB
+            }
+            if (gain > hissCap) gain = hissCap
+        }
         // Speaker protection: deep-bass boost is what blows small phone
         // speakers, so positive low-frequency gain is capped harder as the
         // overall boost rises (<=100%: +12 dB, 200%: +6 dB, 300%: +3 dB below
@@ -173,20 +189,34 @@ class DjEqualizerProcessor : AudioProcessor {
         for (band in 0 until BAND_COUNT) {
             val target = effectiveGainDb(band)
             val current = currentGainDb[band]
-            val next = if (current.isNaN()) target else current + (target - current) * 0.35f
+            val next = if (current.isNaN()) target else current + (target - current) * 0.2f
             if (current.isNaN() || abs(next - current) > 0.02f) {
                 currentGainDb[band] = next
                 computeCoefficients(band, next)
             }
         }
         activeBands = (0 until BAND_COUNT).filter { abs(currentGainDb[it]) > 0.01f }.toIntArray()
-        currentWiden += (widenTarget - currentWiden) * 0.35f
+        currentWiden += (widenTarget - currentWiden) * 0.2f
         // Auto-headroom: subtract largest positive effective gain, then level.
+        // Cumulative headroom: neighbouring peaking bands overlap, so the
+        // real peak gain is the weighted sum around each band, not the
+        // single largest fader. Subtracting only maxGain left +12-everywhere
+        // ~10 dB hot into the limiter, which pumped hiss up audibly.
         var maxGain = 0f
+        val gains = FloatArray(BAND_COUNT) { effectiveGainDb(it) }
         for (band in 0 until BAND_COUNT) {
-            val g = effectiveGainDb(band)
-            if (g > maxGain) maxGain = g
+            var stacked = 0f
+            for (offset in -2..2) {
+                val idx = band + offset
+                if (idx in 0 until BAND_COUNT && gains[idx] > 0f) {
+                    stacked += gains[idx] * when (kotlin.math.abs(offset)) {
+                        0 -> 1f; 1 -> 0.5f; else -> 0.25f
+                    }
+                }
+            }
+            if (stacked > maxGain) maxGain = stacked
         }
+        hissRisk = boostPercent > 130f || maxGain > 6f
         // Makeup gain: boost% minus auto-headroom for EQ peaks. The limiter
         // below is the real safety net; headroom keeps it from pumping.
         val boostDb = if (boostPercent <= 0f) -60.0 else 20.0 * log10(boostPercent.toDouble() / 100.0)
@@ -194,7 +224,7 @@ class DjEqualizerProcessor : AudioProcessor {
         if (!currentOutputGain.isFinite()) currentOutputGain = 1f
         if (!currentWiden.isFinite()) currentWiden = 1f
         // Gradual ramp up (speaker/ear safety), fast ramp down.
-        val ramp = if (targetGain > currentOutputGain) 0.08f else 0.35f
+        val ramp = if (targetGain > currentOutputGain) 0.05f else 0.35f
         currentOutputGain += (targetGain - currentOutputGain) * ramp
     }
 
@@ -270,9 +300,12 @@ class DjEqualizerProcessor : AudioProcessor {
                     // state (and every later sample) permanently.
                     val y = (c[0] * sample + c[1] * s[0] + c[2] * s[1] -
                         c[3] * s[2] - c[4] * s[3]).finiteOr(0f)
+                    // Flush denormal tails: they ring as faint hiss and
+                    // can be very slow on some ARM cores.
+                    val flushed = if (abs(y) < 1e-15f) 0f else y
                     s[1] = s[0]; s[0] = sample
-                    s[3] = s[2]; s[2] = y
-                    sample = y
+                    s[3] = s[2]; s[2] = flushed
+                    sample = flushed
                 }
                 frame[ch] = sample
             }
@@ -306,10 +339,19 @@ class DjEqualizerProcessor : AudioProcessor {
             }
             val limiterRamp = if (targetLimiter < limiterGain) 0.5f else 0.002f
             limiterGain += (targetLimiter - limiterGain) * limiterRamp
+            // Soft noise gate / downward expander, only when hiss risk is
+            // real (high boost or heavy EQ): quiet passages below about
+            // -52 dBFS are eased down to 18% so amplified hiss between
+            // sounds drops away; opens fast on real signal, closes slowly
+            // so it never chops reverb tails audibly.
+            val gateTarget = if (!hissRisk || envelope > 0.0025f) 1f else 0.18f
+            val gateCoeff = if (gateTarget > gateGain) 0.01f else 0.00014f
+            gateGain += (gateTarget - gateGain) * gateCoeff
+            if (!gateGain.isFinite()) gateGain = 1f
             var mono = 0f
             for (ch in 0 until channelCount) {
                 // DC blocker: removes subsonic offset that wastes excursion.
-                val raw = frame[ch] * currentOutputGain * limiterGain
+                val raw = frame[ch] * currentOutputGain * limiterGain * gateGain
                 var out = raw - dcState[ch]
                 if (!out.isFinite()) {
                     out = 0f
@@ -325,8 +367,13 @@ class DjEqualizerProcessor : AudioProcessor {
                 if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
                     outputBuffer.putFloat(out)
                 } else {
+                    // TPDF dither at +-0.5 LSB: plain truncation turns
+                    // quiet tails into correlated quantization hiss.
+                    ditherState = ditherState * 1103515245 + 12345
+                    val dither = ((ditherState ushr 16) and 0xFF) / 255f - 0.5f
                     outputBuffer.putShort(
-                        (out.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                        (out.coerceIn(-1f, 1f) * 32767f + dither).toInt()
+                            .coerceIn(-32768, 32767).toShort()
                     )
                 }
             }
@@ -383,7 +430,7 @@ class DjEqualizerProcessor : AudioProcessor {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         inputEnded = false
         for (channel in state) for (band in channel) band.fill(0f)
-        envelope = 0f; limiterGain = 1f; dcState.fill(0f)
+        envelope = 0f; limiterGain = 1f; gateGain = 1f; dcState.fill(0f)
     }
 
     override fun reset() {

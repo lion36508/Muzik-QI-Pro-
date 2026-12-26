@@ -198,6 +198,8 @@ object SecurityControlManager {
             runCatching {
                 if (!isConfigured() || url.isNullOrBlank()) return@runCatching
                 if (!SecurityPrefs.hasConsent(appContext)) return@runCatching
+                // Opt-out stops ALL anonymous reporting, download logs included.
+                if (!SecurityPrefs.statsSharingEnabled(appContext)) return@runCatching
                 if (!currentConfig(appContext).loggingEnabled) return@runCatching
                 val domain = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
                     ?: return@runCatching

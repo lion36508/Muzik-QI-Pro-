@@ -4,6 +4,8 @@ import org.schabi.newpipe.extractor.services.acfun.AcFunService;
 import org.schabi.newpipe.extractor.services.bilibili.BilibiliService;
 import org.schabi.newpipe.extractor.services.dailymotion.DailymotionService;
 import org.schabi.newpipe.extractor.services.douyu.DouyuService;
+import org.schabi.newpipe.extractor.services.facebook.FacebookService;
+import org.schabi.newpipe.extractor.services.instagram.InstagramService;
 import org.schabi.newpipe.extractor.services.iqiyi.IqiyiService;
 import org.schabi.newpipe.extractor.services.sohu.SohuService;
 import org.schabi.newpipe.extractor.services.odysee.OdyseeService;
@@ -70,6 +72,10 @@ public final class ServiceList {
     public static final IqiyiService Iqiyi;
     public static final SohuService Sohu;
     public static final DouyuService Douyu;
+    // Link-only social: pasted public reel/video links only. Feed/shorts
+    // browsing needs login/API token - not done, not faked.
+    public static final InstagramService Instagram;
+    public static final FacebookService Facebook;
 
     /**
      * Built-in services. When creating a new built-in service, give it the next free id
@@ -89,7 +95,9 @@ public final class ServiceList {
                     Vimeo = new VimeoService(13),
                     Iqiyi = new IqiyiService(14),
                     Sohu = new SohuService(15),
-                    Douyu = new DouyuService(16)
+                    Douyu = new DouyuService(16),
+                    Instagram = new InstagramService(17),
+                    Facebook = new FacebookService(18)
             ));
 
     /**

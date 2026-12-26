@@ -53,6 +53,9 @@ object CrashReporter {
     /** For the "Sorry, that should not have happened / Guru Meditation" screen. */
     fun reportErrorText(context: Context, message: String?, stackText: String?) {
         if (stackText.isNullOrBlank()) return
+        // Opt-out stops ALL anonymous reporting: do not even queue a report
+        // while opted out, or it would upload if the setting is turned back on.
+        if (!runCatching { SecurityPrefs.statsSharingEnabled(context) }.getOrDefault(true)) return
         runCatching {
             val appContext = context.applicationContext
             val dir = File(appContext.filesDir, DIR).apply { mkdirs() }
@@ -72,6 +75,8 @@ object CrashReporter {
     }
 
     private fun save(context: Context, kind: String, throwable: Throwable) {
+        // Opt-out stops ALL anonymous reporting (see reportErrorText).
+        if (!SecurityPrefs.statsSharingEnabled(context)) return
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
         // Keep only the newest few reports; oldest are dropped first.
         dir.listFiles()?.sortedBy { it.lastModified() }
@@ -99,6 +104,13 @@ object CrashReporter {
                 if (!SecurityControlManager.isConfigured()) return@runCatching
                 if (!SecurityPrefs.hasConsent(appContext)) return@runCatching
                 val dir = File(appContext.filesDir, DIR)
+                if (!SecurityPrefs.statsSharingEnabled(appContext)) {
+                    // Opt-out stops ALL anonymous reporting: discard anything
+                    // queued before the opt-out instead of holding it for a
+                    // later re-enable.
+                    dir.listFiles()?.forEach { it.delete() }
+                    return@runCatching
+                }
                 val files = dir.listFiles()?.sortedBy { it.lastModified() } ?: return@runCatching
                 val client = OkHttpClient.Builder()
                     .connectTimeout(5, TimeUnit.SECONDS)

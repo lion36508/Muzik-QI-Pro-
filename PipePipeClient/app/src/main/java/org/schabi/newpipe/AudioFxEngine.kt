@@ -24,19 +24,31 @@ enum class AudioFxPreset(
     val virtualizerPercent: Int
 ) {
     FLAT("Flat", emptyList(), 0, 0),
-    DEEP_BASS("Deep Bass", listOf(60 to 5f, 230 to 3f, 910 to 0f, 3600 to -1f, 14000 to 1f), 68, 18),
-    CLEAR_VOCALS("Clear Vocals", listOf(60 to -2f, 230 to -1f, 910 to 2f, 3600 to 3f, 14000 to 1f), 8, 12),
+    PARTY("Party", listOf(60 to 4f, 230 to 1f, 910 to -1f, 3600 to 2f, 14000 to 2f), 45, 30),
+    FOG("Fog", listOf(60 to 2f, 230 to 2f, 910 to 0f, 3600 to -2f, 14000 to -4f), 20, 25),
+    FOLK("Folk", listOf(60 to 1f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 0f), 10, 8),
+    BASS_BOOST("Bass Boost", listOf(60 to 5f, 230 to 2f, 910 to 0f, 3600 to 0f, 14000 to 0f), 50, 10),
+    TREBLE_SPARKLE("Treble", listOf(60 to -1f, 230 to 0f, 910 to 1f, 3600 to 3f, 14000 to 3f), 0, 10),
+    POP("Pop", listOf(60 to 2f, 230 to 0f, 910 to 2f, 3600 to 2f, 14000 to 1f), 20, 15),
+    DANCE("Dance", listOf(60 to 4f, 230 to 1f, 910 to -1f, 3600 to 2f, 14000 to 2f), 45, 28),
+    METAL("Metal", listOf(60 to 3f, 230 to 0f, 910 to -2f, 3600 to 3f, 14000 to 2f), 30, 12),
+    CHILL("Chill", listOf(60 to 2f, 230 to 1f, 910 to 1f, 3600 to 0f, 14000 to -1f), 15, 18),
+    MOVIE("Movie", listOf(60 to 4f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 1f), 40, 35),
+    GAMING("Gaming", listOf(60 to 2f, 230 to 0f, 910 to 2f, 3600 to 3f, 14000 to 2f), 25, 35),
+    LOUDNESS("Loudness", listOf(60 to 3f, 230 to 1f, 910 to 0f, 3600 to 1f, 14000 to 2f), 35, 15),
+    DEEP_BASS("Deep Bass", listOf(60 to 5f, 230 to 3f, 910 to 0f, 3600 to -1f, 14000 to 1f), 50, 18),
+    CLEAR_VOCALS("Vocal", listOf(60 to -2f, 230 to -1f, 910 to 2f, 3600 to 3f, 14000 to 1f), 8, 12),
     LO_FI_WARM("Lo-Fi Warm", listOf(60 to 3f, 230 to 2f, 910 to -1f, 3600 to -2f, 14000 to -3f), 28, 8),
-    ANIME_JPOP("Anime / J-Pop", listOf(60 to 2f, 230 to 0f, 910 to 1f, 3600 to 3f, 14000 to 4f), 25, 22),
-    CLUB_PUNCH("Club Punch", listOf(60 to 5f, 230 to 2f, 910 to -1f, 3600 to 2f, 14000 to 2f), 82, 38),
-    EDM_FESTIVAL("EDM Festival", listOf(60 to 4f, 230 to 2f, 910 to -1f, 3600 to 2f, 14000 to 3f), 62, 42),
-    DRUM_AND_BASS("Drum & Bass", listOf(60 to 5f, 230 to 1f, 910 to -2f, 3600 to 2f, 14000 to 2f), 76, 24),
-    HIP_HOP("Hip-Hop", listOf(60 to 4f, 230 to 3f, 910 to -1f, 3600 to 1f, 14000 to 1f), 58, 12),
-    ROCK_LIVE("Rock Live", listOf(60 to 3f, 230 to 1f, 910 to 1f, 3600 to 3f, 14000 to 2f), 28, 18),
+    ANIME_JPOP("Anime / J-Pop", listOf(60 to 2f, 230 to 0f, 910 to 1f, 3600 to 3f, 14000 to 3f), 25, 22),
+    CLUB_PUNCH("Club Punch", listOf(60 to 5f, 230 to 2f, 910 to -1f, 3600 to 2f, 14000 to 2f), 50, 35),
+    EDM_FESTIVAL("EDM", listOf(60 to 4f, 230 to 2f, 910 to -1f, 3600 to 2f, 14000 to 3f), 45, 35),
+    DRUM_AND_BASS("Drum & Bass", listOf(60 to 5f, 230 to 1f, 910 to -2f, 3600 to 2f, 14000 to 2f), 50, 24),
+    HIP_HOP("Hip-Hop", listOf(60 to 4f, 230 to 3f, 910 to -1f, 3600 to 1f, 14000 to 1f), 45, 12),
+    ROCK_LIVE("Rock", listOf(60 to 3f, 230 to 1f, 910 to 1f, 3600 to 3f, 14000 to 2f), 28, 18),
     JAZZ("Jazz", listOf(60 to 1f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 2f), 10, 10),
     CLASSICAL("Classical", listOf(60 to 0f, 230 to 0f, 910 to 1f, 3600 to 1f, 14000 to 2f), 0, 8),
     ACOUSTIC("Acoustic", listOf(60 to 1f, 230 to 0f, 910 to 2f, 3600 to 2f, 14000 to 1f), 8, 8),
-    NIGHT_LISTENING("Night Listening", listOf(60 to -2f, 230 to 0f, 910 to 1f, 3600 to 0f, 14000 to -2f), 0, 0)
+    NIGHT_LISTENING("Night", listOf(60 to -2f, 230 to 0f, 910 to 1f, 3600 to 0f, 14000 to -2f), 0, 0)
 }
 
 /**

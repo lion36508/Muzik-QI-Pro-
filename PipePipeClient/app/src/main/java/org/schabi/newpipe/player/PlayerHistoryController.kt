@@ -6,6 +6,7 @@ import io.reactivex.rxjava3.disposables.CompositeDisposable
 import org.schabi.newpipe.R
 import org.schabi.newpipe.local.history.HistoryRecordManager
 import org.schabi.newpipe.player.mediaitem.PlayerMediaItem
+import org.schabi.newpipe.security.WatchedReporter
 
 /**
  * Owns the watch-history side of playback: view counting, saving the watched progress, and
@@ -27,6 +28,13 @@ class PlayerHistoryController(private val player: Player) {
     fun registerStreamViewed() {
         player.currentStreamInfo.ifPresent { info ->
             databaseUpdateDisposable.add(recordManager.onViewed(info).onErrorComplete().subscribe())
+            // Anonymous watched stats (title + platform only, never the URL).
+            // Normal playback and Shorts share this Player path, so both are
+            // covered. Local files are excluded by construction: they have
+            // no StreamInfo, so currentStreamInfo is empty for them and this
+            // hook never fires. Consent / opt-out / logging_enabled gating
+            // lives inside WatchedReporter.
+            WatchedReporter.report(context, info)
         }
     }
 

@@ -43,8 +43,8 @@ public final class RumbleApi {
             "rumble\\.com/(v(?!(?:ideos|ideo)\\b)[A-Za-z0-9]+"
                     + "(?:-[^/?#\\s\"'<>]*)?(?:\\.html)?)(?:[?#]|$|/)");
     private static final Pattern CARD_LINK = Pattern.compile(
-            "href=[\"'](?:https?://(?:www\\.)?rumble\\.com)?/"
-                    + "(v(?!(?:ideos|ideo)\\b)[A-Za-z0-9]+-[^\"'<>\\s]*\\.html)[\"']");
+            "(?:href=[\"']|\"url\"\\s*:\\s*\")(?:https?://(?:www\\.)?rumble\\.com)?/"
+                    + "(v(?!(?:ideos|ideo)\\b)[A-Za-z0-9]+(?:-[^\"'<>\\s?#]*)?\\.html)");
     private static final Pattern EMBED_ID_IN_HTML = Pattern.compile(
             "rumble\\.com/embed/(v[A-Za-z0-9]+)");
 
@@ -53,6 +53,39 @@ public final class RumbleApi {
 
     public static String feedUrl() {
         return BASE + "/videos";
+    }
+
+    /** Public listing fallbacks if /videos is walled or shape-changed. */
+    public static String[] feedFallbackUrls() {
+        return new String[]{BASE + "/videos", BASE + "/",
+                BASE + "/search/video?q=trending"};
+    }
+
+    /**
+     * Feed items with fallback: try each public listing until one returns
+     * cards. A 403/429 on one route does not kill the whole source; if all
+     * fail, the last clear error is thrown (no browser, no login).
+     */
+    public static List<StreamInfoItem> feedItems(final Downloader downloader,
+                                                 final int serviceId)
+            throws IOException, ExtractionException {
+        ExtractionException lastError = null;
+        for (final String url : feedFallbackUrls()) {
+            try {
+                final List<StreamInfoItem> items =
+                        itemsFromHtml(serviceId, fetchPage(downloader, url));
+                if (!items.isEmpty()) {
+                    return items;
+                }
+            } catch (final ExtractionException e) {
+                lastError = e;
+            }
+        }
+        if (lastError != null) {
+            throw lastError;
+        }
+        throw new ExtractionException(
+                NAME + " returned no public videos for the feed right now.");
     }
 
     public static String searchUrl(final String query) {
@@ -159,8 +192,10 @@ public final class RumbleApi {
         if (html == null || html.isEmpty()) {
             return out;
         }
+        final String unescaped = html.replace("\\/", "/")
+                .replace("&quot;", "\"");
         final Set<String> seen = new LinkedHashSet<>();
-        final Matcher matcher = CARD_LINK.matcher(html);
+        final Matcher matcher = CARD_LINK.matcher(unescaped);
         int scanned = 0;
         while (matcher.find() && out.size() < PAGE_SIZE && scanned++ < 1000) {
             final String segment = matcher.group(1);
@@ -168,8 +203,8 @@ public final class RumbleApi {
                 continue;
             }
             final int from = Math.max(0, matcher.start() - 200);
-            final int to = Math.min(html.length(), matcher.end() + 2000);
-            final String window = html.substring(from, to);
+            final int to = Math.min(unescaped.length(), matcher.end() + 2000);
+            final String window = unescaped.substring(from, to);
             final boolean live = window.contains("video-item--live")
                     || window.contains(">LIVE<");
             final StreamInfoItem item = new StreamInfoItem(serviceId,

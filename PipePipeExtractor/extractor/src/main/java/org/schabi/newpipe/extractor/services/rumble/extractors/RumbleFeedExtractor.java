@@ -40,12 +40,7 @@ public class RumbleFeedExtractor extends KioskExtractor<StreamInfoItem> {
     @Override
     public void onFetchPage(@Nonnull final Downloader downloader)
             throws IOException, ExtractionException {
-        items = RumbleApi.itemsFromHtml(getServiceId(),
-                RumbleApi.fetchPage(downloader, RumbleApi.feedUrl()));
-        if (items.isEmpty()) {
-            throw new ExtractionException(
-                    "Rumble returned no public videos for the feed right now.");
-        }
+        items = RumbleApi.feedItems(downloader, getServiceId());
     }
 
     @Nonnull
