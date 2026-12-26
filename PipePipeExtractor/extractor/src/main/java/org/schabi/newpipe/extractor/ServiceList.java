@@ -1,6 +1,8 @@
 package org.schabi.newpipe.extractor;
 
 import org.schabi.newpipe.extractor.services.bilibili.BilibiliService;
+import org.schabi.newpipe.extractor.services.weibo.WeiboService;
+import org.schabi.newpipe.extractor.services.xiaohongshu.XiaohongshuService;
 import org.schabi.newpipe.extractor.services.youtube.YoutubeService;
 import org.schabi.newpipe.extractor.services.niconico.NiconicoService;
 
@@ -46,6 +48,9 @@ public final class ServiceList {
     public static final YoutubeService YouTube;
     public static final NiconicoService NicoNico;
     public static final BilibiliService BiliBili;
+    // Link-only services: pasted public links work, no search/feed.
+    public static final XiaohongshuService Xiaohongshu;
+    public static final WeiboService Weibo;
 
     /**
      * Built-in services. When creating a new built-in service, give it the next free id
@@ -55,7 +60,9 @@ public final class ServiceList {
             Arrays.asList(
                     YouTube = new YoutubeService(0),
                     BiliBili = new BilibiliService(5),
-                    NicoNico = new NiconicoService(6)
+                    NicoNico = new NiconicoService(6),
+                    Xiaohongshu = new XiaohongshuService(7),
+                    Weibo = new WeiboService(8)
             ));
 
     /**

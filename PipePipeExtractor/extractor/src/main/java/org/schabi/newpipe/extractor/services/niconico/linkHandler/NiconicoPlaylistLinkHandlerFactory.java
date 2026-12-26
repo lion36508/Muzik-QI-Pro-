@@ -22,6 +22,6 @@ public class NiconicoPlaylistLinkHandlerFactory extends ListLinkHandlerFactory {
 
     @Override
     public boolean onAcceptUrl(String url) throws ParsingException {
-        return url.contains("/mylist/") || url.contains("/series/");
+        return url != null && (url.contains("/mylist/") || url.contains("/series/"));
     }
 }

@@ -5,8 +5,9 @@ import org.schabi.newpipe.extractor.downloader.Downloader;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
 
 import javax.annotation.Nonnull;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class WatchDataCache {
     private long cid;
@@ -18,16 +19,23 @@ public class WatchDataCache {
     private long lastCid;
     private String currentUrl;
     private String lastUrl;
-    private final Map<String, Long> cidMap = new HashMap<>();
-    private final Map<String, String> bvidMap = new HashMap<>();
+    private final Map<String, Long> cidMap = new ConcurrentHashMap<>();
+    private final Map<String, String> bvidMap = new ConcurrentHashMap<>();
 
     public long getCid(String id) {
-        return cidMap.get(id);
+        if (id == null) {
+            return 0;
+        }
+        final Long cached = cidMap.get(id);
+        // 0 = unknown; unboxing a missing entry used to NPE the danmaku fetch.
+        return cached == null ? 0 : cached;
     }
 
     public void setCid(String id, long cid) {
         this.cid = cid;
-        cidMap.put(id, cid);
+        if (id != null) {
+            cidMap.put(id, cid);
+        }
     }
 
     public long getRoomId() {
@@ -48,15 +56,17 @@ public class WatchDataCache {
 
     public void setBvid(String id, String bvid) {
         this.bvid = bvid;
-        bvidMap.put(id, bvid);
+        if (id != null && bvid != null) {
+            bvidMap.put(id, bvid);
+        }
     }
 
     public String getBvid(String id) {
-        return bvidMap.get(id);
+        return id == null ? null : bvidMap.get(id);
     }
 
     public void init(String url){
-        if(url.equals(currentUrl)){
+        if(Objects.equals(url, currentUrl)){
             return ;
         }
         lastCid = cid;

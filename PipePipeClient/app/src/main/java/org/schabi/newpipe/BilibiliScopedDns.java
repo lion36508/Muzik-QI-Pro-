@@ -48,9 +48,11 @@ final class BilibiliScopedDns implements Dns {
                 return addresses;
             }
             throw new UnknownHostException("Bilibili DoH returned no addresses for " + hostname);
-        } catch (final UnknownHostException dohFailure) {
+        } catch (final UnknownHostException | RuntimeException dohFailure) {
             // Cloudflare DoH can be blocked or unreachable on some mobile/Wi-Fi networks.
-            // A failed DoH request must not make every Bilibili endpoint unusable.
+            // A failed DoH request must not make every Bilibili endpoint unusable, so
+            // always fall back to the device resolver (the DoH client itself is capped
+            // at 5s timeouts in DownloaderImpl, keeping this fallback prompt).
             try {
                 return originalDns.lookup(hostname);
             } catch (final UnknownHostException systemFailure) {

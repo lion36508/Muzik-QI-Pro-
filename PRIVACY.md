@@ -44,7 +44,7 @@ Android's storage, notification and background-playback controls determine how f
 
 ## Error reports and plugins
 
-ACRA uses a custom on-device sender: when an uncaught crash is captured, it opens the app's local error-report screen. The app does not automatically upload crash reports. A report can include technical details such as the app version, Android/device information, the failed action and stack traces. Copying or sharing a report is user-initiated; review it before sharing.
+ACRA uses a custom on-device sender: when an uncaught crash is captured, it opens the app's local error-report screen. After consent, crash/error reports are automatically sent to the developer server and deleted within 24 hours (see below). A report can include technical details such as the app version, Android/device information, the failed action and stack traces. Copying or sharing a report is user-initiated; review it before sharing.
 
 The app supports third-party extractor plugins. A plugin runs with the permissions and data access available to the app, including service-session data where applicable. Install plugins only from repositories you trust.
 
@@ -53,3 +53,17 @@ The app supports third-party extractor plugins. A plugin runs with the permissio
 Muzik QI Pro does not control the privacy practices of YouTube, Bilibili, Cloudflare, plugin authors, Android, or your network provider. Their terms and policies apply to the services and infrastructure they operate.
 
 These notes are updated as the app's integrations change. They should not be read as a claim that the app performs no diagnostics, network requests or local storage.
+
+## Crash reports and live users
+
+After consent, the app sends an anonymous presence heartbeat (hashed install ID + app version, about once a minute while open) so the developer can see live/active users; records auto-delete after 24 hours. If the app crashes or shows a serious error, an anonymous crash report (technical stack trace, app/Android version, device model, hashed install ID) is automatically sent to the developer's server so the problem can be fixed; crash reports auto-delete after 24 hours. No personal data is collected.
+
+## VPN (WireGuard, bring your own server)
+
+QPlay includes an optional, off-by-default VPN feature based on WireGuard. QPlay does not operate a VPN server, does not provide a free VPN, and does not embed any third-party or free server list (including VPN Gate). The feature only works with a WireGuard configuration you import yourself — your own VPS, home server, or a provider config you choose to trust.
+
+When the tunnel is running, only QPlay's own traffic goes through the VPN server (app-only / split tunnel); other apps on the phone keep their direct connection, and DNS for QPlay is resolved inside the tunnel. The server operator can see your IP address, which sites QPlay connects to, when, and how much data moves; they cannot see inside HTTPS content. QPlay keeps no VPN logs, but the log policy of your chosen server is that operator's policy, not QPlay's. Android allows one active VPN at a time, so enabling QPlay's VPN turns any other VPN off, and Android always shows its own system permission dialog before the tunnel can start.
+
+Your imported configuration, including its private key, is stored only on your device, encrypted with AES-GCM under a key held in the Android Keystore. It is never sent to QPlay's servers. You can delete it at any time in Settings → VPN (WireGuard). The default mode is downloads-only once set up, and the default behaviour if the tunnel drops is fail-closed: traffic stops rather than silently falling back to a direct connection, unless you change that setting.
+
+Note: in the current build the WireGuard tunnel backend is not bundled yet, so the tunnel cannot connect — config import, encrypted storage, consent and the Android permission flow are present, and the app says so plainly instead of showing a fake "connected" state.

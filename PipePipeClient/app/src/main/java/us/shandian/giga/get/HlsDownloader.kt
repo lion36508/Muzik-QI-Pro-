@@ -25,7 +25,8 @@ internal class HlsDownloader(
         override fun isRunning(): Boolean = mission.running
     }
     private val transferConfig = HttpTransferConfig(
-        maxRetries = mission.maxRetry,
+        // Clamp: a corrupt/oversized preference must not retry segments forever.
+        maxRetries = mission.maxRetry.coerceIn(0, MAX_RETRIES),
         parallelism = mission.threadCount.coerceIn(1, MAX_PARALLELISM),
     )
 
@@ -132,50 +133,157 @@ internal class HlsDownloader(
             ) {
                 return
             }
-            mission.notifyProgress(-previous.bytesWritten)
         }
 
         val parent = targetFile.parentFile ?: throw IOException("HLS companion target has no parent")
         if (!parent.exists() && !parent.mkdirs()) {
             throw IOException("Cannot create HLS companion parent: $parent")
         }
-        if (targetFile.exists() && !targetFile.delete()) {
-            throw IOException("Cannot reset HLS companion target: $targetFile")
-        }
 
+        // Resume from a periodic checkpoint (nextSegmentIndex == 0) when the partial
+        // file still holds at least the checkpointed bytes; anything else restarts
+        // from zero and gives back the restored progress.
         var written = 0L
-        targetFile.outputStream().use { output ->
-            HttpTransferConnectionFactory(transferConfig, requestHeadersOf(index))
-                .open(mission.urls[index], "GET", null, null).useTransferConnection { connection ->
-                val statusCode = connection.responseCode
-                if (statusCode < 200 || statusCode > 299) {
-                    throw TransferHttpException(statusCode)
-                }
-                val contentLength = connection.contentLengthLong
-                if (contentLength > 0) {
-                    updateEstimatedLength(index, contentLength, 0)
-                }
-                connection.inputStream.use { input ->
-                    copyDirectCompanion(input, output) { delta ->
-                        written += delta
-                        mission.notifyProgress(delta)
-                    }
-                }
+        if (previous != null && previous.nextSegmentIndex == 0 && previous.bytesWritten > 0 &&
+            previousFile?.absolutePath == targetFile.absolutePath &&
+            targetFile.exists() && targetFile.length() >= previous.bytesWritten
+        ) {
+            written = previous.bytesWritten
+            java.io.RandomAccessFile(targetFile, "rw").use { it.setLength(written) }
+        } else {
+            if (previous != null && previous.bytesWritten > 0) {
+                mission.notifyProgress(-previous.bytesWritten)
+            }
+            if (targetFile.exists() && !targetFile.delete()) {
+                throw IOException("Cannot reset HLS companion target: $targetFile")
             }
         }
-        updateResourceCheckpoint(
-            HlsResourceCheckpoint(
-                resourceIndex = index,
-                manifestUrl = mission.urls[index],
-                mediaPlaylistUrl = null,
-                tempFilePath = targetFile.absolutePath,
-                nextSegmentIndex = 1,
-                segmentByteOffset = 0,
-                bytesWritten = written,
-                mediaSequence = -1,
-                playlistFingerprint = "direct-companion",
+
+        fun checkpoint(complete: Boolean) {
+            updateResourceCheckpoint(
+                HlsResourceCheckpoint(
+                    resourceIndex = index,
+                    manifestUrl = mission.urls[index],
+                    mediaPlaylistUrl = null,
+                    tempFilePath = targetFile.absolutePath,
+                    nextSegmentIndex = if (complete) 1 else 0,
+                    segmentByteOffset = 0,
+                    bytesWritten = written,
+                    mediaSequence = -1,
+                    playlistFingerprint = "direct-companion",
+                )
             )
-        )
+        }
+
+        val maxRetries = transferConfig.maxRetries
+        var attempt = 0
+        while (true) {
+            ensureRunning()
+            // The file is the ground truth for resume: never claim bytes it lacks.
+            if (targetFile.exists() && targetFile.length() < written) {
+                mission.notifyProgress(targetFile.length() - written)
+                written = targetFile.length()
+            }
+            var retryAfterMs = 0L
+            try {
+                HttpTransferConnectionFactory(transferConfig, requestHeadersOf(index))
+                    .open(
+                        mission.urls[index], "GET",
+                        if (written > 0) written else null, null,
+                    ).useTransferConnection { connection ->
+                        val statusCode = connection.responseCode
+                        retryAfterMs = DownloadMission.parseRetryAfterMs(connection)
+                        if (statusCode == 206 &&
+                            DownloadMission.parseContentRangeStart(connection) != written
+                        ) {
+                            throw IOException(
+                                "HLS companion Content-Range does not start at $written"
+                            )
+                        }
+                        if (statusCode < 200 || statusCode > 299) {
+                            throw TransferHttpException(statusCode)
+                        }
+                        if (statusCode == 200 && written > 0) {
+                            // Server ignored the resume range: body starts at byte 0.
+                            mission.notifyProgress(-written)
+                            written = 0
+                        }
+                        val contentLength = connection.contentLengthLong
+                        if (contentLength > 0) {
+                            updateEstimatedLength(index, written + contentLength, 0)
+                        }
+                        var copiedThisAttempt = 0L
+                        var lastCheckpointAt = written
+                        java.io.FileOutputStream(targetFile, written > 0).use { output ->
+                            connection.inputStream.use { input ->
+                                copyDirectCompanion(input, output) { delta ->
+                                    written += delta
+                                    copiedThisAttempt += delta
+                                    mission.notifyProgress(delta)
+                                    if (written - lastCheckpointAt >=
+                                        COMPANION_CHECKPOINT_BYTES
+                                    ) {
+                                        lastCheckpointAt = written
+                                        checkpoint(complete = false)
+                                    }
+                                }
+                            }
+                        }
+                        if (contentLength > 0 && copiedThisAttempt != contentLength) {
+                            throw IOException(
+                                "HLS companion truncated: $copiedThisAttempt/$contentLength"
+                            )
+                        }
+                    }
+                break
+            } catch (error: TransferInterruptedException) {
+                checkpoint(complete = false)
+                throw error
+            } catch (error: IOException) {
+                // Persist mid-transfer progress before any backoff/restart, so a
+                // pause or process death resumes instead of restarting the companion.
+                checkpoint(complete = false)
+                val statusCode = (error as? TransferHttpException)?.statusCode
+                if (statusCode == 416 && written > 0) {
+                    // Resume offset is beyond what the server will serve (e.g. the
+                    // resource changed): restart this companion from byte 0 once.
+                    mission.notifyProgress(-written)
+                    written = 0
+                    targetFile.delete()
+                    checkpoint(complete = false)
+                    continue
+                }
+                if (attempt >= maxRetries ||
+                    (statusCode != null && shouldRecover(statusCode))
+                ) {
+                    throw error
+                }
+                attempt++
+                sleepCompanionBackoff(attempt, retryAfterMs)
+            }
+        }
+        checkpoint(complete = true)
+    }
+
+    /** 1s/2s/4s... capped 30s, +/-25% jitter, never below Retry-After; pause-aware. */
+    @Throws(IOException::class)
+    private fun sleepCompanionBackoff(attempt: Int, retryAfterMs: Long) {
+        val base = minOf(30_000L, 1_000L shl (attempt - 1).coerceAtMost(5))
+        val jitter = (base * 0.25 *
+            (java.util.concurrent.ThreadLocalRandom.current().nextDouble() * 2 - 1)).toLong()
+        var remaining = maxOf(base + jitter, retryAfterMs)
+        while (remaining > 0) {
+            ensureRunning()
+            val chunk = minOf(remaining, 250L)
+            try {
+                Thread.sleep(chunk)
+            } catch (interrupted: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw TransferInterruptedException()
+            }
+            remaining -= chunk
+        }
+        ensureRunning()
     }
 
     private fun updateEstimatedLength(resourceIndex: Int, resourceExpectedBytes: Long, nextDelta: Long) {
@@ -356,6 +464,8 @@ internal class HlsDownloader(
     companion object {
         private const val TAG = "HlsDownloader"
         private const val MAX_PARALLELISM = 6
+        private const val MAX_RETRIES = 15
+        private const val COMPANION_CHECKPOINT_BYTES = 4L * 1024 * 1024
         private const val HTTP_NOT_FOUND = 404
         private const val HTTP_GONE = 410
 

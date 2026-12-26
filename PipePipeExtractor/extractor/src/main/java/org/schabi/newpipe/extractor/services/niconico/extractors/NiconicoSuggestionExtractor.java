@@ -3,7 +3,9 @@ package org.schabi.newpipe.extractor.services.niconico.extractors;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.StreamingService;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
+import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.services.niconico.NiconicoService;
+import org.schabi.newpipe.extractor.services.niconico.NiconicoServiceParsingHelper;
 import org.schabi.newpipe.extractor.suggestion.SuggestionExtractor;
 
 import java.io.IOException;
@@ -25,16 +27,27 @@ public class NiconicoSuggestionExtractor extends SuggestionExtractor {
     public List<String> suggestionList(final String query)
             throws IOException, ExtractionException {
         final List<String> suggestions = new ArrayList<>();
+        if (query == null || query.isEmpty()) {
+            return suggestions;
+        }
         final String encoded = URLEncoder.encode(query, UTF_8);
-        final String response = NewPipe.getDownloader()
-                .get(NiconicoService.SUGGESTION_URL + encoded).responseBody();
+        final Response rawResponse = NewPipe.getDownloader()
+                .get(NiconicoService.SUGGESTION_URL + encoded);
+        NiconicoServiceParsingHelper.throwIfBlocked(rawResponse);
         try {
-            final JsonArray jsonArray = JsonParser.object().from(response).getArray("candidates");
+            final JsonArray jsonArray = JsonParser.object()
+                    .from(rawResponse.responseBody()).getArray("candidates");
+            if (jsonArray == null) {
+                return suggestions;
+            }
             for (int i = 0; i < jsonArray.size(); i++) {
-                suggestions.add(jsonArray.getString(i));
+                final String suggestion = jsonArray.getString(i);
+                if (suggestion != null && !suggestion.isEmpty()) {
+                    suggestions.add(suggestion);
+                }
             }
         } catch (final JsonParserException e) {
-            throw new ExtractionException("could not parse search suggestions.");
+            throw new ExtractionException("could not parse search suggestions.", e);
         }
 
         return suggestions;

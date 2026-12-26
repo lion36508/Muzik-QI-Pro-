@@ -8,12 +8,20 @@ import java.net.ProtocolException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
 import java.util.concurrent.ThreadLocalRandom;
 import javax.net.ssl.SSLException;
 
 /** Conservative retry policy. Server denials and non-idempotent operations are never retried. */
 public final class NetworkRetryPolicy {
     public static final int MAX_RETRIES = 3;
+
+    /** Status-code retries are capped lower than transport retries: the server did answer. */
+    public static final int MAX_STATUS_RETRIES = 2;
 
     private NetworkRetryPolicy() {
     }
@@ -22,7 +30,7 @@ public final class NetworkRetryPolicy {
                                       final int retriesAlreadyUsed) {
         if (failure == null || retriesAlreadyUsed >= MAX_RETRIES
                 || Thread.currentThread().isInterrupted()) return false;
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) return false;
+        if (!isIdempotentMethod(method)) return false;
 
         Throwable cause = failure;
         for (int depth = 0; cause != null && depth < 12; depth++) {
@@ -37,10 +45,101 @@ public final class NetworkRetryPolicy {
         return false;
     }
 
+    /**
+     * Whether an HTTP status is worth one more attempt. Only transient gateway/server
+     * statuses (502/503/504) on idempotent GET/HEAD requests qualify, at most
+     * {@link #MAX_STATUS_RETRIES} times. 403 and 429 are never retried here: they are
+     * denials/rate limits, and hammering them makes the block worse.
+     */
+    public static boolean shouldRetryStatus(final String method, final int statusCode,
+                                            final int retriesAlreadyUsed) {
+        if (retriesAlreadyUsed >= MAX_STATUS_RETRIES
+                || Thread.currentThread().isInterrupted()) return false;
+        if (!isIdempotentMethod(method)) return false;
+        return statusCode == 502 || statusCode == 503 || statusCode == 504;
+    }
+
+    private static boolean isIdempotentMethod(final String method) {
+        return "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+    }
+
+    /** Backoff before retry number 1, 2, 3: 500ms, 1000ms, 2000ms, plus up to 25% jitter. */
     public static long retryDelayMs(final int retryNumber) {
         final int bounded = Math.max(1, Math.min(MAX_RETRIES, retryNumber));
-        final long base = Math.min(2_000L, 250L << (bounded - 1));
-        final long jitterBound = Math.max(1L, base / 4L);
-        return base + ThreadLocalRandom.current().nextLong(jitterBound + 1L);
+        final long base = Math.min(2_000L, 500L << (bounded - 1));
+        // Jitter keeps requests that failed together (e.g. one DNS outage) from
+        // retrying in lockstep and re-creating the spike.
+        return base + ThreadLocalRandom.current().nextLong(base / 4L + 1L);
+    }
+
+    /**
+     * Longest server-requested wait honoured from a {@code Retry-After} header. A server
+     * asking for longer than this is still not retried inside the request deadline (the
+     * caller stops instead); the cap only bounds how long a host stays in cooldown.
+     */
+    public static final long MAX_RETRY_AFTER_MS = 15L * 60L * 1_000L;
+
+    /**
+     * Parses a {@code Retry-After} header (delta-seconds or HTTP-date) into a wait in
+     * milliseconds, capped at {@link #MAX_RETRY_AFTER_MS}.
+     *
+     * @return the wait, 0 for a date already past, or -1 when absent/unparseable
+     */
+    public static long parseRetryAfterMs(final String headerValue, final long nowEpochMs) {
+        if (headerValue == null) return -1L;
+        final String value = headerValue.trim();
+        if (value.isEmpty()) return -1L;
+        try {
+            final long seconds = Long.parseLong(value);
+            if (seconds < 0L) return -1L;
+            if (seconds >= MAX_RETRY_AFTER_MS / 1_000L) return MAX_RETRY_AFTER_MS;
+            return seconds * 1_000L;
+        } catch (final NumberFormatException notDeltaSeconds) {
+            // Fall through to the HTTP-date form.
+        }
+        try {
+            final SimpleDateFormat format =
+                    new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US);
+            format.setTimeZone(TimeZone.getTimeZone("GMT"));
+            format.setLenient(false);
+            final Date date = format.parse(value);
+            if (date == null) return -1L;
+            return Math.max(0L, Math.min(MAX_RETRY_AFTER_MS, date.getTime() - nowEpochMs));
+        } catch (final ParseException notHttpDate) {
+            return -1L;
+        }
+    }
+
+    /** Longest wait a status retry may sleep for; a longer server wait means stop. */
+    public static final long MAX_STATUS_RETRY_WAIT_MS = 5_000L;
+
+    /**
+     * Delay before a 502/503/504 status retry: the normal backoff, but never sooner than
+     * the server's {@code Retry-After} when it sent one. Only the already-failed path
+     * pays this.
+     *
+     * @return the delay, or -1 when {@code Retry-After} asks for a wait longer than
+     *         {@link #MAX_STATUS_RETRY_WAIT_MS}: then the caller must stop and deliver
+     *         the response instead of sleeping or retrying early
+     */
+    public static long statusRetryDelayMs(final int retryNumber, final String retryAfterHeader,
+                                          final long nowEpochMs) {
+        final long retryAfterMs = parseRetryAfterMs(retryAfterHeader, nowEpochMs);
+        if (retryAfterMs > MAX_STATUS_RETRY_WAIT_MS) return -1L;
+        return Math.max(retryDelayMs(retryNumber), retryAfterMs);
+    }
+
+    /**
+     * Cooldown for a plain HTTP 429 (no solvable challenge): the server's
+     * {@code Retry-After} when sent, otherwise an escalating 30s/60s/120s/240s, capped
+     * at 5 minutes, for consecutive rate limits from the same host.
+     */
+    public static long rateLimitCooldownMs(final String retryAfterHeader,
+                                           final long nowEpochMs,
+                                           final int consecutiveRateLimits) {
+        final long retryAfterMs = parseRetryAfterMs(retryAfterHeader, nowEpochMs);
+        if (retryAfterMs >= 0L) return Math.max(1_000L, retryAfterMs);
+        final int bounded = Math.max(1, Math.min(5, consecutiveRateLimits));
+        return Math.min(300_000L, 30_000L << (bounded - 1));
     }
 }

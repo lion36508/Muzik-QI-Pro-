@@ -52,6 +52,9 @@ fun SecurityGate(content: @Composable () -> Unit) {
         config = SecurityControlManager.refresh(context, force = true)
     }
 
+    // Upload any crash report saved before a previous crash (consent accepted).
+    LaunchedEffect(context) { CrashReporter.uploadPending(context) }
+
     // Anonymous live-user heartbeat: consent is already accepted at this point.
     // Runs only while the app is in the foreground (ON_START..ON_STOP).
     val lifecycleOwner = LocalLifecycleOwner.current

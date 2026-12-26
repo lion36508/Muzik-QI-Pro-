@@ -35,18 +35,19 @@ public final class NiconicoFilters extends SearchFiltersBase {
                     .findFirst();
             boolean isAscending = ascendingFilter.isPresent();
 
-            if (selectedContentFilter != null && !selectedContentFilter.isEmpty()) {
+            if (selectedContentFilter != null && !selectedContentFilter.isEmpty()
+                    && selectedContentFilter.get(0) instanceof NiconicoContentFilterItem) {
                 final NiconicoFilters.NiconicoContentFilterItem contentItem =
                         // we assume that there is just one content filter
                         (NiconicoFilters.NiconicoContentFilterItem) selectedContentFilter.get(0);
-                if (contentItem != null) {
-                    if (!contentItem.query.isEmpty()) {
-                        sortQuery = new StringBuilder("&" + contentItem.query);
-                    }
+                if (contentItem.query != null && !contentItem.query.isEmpty()) {
+                    sortQuery = new StringBuilder("&" + contentItem.query);
                 }
             }
             for (FilterItem sortItem : selectedSortFilter) {
-                if (sortItem instanceof NiconicoSortFilterItem && !((NiconicoFilters.NiconicoSortFilterItem) sortItem).query.isEmpty()) {
+                if (sortItem instanceof NiconicoSortFilterItem
+                        && ((NiconicoFilters.NiconicoSortFilterItem) sortItem).query != null
+                        && !((NiconicoFilters.NiconicoSortFilterItem) sortItem).query.isEmpty()) {
                     sortQuery.append("&").append(((NiconicoSortFilterItem) sortItem).getQueryData(isAscending));
                 }
             }
@@ -198,6 +199,9 @@ public final class NiconicoFilters extends SearchFiltersBase {
         }
 
         public String getQueryData(boolean isAscending) {
+            if(query == null){
+                return "";
+            }
             if(query.contains("sortKey")){
                 // Playlist sort should not be replaced
                 return query;

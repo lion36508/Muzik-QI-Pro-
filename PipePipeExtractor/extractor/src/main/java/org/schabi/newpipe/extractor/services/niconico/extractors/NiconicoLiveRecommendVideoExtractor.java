@@ -27,8 +27,17 @@ public class NiconicoLiveRecommendVideoExtractor implements StreamInfoItemExtrac
     }
 
     @Override
+    private JsonObject getContentMeta() {
+        return data == null ? null : data.getObject("content_meta");
+    }
+
+    @Override
     public String getName() throws ParsingException {
-        return data.getObject("content_meta").getString("title");
+        final JsonObject contentMeta = getContentMeta();
+        if (contentMeta == null) {
+            throw new ParsingException("Missing content_meta");
+        }
+        return contentMeta.getString("title", "");
     }
 
     @Override
@@ -41,17 +50,24 @@ public class NiconicoLiveRecommendVideoExtractor implements StreamInfoItemExtrac
 
     @Override
     public String getThumbnailUrl() throws ParsingException {
-        if(getStreamType() == StreamType.LIVE_STREAM){
-            String result = data.getObject("content_meta").getString("live_screenshot_thumbnail_middle");
-            return result.length()>0?result:
-                    data.getObject("content_meta").getString("thumbnail_url");
+        final JsonObject contentMeta = getContentMeta();
+        if (contentMeta == null) {
+            return "";
         }
-        return data.getObject("content_meta").getObject("thumbnail_url").getString("normal");
+        if(getStreamType() == StreamType.LIVE_STREAM){
+            String result = contentMeta.getString("live_screenshot_thumbnail_middle");
+            return result != null && !result.isEmpty() ? result
+                    : contentMeta.getString("thumbnail_url", "");
+        }
+        final JsonObject thumbnail = contentMeta.getObject("thumbnail_url");
+        return thumbnail == null ? contentMeta.getString("thumbnail_url", "")
+                : thumbnail.getString("normal", "");
     }
 
     @Override
     public StreamType getStreamType() throws ParsingException {
-        if(data.getString("id").startsWith("lv")){
+        final String id = data == null ? null : data.getString("id");
+        if(id != null && id.startsWith("lv")){
             return StreamType.LIVE_STREAM;
         }
         return StreamType.VIDEO_STREAM;
@@ -62,21 +78,29 @@ public class NiconicoLiveRecommendVideoExtractor implements StreamInfoItemExtrac
         if (getStreamType() == StreamType.LIVE_STREAM) {
             return -1;
         }
-        return data.getObject("content_meta").getLong("length_seconds");
+        final JsonObject contentMeta = getContentMeta();
+        return contentMeta == null ? -1 : contentMeta.getLong("length_seconds");
     }
 
     @Override
     public long getViewCount() throws ParsingException {
-        if(getStreamType() == StreamType.LIVE_STREAM){
-            return data.getObject("content_meta").getLong("view_counter");
+        final JsonObject contentMeta = getContentMeta();
+        if (contentMeta == null) {
+            return -1;
         }
-        return data.getObject("content_meta").getLong("view_count");
+        if(getStreamType() == StreamType.LIVE_STREAM){
+            return contentMeta.getLong("view_counter");
+        }
+        return contentMeta.getLong("view_count");
     }
 
     @Nullable
     @Override
     public String getUploaderId() throws ParsingException {
-        final JsonObject contentMeta = data.getObject("content_meta");
+        final JsonObject contentMeta = getContentMeta();
+        if (contentMeta == null) {
+            return null;
+        }
         final long channelId = contentMeta.getLong("channel_id");
         if (channelId > 0) {
             return "ch" + channelId;
@@ -87,27 +111,35 @@ public class NiconicoLiveRecommendVideoExtractor implements StreamInfoItemExtrac
 
     @Override
     public String getUploaderName() throws ParsingException {
+        final JsonObject contentMeta = getContentMeta();
+        if (contentMeta == null) {
+            return "";
+        }
         if(getStreamType() == StreamType.LIVE_STREAM){
-            final JsonObject contentMeta = data.getObject("content_meta");
             final String nickname = contentMeta.getString("user_nickname");
             if(nickname != null && !nickname.isEmpty()){
                 return nickname;
             }
             return contentMeta.getString("community_text", "");
         }
-        String result = "user/" + data.getObject("content_meta").getLong("author_id");
-        if(data.getObject("content_meta").getLong("author_id") == 0){
-            result = data.getObject("content_meta").getObject("threads").getObject("channel").getString("channel_id");
+        String result = "user/" + contentMeta.getLong("author_id");
+        if(contentMeta.getLong("author_id") == 0){
+            final JsonObject threads = contentMeta.getObject("threads");
+            final JsonObject channel = threads == null ? null : threads.getObject("channel");
+            result = channel == null ? "" : channel.getString("channel_id", "");
         }
-        if(uploaderUrl != null && uploaderUrl.contains(result)){
-            return uploaderName;
+        if(uploaderUrl != null && !result.isEmpty() && uploaderUrl.contains(result)){
+            return uploaderName == null ? result : uploaderName;
         }
         return result;
     }
 
     @Override
     public String getUploaderUrl() throws ParsingException {
-        final JsonObject contentMeta = data.getObject("content_meta");
+        final JsonObject contentMeta = getContentMeta();
+        if (contentMeta == null) {
+            return "";
+        }
         final long channelId = contentMeta.getLong("channel_id");
         if (channelId > 0) {
             return NiconicoService.CHANNEL_URL + "ch" + channelId;
@@ -133,16 +165,28 @@ public class NiconicoLiveRecommendVideoExtractor implements StreamInfoItemExtrac
     @Nullable
     @Override
     public String getTextualUploadDate() throws ParsingException {
-        if(getStreamType() == StreamType.LIVE_STREAM){
-            return data.getObject("content_meta").getString("start_time");
+        final JsonObject contentMeta = getContentMeta();
+        if (contentMeta == null) {
+            return null;
         }
-        return data.getObject("content_meta").getString("upload_time");
+        if(getStreamType() == StreamType.LIVE_STREAM){
+            return contentMeta.getString("start_time");
+        }
+        return contentMeta.getString("upload_time");
     }
 
     @Nullable
     @Override
     public DateWrapper getUploadDate() throws ParsingException {
-        return new DateWrapper(LocalDateTime.parse(
-                getTextualUploadDate().split(Pattern.quote("+"))[0].replace("T"," "), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).atOffset(ZoneOffset.ofHours(9)));
+        final String textual = getTextualUploadDate();
+        if (textual == null || textual.isEmpty()) {
+            return null;
+        }
+        try {
+            return new DateWrapper(LocalDateTime.parse(
+                    textual.split(Pattern.quote("+"))[0].replace("T"," "), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).atOffset(ZoneOffset.ofHours(9)));
+        } catch (final RuntimeException e) {
+            return null;
+        }
     }
 }

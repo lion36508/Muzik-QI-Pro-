@@ -13,7 +13,9 @@ import org.schabi.newpipe.extractor.exceptions.ExtractionException;
 import org.schabi.newpipe.extractor.exceptions.ParsingException;
 import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler;
 import org.schabi.newpipe.extractor.playlist.PlaylistExtractor;
+import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.services.niconico.NiconicoService;
+import org.schabi.newpipe.extractor.services.niconico.NiconicoServiceParsingHelper;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.extractor.stream.StreamInfoItemsCollector;
 
@@ -31,29 +33,50 @@ public class NiconicoPlaylistExtractor extends PlaylistExtractor {
         super(service, linkHandler);
     }
 
+    private String getPlaylistId() throws ParsingException {
+        final String url = getLinkHandler() == null ? null : getLinkHandler().getUrl();
+        final String[] parts = url == null ? new String[0] : url.split("/mylist/");
+        if (parts.length < 2 || parts[1].isEmpty()) {
+            throw new ParsingException("Could not parse playlist id from url");
+        }
+        return parts[1].split(Pattern.quote("?"))[0];
+    }
+
+    private JsonObject fetchMylist(final String apiUrl) throws IOException, ExtractionException {
+        final Response response = getDownloader().get(apiUrl, getMylistHeaders());
+        NiconicoServiceParsingHelper.throwIfBlocked(response);
+        try {
+            final JsonObject responseData = JsonParser.object()
+                    .from(response.responseBody()).getObject("data");
+            final JsonObject mylist = responseData == null ? null
+                    : responseData.getObject("mylist");
+            if (mylist == null) {
+                throw new ParsingException("Could not parse playlist data");
+            }
+            return mylist;
+        } catch (JsonParserException e) {
+            throw new ParsingException("Could not parse playlist data", e);
+        }
+    }
+
     @Override
     public void onFetchPage(@Nonnull Downloader downloader) throws IOException, ExtractionException {
-        String playlistId = getLinkHandler().getUrl().split("/mylist/")[1].split(Pattern.quote("?"))[0];
-        final String apiUrl = MYLIST_URL + playlistId + "?pageSize=100&page=1";
-        String response = downloader.get(apiUrl, getMylistHeaders()).responseBody();
-        try {
-            data = JsonParser.object().from(response).getObject("data").getObject("mylist");
-        } catch (JsonParserException e) {
-            throw new RuntimeException(e);
-        }
+        data = fetchMylist(MYLIST_URL + getPlaylistId() + "?pageSize=100&page=1");
     }
 
     @Nonnull
     @Override
     public String getName() throws ParsingException {
-        return data.getString("name");
+        return data == null ? "" : data.getString("name", "");
     }
 
     private StreamInfoItemsCollector getCommittedCollector(JsonArray items){
         final StreamInfoItemsCollector collector
                 = new StreamInfoItemsCollector(getServiceId());
         for (int i = 0; i< items.size(); i++) {
-            collector.commit(new NiconicoPlaylistContentItemExtractor(items.getObject(i)));
+            if (items.getObject(i) != null) {
+                collector.commit(new NiconicoPlaylistContentItemExtractor(items.getObject(i)));
+            }
         }
         if (ServiceList.NicoNico.getFilterTypes().contains("playlists")) {
             collector.applyBlocking(ServiceList.NicoNico.getFilterConfig());
@@ -63,51 +86,69 @@ public class NiconicoPlaylistExtractor extends PlaylistExtractor {
     @Nonnull
     @Override
     public InfoItemsPage<StreamInfoItem> getInitialPage() throws IOException, ExtractionException {
-        JsonArray items = data.getArray("items");
-        if(items.size() == 0){
+        final JsonArray items = data == null ? null : data.getArray("items");
+        if(items == null || items.size() == 0){
             return new InfoItemsPage<>(new StreamInfoItemsCollector(getServiceId()), null);
         }
-        String playlistId = getLinkHandler().getUrl().split("/mylist/")[1].split(Pattern.quote("?"))[0];
-        final String nextPage = MYLIST_URL + playlistId + "?pageSize=100&page=2";
+        // Stop at the known total / a short page instead of always offering
+        // page 2 (which paged forever on playlists with <=100 items).
+        if (items.size() < 100 || items.size() >= data.getLong("totalItemCount")) {
+            return new InfoItemsPage<>(getCommittedCollector(items), null);
+        }
+        final String nextPage = MYLIST_URL + getPlaylistId() + "?pageSize=100&page=2";
         return new InfoItemsPage<>(getCommittedCollector(items), new Page(nextPage));
     }
 
     @Override
     public InfoItemsPage<StreamInfoItem> getPage(Page page) throws IOException, ExtractionException {
-        String response = getDownloader().get(page.getUrl(), getMylistHeaders()).responseBody();
-        try {
-            data = JsonParser.object().from(response).getObject("data").getObject("mylist");
-        } catch (JsonParserException e) {
-            throw new RuntimeException(e);
+        if (page == null || page.getUrl() == null) {
+            throw new IllegalArgumentException("page does not contain an URL.");
         }
-        JsonArray items = data.getArray("items");
-        if(items.size() == 0){
+        data = fetchMylist(page.getUrl());
+        final JsonArray items = data.getArray("items");
+        if(items == null || items.size() == 0){
             return new InfoItemsPage<>(new StreamInfoItemsCollector(getServiceId()), null);
         }
-        String currentPageString = page.getUrl().split("page=")[page.getUrl().split("page=").length-1];
-        int currentPage = Integer.parseInt(currentPageString);
-        String nextPage = page.getUrl().replace(String.format("page=%s", currentPageString), String.format("page=%s", String.valueOf(currentPage + 1)));
+        final String[] pageParts = page.getUrl().split("page=");
+        final String currentPageString = pageParts[pageParts.length - 1].split("&")[0];
+        final int currentPage;
+        try {
+            currentPage = Integer.parseInt(currentPageString);
+        } catch (final NumberFormatException e) {
+            return new InfoItemsPage<>(getCommittedCollector(items), null);
+        }
+        if (items.size() < 100
+                || (long) currentPage * 100 >= data.getLong("totalItemCount")) {
+            return new InfoItemsPage<>(getCommittedCollector(items), null);
+        }
+        String nextPage = page.getUrl().replace("page=" + currentPageString,
+                "page=" + (currentPage + 1));
         return new InfoItemsPage<>(getCommittedCollector(items), new Page(nextPage));
     }
 
     @Override
     public String getUploaderUrl() throws ParsingException {
-        JsonObject owner = data.getObject("owner");
-        if(owner.getString("ownerType").equals("user")){
-            return USER_URL + owner.getString("id");
+        final JsonObject owner = data == null ? null : data.getObject("owner");
+        if (owner == null) {
+            return "";
+        }
+        if("user".equals(owner.getString("ownerType"))){
+            return USER_URL + owner.getString("id", "");
         } else {
-            return CHANNEL_URL + owner.getString("id");
+            return CHANNEL_URL + owner.getString("id", "");
         }
     }
 
     @Override
     public String getUploaderName() throws ParsingException {
-        return data.getObject("owner").getString("name");
+        final JsonObject owner = data == null ? null : data.getObject("owner");
+        return owner == null ? "" : owner.getString("name", "");
     }
 
     @Override
     public String getUploaderAvatarUrl() throws ParsingException {
-        return data.getObject("owner").getString("iconUrl");
+        final JsonObject owner = data == null ? null : data.getObject("owner");
+        return owner == null ? "" : owner.getString("iconUrl", "");
     }
 
     @Override
@@ -117,6 +158,6 @@ public class NiconicoPlaylistExtractor extends PlaylistExtractor {
 
     @Override
     public long getStreamCount() throws ParsingException {
-        return data.getLong("totalItemCount");
+        return data == null ? -1 : data.getLong("totalItemCount");
     }
 }

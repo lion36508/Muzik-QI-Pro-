@@ -127,6 +127,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
@@ -222,6 +223,7 @@ import javax.net.ssl.SSLException
 import org.schabi.newpipe.DownloaderImpl
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.about.AboutActivity
+import org.schabi.newpipe.vpn.VpnSettingsPage
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.StreamingService
@@ -573,9 +575,9 @@ private fun MuzikTheme(content: @Composable () -> Unit) {
         preferences.registerOnSharedPreferenceChangeListener(listener)
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    val useDarkTheme = when (themeMode) {
-        "dark" -> true
-        "light" -> false
+    val useDarkTheme = when (QPlayThemeMode.normalize(themeMode)) {
+        QPlayThemeMode.DARK -> true
+        QPlayThemeMode.WHITE -> false
         else -> isSystemInDarkTheme()
     }
     val scheme = if (useDarkTheme) {
@@ -679,7 +681,7 @@ private fun MuzikTopBar(
         ) {
             MuzikMark()
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("Muzik QI Pro", color = MaterialTheme.colorScheme.onSurface,
+                Text("QPlay", color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                 Text("VIDEO · MUSIC", color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -808,7 +810,7 @@ private fun MuzikFloatingDock(
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        tonalElevation = 6.dp
+        tonalElevation = 3.dp
     ) {
         val colors = NavigationBarItemDefaults.colors(
             selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -1191,6 +1193,14 @@ private fun MuzikApplication() {
             }
         }
     ) { padding ->
+        // Subtle green-red-blue water wash behind the familiar layout.
+        // Skipped on immersive Shorts/Player so video surfaces stay clean.
+        Box(
+            Modifier.fillMaxSize().then(
+                if (tab == MuzikTab.SHORTS || tab == MuzikTab.PLAYER) Modifier
+                else Modifier.qplayWaterWash(dark = windowColor.luminance() < 0.5f)
+            )
+        ) {
         when (tab) {
             MuzikTab.HOME -> HomePage(
                 modifier = Modifier.padding(padding),
@@ -1367,6 +1377,7 @@ private fun MuzikApplication() {
                 )
             }
         }
+        } // qplayWaterWash Box
     }
     if (showAudioFx) {
         AudioFxPanel(
@@ -1884,20 +1895,9 @@ private fun ExternalDetailPage(
     }
 }
 
+// Home backdrop: no opaque base (theme background + shell glass wash show
+// through, so White is not plain full-white); only patla RGB water waves.
 private fun Modifier.flowRibbonBackdrop(dark: Boolean): Modifier = drawWithCache {
-    val background = if (dark) {
-        Brush.verticalGradient(
-            listOf(Color(0xFF0C111B), Color(0xFF111C2A), Color(0xFF121A27)),
-            startY = 0f,
-            endY = size.height.coerceAtLeast(1f)
-        )
-    } else {
-        Brush.verticalGradient(
-            listOf(Color(0xFFFCFEFF), Color(0xFFF5F9FF), Color(0xFFFFF9F6), Color(0xFFF4FBF8)),
-            startY = 0f,
-            endY = size.height.coerceAtLeast(1f)
-        )
-    }
     val blueWave = Path().apply {
         moveTo(-size.width * 0.12f, size.height * 0.30f)
         cubicTo(size.width * 0.18f, size.height * 0.43f, size.width * 0.28f, size.height * 0.43f, size.width * 0.50f, size.height * 0.29f)
@@ -1914,19 +1914,18 @@ private fun Modifier.flowRibbonBackdrop(dark: Boolean): Modifier = drawWithCache
         cubicTo(size.width * 0.82f, size.height * 0.69f, size.width * 0.93f, size.height * 0.94f, size.width * 1.12f, size.height * 0.81f)
     }
     val blueBrush = Brush.linearGradient(
-        listOf(Color(0xFF9CD6F8).copy(alpha = if (dark) 0.10f else 0.42f), Color(0xFFB6CFFF).copy(alpha = if (dark) 0.07f else 0.24f))
+        listOf(Color(0xFF3A86FF).copy(alpha = if (dark) 0.08f else 0.05f), Color(0xFF8FC1FF).copy(alpha = if (dark) 0.05f else 0.03f))
     )
     val coralBrush = Brush.linearGradient(
-        listOf(Color(0xFFFFC4AD).copy(alpha = if (dark) 0.07f else 0.36f), Color(0xFFFFDCD0).copy(alpha = if (dark) 0.05f else 0.22f))
+        listOf(Color(0xFFE5484D).copy(alpha = if (dark) 0.06f else 0.04f), Color(0xFFFF9AA5).copy(alpha = if (dark) 0.04f else 0.025f))
     )
     val mintBrush = Brush.linearGradient(
-        listOf(Color(0xFF9FE7D5).copy(alpha = if (dark) 0.08f else 0.38f), Color(0xFFD0F2E8).copy(alpha = if (dark) 0.05f else 0.20f))
+        listOf(Color(0xFF2FBF71).copy(alpha = if (dark) 0.07f else 0.045f), Color(0xFF7FE0AE).copy(alpha = if (dark) 0.045f else 0.03f))
     )
     onDrawBehind {
-        drawRect(background)
-        drawPath(blueWave, blueBrush, style = Stroke(width = 42.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(coralWave, coralBrush, style = Stroke(width = 38.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(mintWave, mintBrush, style = Stroke(width = 36.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(blueWave, blueBrush, style = Stroke(width = 28.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(coralWave, coralBrush, style = Stroke(width = 24.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(mintWave, mintBrush, style = Stroke(width = 26.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
@@ -2086,9 +2085,9 @@ private fun FlowFeedRow(
     }
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
@@ -5269,20 +5268,31 @@ private fun SettingsPage(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
-                Text(
-                    "Manage playback, appearance, search, privacy and connected platforms.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.qplay_logo),
+                    contentDescription = "QPlay logo",
+                    modifier = Modifier.size(58.dp).clip(RoundedCornerShape(16.dp))
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "Manage playback, appearance, search, privacy and connected platforms.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         item { LibraryAction("Platforms & connectors", "Add native services such as SoundCloud, Bandcamp, PeerTube and more", Icons.Default.VideoLibrary) { onOpenSection("platforms") } }
         item { LibraryAction("Playback", "Background playback, player behaviour and queue", Icons.Default.PlayArrow) { onOpenSection("playback") } }
         item { LibraryAction("Search & discovery", "Search history, result layout and recommendations", Icons.Default.Search) { onOpenSection("search") } }
-        item { LibraryAction("Appearance", "Theme, colour and motion preferences", Icons.Default.Settings) { onOpenSection("appearance") } }
+        item { LibraryAction("Appearance", "Dark / White theme with subtle glass colour", Icons.Default.Settings) { onOpenSection("appearance") } }
         item { LibraryAction("Downloads & storage", "Download preferences and local storage", Icons.Default.Download) { onOpenSection("downloads") } }
         item { LibraryAction("Privacy", "Watch history and on-device data controls", Icons.Default.Info) { onOpenSection("privacy") } }
+        item { LibraryAction("VPN (WireGuard)", "Your own server config; only QPlay traffic goes through it", Icons.Default.VpnKey) { onOpenSection("vpn") } }
         item { LibraryAction("Terms & Privacy Policy", "Re-read the terms, remote config and 24-hour download logs", Icons.Default.Info) { onOpenSection("terms") } }
         item { LibraryAction("About Muzik", "App information, licences and open-source engines", Icons.Default.Info) { onOpenSection("about") } }
     }
@@ -5306,6 +5316,10 @@ private fun SettingsSectionPage(
         TermsPrivacyViewer(onBack = onBack, modifier = modifier)
         return
     }
+    if (section == "vpn") {
+        VpnSettingsPage(modifier = modifier, onBack = onBack)
+        return
+    }
     val context = LocalContext.current
     val prefs = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     val scope = rememberCoroutineScope()
@@ -5313,6 +5327,14 @@ private fun SettingsSectionPage(
     var updateInfo by remember { mutableStateOf<GitHubLatestBuildChecker.LatestBuild?>(null) }
     var updateError by remember { mutableStateOf<String?>(null) }
     var pauseVideoOnExit by remember { mutableStateOf(prefs.getBoolean("muzik_pause_video_on_exit", true)) }
+    var resumePlayback by remember {
+        mutableStateOf(!prefs.getBoolean(context.getString(R.string.always_start_from_beginning_key), false))
+    }
+    var dataSaverCap by remember {
+        mutableStateOf(prefs.getString(context.getString(R.string.limit_mobile_data_usage_key),
+            context.getString(R.string.limit_data_usage_none_key))
+            ?: context.getString(R.string.limit_data_usage_none_key))
+    }
     var saveSearchHistory by remember { mutableStateOf(prefs.getBoolean("muzik_save_search_history", true)) }
     val watchHistoryKey = remember(context) { context.getString(R.string.enable_watch_history_key) }
     var saveWatchHistory by remember { mutableStateOf(prefs.getBoolean(watchHistoryKey, true)) }
@@ -5320,7 +5342,7 @@ private fun SettingsSectionPage(
     var historyActionMessage by remember { mutableStateOf<String?>(null) }
     var rememberLastPlatform by remember { mutableStateOf(prefs.getBoolean("muzik_remember_last_platform", true)) }
     var themeMode by remember {
-        mutableStateOf(prefs.getString("muzik_theme_mode", "system") ?: "system")
+        mutableStateOf(QPlayThemeMode.normalize(prefs.getString(QPlayThemeMode.KEY, QPlayThemeMode.SYSTEM)))
     }
     val title = when (section) {
         "playback" -> "Playback"
@@ -5347,16 +5369,60 @@ private fun SettingsSectionPage(
             "playback" -> {
                 item {
                     SettingSwitchRow(
-                        "Pause video when leaving Muzik",
-                        "Audio-only playback is allowed to continue in the background.",
-                        pauseVideoOnExit
+                        "Resume where you left off",
+                        "Reopen a video or local file at the last watched position instead of the start.",
+                        resumePlayback
                     ) {
-                        pauseVideoOnExit = it
-                        prefs.edit().putBoolean("muzik_pause_video_on_exit", it).apply()
+                        resumePlayback = it
+                        prefs.edit().putBoolean(
+                            context.getString(R.string.always_start_from_beginning_key), !it
+                        ).apply()
                     }
                 }
                 item {
-                    Text("The video player, queue and transport controls are designed and rendered by Muzik. The playback engine runs separately.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Default OFF: leaving QPlay pauses video; user turns this on.
+                    // Audio-only mode always continues in the background either way.
+                    SettingSwitchRow(
+                        "Background audio",
+                        "Keep the sound playing when you leave QPlay. Off by default; turn it on only if you want it.",
+                        !pauseVideoOnExit
+                    ) {
+                        pauseVideoOnExit = !it
+                        prefs.edit().putBoolean("muzik_pause_video_on_exit", !it).apply()
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Data saver quality", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Cap video quality on mobile (metered) data. Off by default; Wi-Fi is never capped.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val noneKey = context.getString(R.string.limit_data_usage_none_key)
+                            listOf(noneKey to "Off", "360p" to "360p", "480p" to "480p", "720p" to "720p")
+                                .forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = dataSaverCap == value,
+                                        onClick = {
+                                            dataSaverCap = value
+                                            prefs.edit().putString(
+                                                context.getString(R.string.limit_mobile_data_usage_key), value
+                                            ).apply()
+                                        },
+                                        label = { Text(label) }
+                                    )
+                                }
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        "Sleep timer and PiP (small floating window) are in the player controls while a video plays. " +
+                            "Wi-Fi-only downloads are in Downloads settings and are off by default.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             "search" -> {
@@ -5385,7 +5451,7 @@ private fun SettingsSectionPage(
                         Text("Choose your appearance", style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Use the system setting, a bright interface, or a low-glare dark interface.",
+                            "Dark, or White with subtle blue, red and green glass colour in between — never plain or heavy.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(
@@ -5393,15 +5459,15 @@ private fun SettingsSectionPage(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                "system" to "System",
-                                "light" to "Light",
-                                "dark" to "Dark"
+                                QPlayThemeMode.DARK to "Dark",
+                                QPlayThemeMode.WHITE to "White",
+                                QPlayThemeMode.SYSTEM to "System"
                             ).forEach { (value, label) ->
                                 FilterChip(
                                     selected = themeMode == value,
                                     onClick = {
                                         themeMode = value
-                                        prefs.edit().putString("muzik_theme_mode", value).apply()
+                                        prefs.edit().putString(QPlayThemeMode.KEY, value).apply()
                                     },
                                     label = { Text(label) }
                                 )
@@ -5427,8 +5493,8 @@ private fun SettingsSectionPage(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         when (themeMode) {
-                                            "dark" -> "Dark appearance"
-                                            "light" -> "Light appearance"
+                                            QPlayThemeMode.DARK -> "Dark appearance"
+                                            QPlayThemeMode.WHITE -> "White appearance"
                                             else -> "Follow device appearance"
                                         },
                                         fontWeight = FontWeight.SemiBold
@@ -5500,7 +5566,12 @@ private fun SettingsSectionPage(
             }
             else -> {
                 item {
-                    Text("Muzik QI Pro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Image(
+                        painter = painterResource(R.drawable.qplay_logo),
+                        contentDescription = "QPlay logo",
+                        modifier = Modifier.size(76.dp).clip(RoundedCornerShape(20.dp))
+                    )
+                    Text("QPlay", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("A unified video discovery and playback app with a custom-designed interface.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Open-source extraction and playback components remain engine-only dependencies; their original application screens are not part of the Muzik navigation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -6211,6 +6282,51 @@ private fun DownloadsPage(
             }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        // Storage manager: totals + free space + cache clear (downloads untouched).
+        var cacheCleared by remember { mutableStateOf<String?>(null) }
+        val downloadedTotal = rows.filter { it.isFinished }.sumOf { it.downloadedBytes }
+        val freeBytes = remember(rows.size) {
+            runCatching {
+                android.os.StatFs(context.filesDir.absolutePath).availableBytes
+            }.getOrDefault(0L)
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Storage", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Downloads " + formatBytes(downloadedTotal) +
+                            " · Free " + formatBytes(freeBytes) +
+                            (cacheCleared?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        val freed = runCatching {
+                            fun sizeOf(f: java.io.File): Long =
+                                if (f.isDirectory) f.listFiles()?.sumOf { sizeOf(it) } ?: 0L
+                                else f.length()
+                            val before = sizeOf(context.cacheDir)
+                            context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                            before
+                        }.getOrDefault(0L)
+                        cacheCleared = "Cache cleared " + formatBytes(freed)
+                    }
+                }) { Text("Clear cache") }
+            }
+        }
         if (deleteError != null) {
             Text(
                 deleteError.orEmpty(),

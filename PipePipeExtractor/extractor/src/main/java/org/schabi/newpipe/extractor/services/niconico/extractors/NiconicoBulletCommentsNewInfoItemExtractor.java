@@ -18,6 +18,9 @@ public class NiconicoBulletCommentsNewInfoItemExtractor  implements BulletCommen
     }
     @Override
     public String getCommentText() throws ParsingException {
+        if (this.data == null) {
+            return "";
+        }
         String encodedText = new String(this.data, StandardCharsets.UTF_8);
         try {
             String[] parts = encodedText.split("\u0012");
@@ -32,9 +35,8 @@ public class NiconicoBulletCommentsNewInfoItemExtractor  implements BulletCommen
 
     @Override
     public Duration getDuration() throws ParsingException {
-//        return Duration.ofMillis(new Date().getTime() - startAt);
-        System.out.println(decodeVarInt(this.data, (byte) 0x18));
-        return Duration.ofMillis(decodeVarInt(this.data, (byte) 0x18) * 10L + 15000L);
+        final int vpos = decodeVarInt(this.data, (byte) 0x18);
+        return Duration.ofMillis((vpos < 0 ? 0 : vpos) * 10L + 15000L);
     }
 
     @Override

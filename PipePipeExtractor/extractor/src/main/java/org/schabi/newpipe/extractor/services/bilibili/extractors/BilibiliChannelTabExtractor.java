@@ -31,10 +31,16 @@ public class BilibiliChannelTabExtractor extends ChannelTabExtractor {
 
     }
 
+    private boolean isVideosTab() {
+        return getLinkHandler().getContentFilters() != null
+                && !getLinkHandler().getContentFilters().isEmpty()
+                && ChannelTabs.VIDEOS.equals(getLinkHandler().getContentFilters().get(0).getName());
+    }
+
     @Nonnull
     @Override
     public InfoItemsPage<InfoItem> getInitialPage() throws IOException, ExtractionException {
-        if(getLinkHandler().getContentFilters().get(0).getName() == ChannelTabs.VIDEOS) {
+        if(isVideosTab()) {
             BilibiliChannelExtractor extractor = new BilibiliChannelExtractor(getService(), getLinkHandler());
             extractor.onFetchPage(getDownloader());
             return (InfoItemsPage<InfoItem>) (InfoItemsPage<?>) extractor.getInitialPage(); // I don't want to but to support YouTube I have to...
@@ -44,7 +50,7 @@ public class BilibiliChannelTabExtractor extends ChannelTabExtractor {
 
     @Override
     public InfoItemsPage<InfoItem> getPage(Page page) throws IOException, ExtractionException {
-        if(getLinkHandler().getContentFilters().get(0).getName() == ChannelTabs.VIDEOS) {
+        if(isVideosTab()) {
             BilibiliChannelExtractor extractor = new BilibiliChannelExtractor(getService(), getLinkHandler());
             return (InfoItemsPage<InfoItem>) (InfoItemsPage<?>) extractor.getPage(page); // I don't want to but to support YouTube I have to...
         }
@@ -52,29 +58,44 @@ public class BilibiliChannelTabExtractor extends ChannelTabExtractor {
         String response = utils.getRiskCheckedBody(getDownloader().get(page.getUrl(), getHeaders(getOriginalUrl())));
         try {
             JsonObject data = JsonParser.object().from(response).getObject("data");
-            JsonArray seasons_list = data.getObject("items_lists").getArray("seasons_list");
-            JsonArray series_list = data.getObject("items_lists").getArray("series_list");
+            final JsonObject itemsLists = data == null ? null : data.getObject("items_lists");
+            JsonArray seasons_list = itemsLists == null ? null : itemsLists.getArray("seasons_list");
+            JsonArray series_list = itemsLists == null ? null : itemsLists.getArray("series_list");
+            if (seasons_list == null) {
+                seasons_list = new JsonArray();
+            }
+            if (series_list == null) {
+                series_list = new JsonArray();
+            }
             if(seasons_list.size() + series_list.size() == 0){
                 return new InfoItemsPage<>(collector, null);
             }
             for(int i=0; i< seasons_list.size();i++){
+                final JsonObject item = seasons_list.getObject(i);
+                if (item == null) {
+                    continue;
+                }
                 BilibiliPlaylistInfoItemExtractor extractor = new BilibiliPlaylistInfoItemExtractor
-                        (seasons_list.getObject(i), "seasons_archives");
+                        (item, "seasons_archives");
                 if(extractor.getStreamCount() == 0){
                     continue;
                 }
                 collector.commit(extractor);
             }
             for(int i=0; i< series_list.size();i++){
+                final JsonObject item = series_list.getObject(i);
+                if (item == null) {
+                    continue;
+                }
                 BilibiliPlaylistInfoItemExtractor extractor = new BilibiliPlaylistInfoItemExtractor
-                        (series_list.getObject(i), "archives");
+                        (item, "archives");
                 if(extractor.getStreamCount() == 0){
                     continue;
                 }
                 collector.commit(extractor);
             }
         } catch (JsonParserException e) {
-            throw new RuntimeException(e);
+            throw new ExtractionException("Could not parse Bilibili channel playlists", e);
         }
         if (ServiceList.BiliBili.getFilterTypes().contains("channels")) {
             collector.applyBlocking(ServiceList.BiliBili.getFilterConfig());

@@ -23,7 +23,10 @@ public class NiconicoPlaylistInfoItemExtractor implements PlaylistInfoItemExtrac
 
     @Override
     public String getUrl() throws ParsingException {
-        return String.format("https://www.nicovideo.jp/user/%s/mylist/%s", itemObject.getObject("owner").getString("id"), itemObject.getLong("id"));
+        final JsonObject owner = itemObject == null ? null : itemObject.getObject("owner");
+        return String.format("https://www.nicovideo.jp/user/%s/mylist/%s",
+                owner == null ? "" : owner.getString("id", ""),
+                itemObject == null ? 0 : itemObject.getLong("id"));
     }
 
     @Override
@@ -33,19 +36,22 @@ public class NiconicoPlaylistInfoItemExtractor implements PlaylistInfoItemExtrac
 
     @Override
     public String getUploaderName() throws ParsingException {
-        return itemObject.getObject("owner").getString("name");
+        final JsonObject owner = itemObject == null ? null : itemObject.getObject("owner");
+        return owner == null ? "" : owner.getString("name", "");
     }
 
     @Nullable
     @Override
     public String getUploaderId() {
-        return itemObject.getObject("owner").getString("id");
+        final JsonObject owner = itemObject == null ? null : itemObject.getObject("owner");
+        return owner == null ? null : owner.getString("id");
     }
 
     @Nullable
     @Override
     public String getUploaderUrl() {
-        final String id = itemObject.getObject("owner").getString("id", "");
+        final JsonObject owner = itemObject == null ? null : itemObject.getObject("owner");
+        final String id = owner == null ? "" : owner.getString("id", "");
         return id.isEmpty() ? null : NiconicoService.USER_URL + id;
     }
 

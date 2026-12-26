@@ -10,7 +10,7 @@ import java.util.List;
 public class NiconicoTrendLinkHandlerFactory extends ListLinkHandlerFactory {
     @Override
     public String getId(final String url) throws ParsingException {
-        switch (url){
+        switch (url == null ? "" : url){
             case NiconicoService.DAILY_TREND_URL:
             default:
                 return "Trending";
@@ -31,7 +31,7 @@ public class NiconicoTrendLinkHandlerFactory extends ListLinkHandlerFactory {
     @Override
     public String getUrl(final String id, final List<FilterItem> contentFilter,
                          final List<FilterItem> sortFilter) throws ParsingException {
-        switch (id){
+        switch (id == null ? "" : id){
             case "Trending":
             default:
                 return NiconicoService.DAILY_TREND_URL;

@@ -404,10 +404,17 @@ object MediaSourceBuilder {
             if (markerIndex < 0) {
                 return null
             }
-            val fragment = URLDecoder.decode(
-                content.substring(markerIndex + COOKIE_MARKER.length),
-                StandardCharsets.UTF_8.name(),
-            )
+            val fragment = try {
+                URLDecoder.decode(
+                    content.substring(markerIndex + COOKIE_MARKER.length),
+                    StandardCharsets.UTF_8.name(),
+                )
+            } catch (e: IllegalArgumentException) {
+                return null // malformed fragment: fall back to default playback
+            }
+            if (fragment.isEmpty()) {
+                return null
+            }
             return request.dataSource.nicoHlsFactory(fragment.substringBefore(LENGTH_MARKER))
                 .createMediaSource(request.mediaItem(content.substring(0, markerIndex)))
         }

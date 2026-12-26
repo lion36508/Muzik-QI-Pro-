@@ -41,19 +41,26 @@ public class NiconicoSearchQueryHandlerFactory extends SearchQueryHandlerFactory
         searchFilters.setSelectedContentFilter(selectedContentFilter);
 
         String filterQuery = searchFilters.evaluateSelectedFilters(null);
+        if (filterQuery == null) {
+            filterQuery = "";
+        }
+        final String contentFilterName = selectedContentFilter == null
+                || selectedContentFilter.isEmpty() || selectedContentFilter.get(0) == null
+                ? "" : selectedContentFilter.get(0).getName();
+        final String query = id == null ? "" : id;
 
         try {
-            if(selectedContentFilter.get(0).getName().equals("lives")){
-                return NiconicoService.LIVE_SEARCH_URL + "?keyword=" + URLEncoder.encode(id, UTF_8) + "&page=1";
-            } else if(selectedContentFilter.get(0).getName().equals("playlists")){
-                return NiconicoService.PLAYLIST_SEARCH_API_URL + "&keyword=" + URLEncoder.encode(id, UTF_8) + filterQuery + "&types=mylist&pageSize=10&page=1";
+            if("lives".equals(contentFilterName)){
+                return NiconicoService.LIVE_SEARCH_URL + "?keyword=" + URLEncoder.encode(query, UTF_8) + "&page=1";
+            } else if("playlists".equals(contentFilterName)){
+                return NiconicoService.PLAYLIST_SEARCH_API_URL + "&keyword=" + URLEncoder.encode(query, UTF_8) + filterQuery + "&types=mylist&pageSize=10&page=1";
             } else {
                 if(filterQuery.length() > 0) {
                     filterQuery = "?" + filterQuery.substring(1);
                 } else {
                     filterQuery = "?sort=h&order=d";
                 }
-                return NiconicoService.SEARCH_URL + URLEncoder.encode(id, UTF_8) + filterQuery + "&page=1";
+                return NiconicoService.SEARCH_URL + URLEncoder.encode(query, UTF_8) + filterQuery + "&page=1";
             }
         } catch (final UnsupportedEncodingException e) {
             throw new ParsingException("could not encode query.");

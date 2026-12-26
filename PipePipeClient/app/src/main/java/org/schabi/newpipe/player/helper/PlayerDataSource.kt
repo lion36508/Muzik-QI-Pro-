@@ -212,11 +212,13 @@ class PlayerDataSource(
                     httpFactory.setDefaultRequestProperty("Cookie", streamData.cookie)
                     dataSpec.withUri(Uri.parse(streamData.url))
                 } catch (e: ParsingException) {
-                    throw RuntimeException(e)
+                    // IOException (not RuntimeException) so ExoPlayer's load
+                    // error policy can retry instead of failing playback.
+                    throw IOException(e)
                 } catch (e: AntiBotException) {
-                    throw RuntimeException(e)
+                    throw IOException(e)
                 } catch (e: JsonParserException) {
-                    throw RuntimeException(e)
+                    throw IOException(e)
                 }
             } else {
                 dataSpec
@@ -238,9 +240,13 @@ class PlayerDataSource(
     )
     private fun fetchNicoLiveStreamData(url: String): NicoLiveStreamData {
         val page = Jsoup.parse(DownloaderImpl.getInstance().get(url).responseBody())
-        val webSocketUrl = JsonParser.`object`()
+        val site = JsonParser.`object`()
             .from(page.select("script#embedded-data").attr("data-props"))
-            .getObject("site").getObject("relive").getString("webSocketUrl")
+            .getObject("site")
+        val webSocketUrl = site?.getObject("relive")?.getString("webSocketUrl")
+        if (webSocketUrl.isNullOrEmpty()) {
+            throw ParsingException("Missing NicoNico live websocket url")
+        }
         disconnectWebSocketClients()
         val client = NicoWebSocketClient(
             URI.create(webSocketUrl), NiconicoService.getWebSocketHeaders()
@@ -249,15 +255,23 @@ class PlayerDataSource(
         val webSocketClient = client.webSocketClient
         webSocketClient.connect()
         val startTime = System.nanoTime()
-        do {
-            val liveUrl = client.url
-            val streamCookie = client.streamCookie
-            if (liveUrl != null && !streamCookie.isNullOrEmpty()) {
-                return NicoLiveStreamData(liveUrl, streamCookie)
-            }
-        } while (TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startTime) <= 10)
+        try {
+            do {
+                val liveUrl = client.url
+                val streamCookie = client.streamCookie
+                if (liveUrl != null && !streamCookie.isNullOrEmpty()) {
+                    return NicoLiveStreamData(liveUrl, streamCookie)
+                }
+                // Park briefly instead of busy-spinning a core for 10s.
+                Thread.sleep(20)
+            } while (TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startTime) <= 10)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            webSocketClient.close()
+            throw IOException("Interrupted while getting NicoNico live url", e)
+        }
         webSocketClient.close()
-        throw RuntimeException("Failed to get live url")
+        throw IOException("Failed to get live url")
     }
 
     fun disconnectWebSocketClients() {

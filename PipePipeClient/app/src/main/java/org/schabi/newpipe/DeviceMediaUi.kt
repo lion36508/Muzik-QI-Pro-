@@ -3,12 +3,16 @@ package org.schabi.newpipe
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.app.Activity
+import android.content.Context
+import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.exoplayer2.ExoPlayer as MediaStoreExoPlayer
+import com.google.android.exoplayer2.C
 import com.google.android.exoplayer2.PlaybackParameters
 import com.google.android.exoplayer2.Player as ExoPlayerState
 import com.google.android.exoplayer2.ui.AspectRatioFrameLayout
@@ -287,10 +292,29 @@ fun LocalDeviceMediaPlayerPage(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    // Resume where left off (same toggle as online playback; on unless the
+    // user chose "always start from beginning").
+    val resumePrefs = remember(context) {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+    }
+    val resumeKey = remember(uri) { "qplay_local_resume_" + uri.hashCode() }
     val exoPlayer = remember(uri) {
         MediaStoreExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaStoreMediaItem.fromUri(Uri.parse(uri)))
             prepare()
+            playbackParameters = PlaybackParameters(
+                resumePrefs.getFloat("qplay_local_speed", 1f)
+            )
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(
+                    C.TRACK_TYPE_TEXT,
+                    !resumePrefs.getBoolean("qplay_subtitles_on", true)
+                ).build()
+            val resumeEnabled = !resumePrefs.getBoolean(
+                context.getString(R.string.always_start_from_beginning_key), false
+            )
+            val savedPosition = if (resumeEnabled) resumePrefs.getLong(resumeKey, 0L) else 0L
+            if (savedPosition > 5_000L) seekTo(savedPosition)
             playWhenReady = true
         }
     }
@@ -299,7 +323,10 @@ fun LocalDeviceMediaPlayerPage(
     var isPlaying by remember(uri) { mutableStateOf(false) }
     var scrubbing by remember(uri) { mutableStateOf<Float?>(null) }
     var controlsVisible by remember(uri, isFullscreen) { mutableStateOf(true) }
-    var speed by remember(uri) { mutableStateOf(1f) }
+    var speed by remember(uri) { mutableStateOf(resumePrefs.getFloat("qplay_local_speed", 1f)) }
+    var subtitlesOn by remember(uri) { mutableStateOf(resumePrefs.getBoolean("qplay_subtitles_on", true)) }
+    var screenLocked by remember(uri) { mutableStateOf(false) }
+    var gestureLabel by remember(uri) { mutableStateOf<String?>(null) }
     var resizeMode by remember(uri) {
         mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     }
@@ -309,6 +336,7 @@ fun LocalDeviceMediaPlayerPage(
         val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
         speed = speeds[(speeds.indexOf(speed) + 1).mod(speeds.size)]
         exoPlayer.playbackParameters = PlaybackParameters(speed)
+        resumePrefs.edit().putFloat("qplay_local_speed", speed).apply()
     }
     fun cycleResize() {
         resizeMode = when (resizeMode) {
@@ -320,12 +348,30 @@ fun LocalDeviceMediaPlayerPage(
         }
     }
 
+    fun toggleSubtitles() {
+        subtitlesOn = !subtitlesOn
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesOn).build()
+        resumePrefs.edit().putBoolean("qplay_subtitles_on", subtitlesOn).apply()
+    }
     val progress = if (totalDuration > 0L) {
         (scrubbing ?: (currentPosition.toFloat() / totalDuration.toFloat())).coerceIn(0f, 1f)
     } else 0f
 
     DisposableEffect(exoPlayer) {
-        onDispose { exoPlayer.release() }
+        onDispose {
+            val position = exoPlayer.currentPosition
+            val duration = exoPlayer.duration
+            if (position > 5_000L && (duration <= 0L || position < duration - 10_000L)) {
+                resumePrefs.edit().putLong(resumeKey, position).apply()
+            } else {
+                resumePrefs.edit().remove(resumeKey).apply()
+            }
+            (context as? Activity)?.window?.let { w ->
+                w.attributes = w.attributes.apply { screenBrightness = -1f }
+            }
+            exoPlayer.release()
+        }
     }
     LaunchedEffect(exoPlayer) {
         var historyRecorded = false
@@ -336,6 +382,11 @@ fun LocalDeviceMediaPlayerPage(
             isBuffering = exoPlayer.playbackState == ExoPlayerState.STATE_BUFFERING
             playbackError = exoPlayer.playerError?.let {
                 "This file could not be played on this device."
+            }
+            if (isPlaying && currentPosition > 5_000L &&
+                (totalDuration <= 0L || currentPosition < totalDuration - 10_000L)
+            ) {
+                resumePrefs.edit().putLong(resumeKey, currentPosition).apply()
             }
             if (isPlaying && !historyRecorded) {
                 val historyEnabled = androidx.preference.PreferenceManager
@@ -402,10 +453,42 @@ fun LocalDeviceMediaPlayerPage(
                 contentAlignment = Alignment.Center
             ) {
                 AndroidView(
-                    modifier = Modifier.fillMaxSize().pointerInput(uri) {
+                    modifier = Modifier.fillMaxSize()
+                        .pointerInput(uri, isFullscreen, screenLocked) {
+                            if (!isFullscreen || screenLocked) return@pointerInput
+                            val audio = context.getSystemService(Context.AUDIO_SERVICE)
+                                as? AudioManager
+                            detectVerticalDragGestures { change, dragAmount ->
+                                change.consume()
+                                val fraction = -dragAmount / size.height.coerceAtLeast(1)
+                                if (change.position.x < size.width / 2f) {
+                                    val activity = context as? Activity
+                                    val window = activity?.window
+                                    if (window != null) {
+                                        val current = window.attributes.screenBrightness
+                                            .takeIf { it >= 0f } ?: 0.5f
+                                        val next = (current + fraction).coerceIn(0.05f, 1f)
+                                        window.attributes = window.attributes.apply {
+                                            screenBrightness = next
+                                        }
+                                        gestureLabel = "Brightness ${(next * 100).toInt()}%"
+                                    }
+                                } else if (audio != null) {
+                                    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                    val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                    val next = (current + (fraction * max).toInt())
+                                        .coerceIn(0, max)
+                                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+                                    gestureLabel = if (max > 0)
+                                        "Volume ${next * 100 / max}%" else null
+                                }
+                            }
+                        }
+                        .pointerInput(uri, screenLocked) {
                         detectTapGestures(
-                            onTap = { controlsVisible = !controlsVisible },
+                            onTap = { if (!screenLocked) controlsVisible = !controlsVisible },
                             onDoubleTap = { offset ->
+                                if (screenLocked) return@detectTapGestures
                                 val target = if (offset.x < size.width / 2f) {
                                     (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
                                 } else {
@@ -446,6 +529,11 @@ fun LocalDeviceMediaPlayerPage(
                     }
                 }
 
+                gestureLabel?.let { label ->
+                    Text(label, color = Color.White,
+                        modifier = Modifier.background(Color(0x99000000), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp))
+                }
                 if (isBuffering && playbackError == null) {
                     androidx.compose.material3.CircularProgressIndicator(color = Color.White)
                 }
@@ -457,7 +545,14 @@ fun LocalDeviceMediaPlayerPage(
                             .padding(14.dp)
                     )
                 }
-                if (controlsVisible && isFullscreen) {
+                if (screenLocked && isFullscreen) {
+                    Text("Unlock", color = Color.White,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                            .background(Color(0x99000000), RoundedCornerShape(10.dp))
+                            .clickable { screenLocked = false; controlsVisible = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+                if (controlsVisible && isFullscreen && !screenLocked) {
                     Column(
                         modifier = Modifier.fillMaxSize()
                             .background(
@@ -535,6 +630,17 @@ fun LocalDeviceMediaPlayerPage(
                                 IconButton(onClick = { cycleResize() }) {
                                     Text("Fit", color = Color.White)
                                 }
+                                IconButton(onClick = { toggleSubtitles() }) {
+                                    Text(if (subtitlesOn) "CC" else "cc",
+                                        color = if (subtitlesOn) Color.White else Color.Gray)
+                                }
+                                IconButton(onClick = {
+                                    screenLocked = !screenLocked
+                                    if (screenLocked) controlsVisible = false
+                                }) {
+                                    Text(if (screenLocked) "Unlock" else "Lock",
+                                        color = Color.White)
+                                }
                             }
                         }
                     }
@@ -579,6 +685,9 @@ fun LocalDeviceMediaPlayerPage(
                 IconButton(onClick = { cycleSpeed() }, modifier = Modifier.size(56.dp)) { Text("${speed}x") }
                 if (isVideo) {
                     IconButton(onClick = { cycleResize() }, modifier = Modifier.size(56.dp)) { Text("Fit") }
+                    IconButton(onClick = { toggleSubtitles() }, modifier = Modifier.size(56.dp)) {
+                        Text(if (subtitlesOn) "CC" else "cc")
+                    }
                 }
             }
             if (playbackError != null) {

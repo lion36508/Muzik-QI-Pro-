@@ -63,6 +63,7 @@ import us.shandian.giga.get.SabrDownloadStreamHelper
 import us.shandian.giga.postprocessing.Postprocessing
 import us.shandian.giga.service.DownloadManager
 import us.shandian.giga.service.DownloadManagerService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -223,6 +224,8 @@ fun GigaDownloadQualitySheet(
                     message = "The transfer has been added to your download queue. You can follow its progress and play it when it finishes.",
                     actionLabel = "View Downloads"
                 )
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (failure: Throwable) {
                 message = failure.localizedMessage ?: "The selected stream could not be queued."
             } finally {
@@ -458,14 +461,17 @@ private fun startGigaMission(
         }
     }
 
-    if (selected.content.isBlank()) {
+    if (selected.content.isNullOrBlank()) {
         throw IOException("The selected stream has no downloadable URL.")
+    }
+    if (secondary != null && secondary.content.isNullOrBlank()) {
+        throw IOException("The companion audio stream has no downloadable URL.")
     }
     if (!mainStorage.mkdirs()) throw IOException("The selected download folder is not writable.")
 
     val format = selected.format ?: throw IOException("The selected stream format is unavailable.")
     val extension = format.suffix.ifBlank { if (kind == 'a') "m4a" else "mp4" }
-    val safeName = info.name
+    val safeName = info.name.orEmpty()
         .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
         .trim()
         .take(96)

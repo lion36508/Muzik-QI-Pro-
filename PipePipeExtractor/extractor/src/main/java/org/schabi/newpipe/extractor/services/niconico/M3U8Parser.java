@@ -10,7 +10,10 @@ import java.util.regex.Pattern;
 public class M3U8Parser {
 
     public static Map<String, List<String>> parseMasterM3U8(String masterContent, String cookies, long length) {
-        cookies = URLEncoder.encode(cookies);
+        if (masterContent == null || masterContent.isEmpty()) {
+            return new HashMap<>();
+        }
+        cookies = URLEncoder.encode(cookies == null ? "" : cookies);
         Map<String, List<String>> parsedContent = new HashMap<>();
 
         // Pattern to match audio playlist
@@ -21,17 +24,22 @@ public class M3U8Parser {
         Pattern videoPattern = Pattern.compile("https://[^\"]+\\.m3u8\\?[^\\s\"]+(?=#|$)");
 
         Matcher audioMatcher = audioPattern.matcher(masterContent);
+        final java.util.Set<String> audioUrls = new java.util.HashSet<>();
         // Find and add audio playlists
         while (audioMatcher.find()) {
             String audioUrl = audioMatcher.group(1);
+            audioUrls.add(audioUrl);
             parsedContent.computeIfAbsent("audio", k -> new ArrayList<>()).add(audioUrl + "#cookie=" + cookies + "&length=" + length);
         }
 
         Matcher videoMatcher = videoPattern.matcher(masterContent);
-        // add all the videos to the list
+        // add all the videos to the list; the audio playlist URI also matches
+        // the video pattern, so exclude it or it is offered as a video stream
         while (videoMatcher.find()) {
             String videoUrl = videoMatcher.group();
-            parsedContent.computeIfAbsent("video", k -> new ArrayList<>()).add(videoUrl + "#cookie=" + cookies + "&length=" + length);
+            if (!audioUrls.contains(videoUrl)) {
+                parsedContent.computeIfAbsent("video", k -> new ArrayList<>()).add(videoUrl + "#cookie=" + cookies + "&length=" + length);
+            }
         }
         return parsedContent;
     }

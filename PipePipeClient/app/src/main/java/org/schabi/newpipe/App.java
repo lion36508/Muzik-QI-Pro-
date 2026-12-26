@@ -25,6 +25,7 @@ import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.downloader.Downloader;
 import org.schabi.newpipe.ktx.ExceptionUtils;
 import org.schabi.newpipe.plugin.PluginManager;
+import org.schabi.newpipe.security.CrashReporter;
 import org.schabi.newpipe.settings.NewPipeSettings;
 import org.schabi.newpipe.settings.ScheduledBackupWorker;
 import org.schabi.newpipe.sync.DebugSync;
@@ -95,6 +96,7 @@ public class App extends MultiDexApplication {
             return;
         }
 
+        CrashReporter.INSTANCE.install(this);
         EdgeToEdgeWorkaround.apply();
 
         if (ProcessPhoenix.isPhoenixProcess(this)) {

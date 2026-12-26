@@ -68,7 +68,7 @@ public class NiconicoCommentsInfoItemExtractor implements CommentsInfoItemExtrac
 
     @Override
     public String getCommentId() throws ParsingException {
-        return json.getString("no");
+        return json == null ? null : json.getString("no");
     }
 
     @Override
@@ -79,7 +79,7 @@ public class NiconicoCommentsInfoItemExtractor implements CommentsInfoItemExtrac
     @Nullable
     @Override
     public String getUploaderId() throws ParsingException {
-        final String userId = json.getString("userId");
+        final String userId = json == null ? null : json.getString("userId");
         return userId == null || userId.isEmpty() ? null : userId;
     }
 
@@ -118,7 +118,7 @@ public class NiconicoCommentsInfoItemExtractor implements CommentsInfoItemExtrac
     public DateWrapper getUploadDate() throws ParsingException {
         return new DateWrapper(
                 OffsetDateTime.ofInstant(
-                        Instant.ofEpochSecond(json.getInt("date")),
+                        Instant.ofEpochSecond(json == null ? 0 : json.getInt("date")),
                         ZoneOffset.ofHours(0)
                 )
         );
@@ -126,7 +126,7 @@ public class NiconicoCommentsInfoItemExtractor implements CommentsInfoItemExtrac
 
     // Additional apis.
     private int getVpos() {
-        return json.getInt("vpos");
+        return json == null ? 0 : json.getInt("vpos");
     }
 
     @Nonnull
@@ -136,10 +136,11 @@ public class NiconicoCommentsInfoItemExtractor implements CommentsInfoItemExtrac
     }
 
     private int getScore() {
-        return json.getInt("score");
+        return json == null ? 0 : json.getInt("score");
     }
 
     private String getCommentTextRaw() {
-        return json.getString("content");
+        final String content = json == null ? null : json.getString("content");
+        return content == null ? "" : content;
     }
 }

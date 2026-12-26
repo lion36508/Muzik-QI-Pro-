@@ -67,24 +67,35 @@ public class NiconicoSearchExtractor extends SearchExtractor {
                 throw new ParsingException("Could not find server-response meta tag");
             }
             try {
-                JsonObject responseJson = null;
-                responseJson = JsonParser.object().from(serverResponse.attr("content"));
-                JsonObject data = responseJson.getObject("data").getObject("response")
-                        .getObject("$getSearchVideoV2").getObject("data");
+                final JsonObject responseJson = JsonParser.object()
+                        .from(serverResponse.attr("content"));
+                final JsonObject responseData = responseJson.getObject("data");
+                final JsonObject responseObj = responseData == null ? null
+                        : responseData.getObject("response");
+                final JsonObject searchVideo = responseObj == null ? null
+                        : responseObj.getObject("$getSearchVideoV2");
+                final JsonObject data = searchVideo == null ? null : searchVideo.getObject("data");
+                final com.grack.nanojson.JsonArray items = data == null ? null
+                        : data.getArray("items");
+                if (items == null) {
+                    throw new ParsingException("Could not parse search results");
+                }
 
                 final MultiInfoItemsCollector collector = new MultiInfoItemsCollector(getServiceId());
 
-                for (Object item : data.getArray("items")) {
-                    collector.commit(new NiconicoSearchContentItemExtractor((JsonObject) item));
+                for (Object item : items) {
+                    if (item instanceof JsonObject) {
+                        collector.commit(new NiconicoSearchContentItemExtractor((JsonObject) item));
+                    }
                 }
 
-                if(data.getArray("items").isEmpty()){
+                if(items.isEmpty()){
                     return new InfoItemsPage<>(collector, null);
                 }
 
                 return new InfoItemsPage<>(collector, new Page(utils.getNextPageFromCurrentUrl(page.getUrl(), "page", 1)));
             } catch (JsonParserException e) {
-                throw new RuntimeException(e);
+                throw new ParsingException("Could not parse search results", e);
             }
 
         } else if (page.getUrl().contains(NiconicoService.LIVE_SEARCH_URL)) {
@@ -97,14 +108,23 @@ public class NiconicoSearchExtractor extends SearchExtractor {
             }
 
             try {
-                final JsonObject onAir = JsonParser.object()
+                final JsonObject searchResult = JsonParser.object()
                         .from(embeddedData.attr("data-props"))
-                        .getObject("searchResult")
-                        .getObject("statusData")
-                        .getObject("onair");
-                for (final Object program : onAir.getArray("programs")) {
-                    collector.commit(new NiconicoLiveSearchInfoItemExtractor(
-                            (JsonObject) program));
+                        .getObject("searchResult");
+                final JsonObject statusData = searchResult == null ? null
+                        : searchResult.getObject("statusData");
+                final JsonObject onAir = statusData == null ? null
+                        : statusData.getObject("onair");
+                final com.grack.nanojson.JsonArray programs = onAir == null ? null
+                        : onAir.getArray("programs");
+                if (programs == null) {
+                    throw new ParsingException("Could not parse live search results");
+                }
+                for (final Object program : programs) {
+                    if (program instanceof JsonObject) {
+                        collector.commit(new NiconicoLiveSearchInfoItemExtractor(
+                                (JsonObject) program));
+                    }
                 }
 
                 final Page nextPage = onAir.getBoolean("hasMore")
@@ -117,18 +137,26 @@ public class NiconicoSearchExtractor extends SearchExtractor {
         } else if (page.getUrl().contains(NiconicoService.PLAYLIST_SEARCH_API_URL)){
             final MultiInfoItemsCollector collector
                     = new MultiInfoItemsCollector(getServiceId());
+            final com.grack.nanojson.JsonArray items;
             try {
                 searchCollection = JsonParser.object().from(response).getObject("data");
-                if (searchCollection.getArray("items").size() == 0) {
-                    return new InfoItemsPage<>(collector, null);
+                items = searchCollection == null ? null : searchCollection.getArray("items");
+                if (items == null) {
+                    throw new ParsingException("could not parse search results.");
                 }
             } catch (final JsonParserException e) {
-                throw new ParsingException("could not parse search results.");
+                throw new ParsingException("could not parse search results.", e);
             }
-            for (Object item : searchCollection.getArray("items")) {
-                collector.commit(new NiconicoPlaylistInfoItemExtractor((JsonObject) item));
+            for (Object item : items) {
+                if (item instanceof JsonObject) {
+                    collector.commit(new NiconicoPlaylistInfoItemExtractor((JsonObject) item));
+                }
             }
-            return new InfoItemsPage<>(collector, new Page(utils.getNextPageFromCurrentUrl(page.getUrl(), "page", 1)));
+            // pageSize=10 (see search query handler): a short page is the last
+            // one, otherwise paging continues forever on empty/duplicate pages.
+            final Page nextPage = items.size() < 10 ? null
+                    : new Page(utils.getNextPageFromCurrentUrl(page.getUrl(), "page", 1));
+            return new InfoItemsPage<>(collector, nextPage);
         }
 
         throw new ExtractionException("Failed to extract NicoNico search result, url: " + page.getUrl() + " , this should never happen");

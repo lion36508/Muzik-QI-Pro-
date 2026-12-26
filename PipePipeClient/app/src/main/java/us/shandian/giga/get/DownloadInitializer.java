@@ -25,7 +25,7 @@ public class DownloadInitializer extends Thread {
     private final static int RESERVE_SPACE_MAXIMUM = 150 * 1024 * 1024;// 150 MiB
 
     private final DownloadMission mMission;
-    private HttpURLConnection mConn;
+    private volatile HttpURLConnection mConn;
 
     DownloadInitializer(@NonNull DownloadMission mission) {
         mMission = mission;
@@ -33,11 +33,15 @@ public class DownloadInitializer extends Thread {
     }
 
     private void dispose() {
+        final HttpURLConnection connection = mConn;
+        mConn = null;
+        if (connection == null) return;
         try {
-            mConn.getInputStream().close();
+            connection.getInputStream().close();
         } catch (Exception e) {
             // nothing to do
         }
+        connection.disconnect();
     }
 
     @Override
@@ -48,6 +52,9 @@ public class DownloadInitializer extends Thread {
         int httpCode = 204;
 
         while (true) {
+            // Captured before dispose() disconnects/nulls the connection.
+            String entityTag = null;
+            String lastModified = null;
             try {
                 if (mMission.blocks == null && mMission.current == 0) {
                     // calculate the whole size of the mission
@@ -57,13 +64,15 @@ public class DownloadInitializer extends Thread {
                     for (int i = 0; i < mMission.urls.length && mMission.running; i++) {
                         mConn = mMission.openConnection(i, true, 0, 0);
                         mMission.establishConnection(mId, mConn);
+                        long length = Utility.getTotalContentLength(mConn);
+                        if (i == 0) httpCode = mConn.getResponseCode();
+                        entityTag = mConn.getHeaderField("ETAG");
+                        lastModified = mConn.getHeaderField("Last-Modified");
                         dispose();
 
                         if (Thread.interrupted()) return;
-                        long length = Utility.getTotalContentLength(mConn);
 
                         if (i == 0) {
-                            httpCode = mConn.getResponseCode();
                             mMission.length = length;
                         }
 
@@ -87,12 +96,13 @@ public class DownloadInitializer extends Thread {
                     // ask for the current resource length
                     mConn = mMission.openConnection(true, 0, 0);
                     mMission.establishConnection(mId, mConn);
+                    httpCode = mConn.getResponseCode();
+                    mMission.length = Utility.getTotalContentLength(mConn);
+                    entityTag = mConn.getHeaderField("ETAG");
+                    lastModified = mConn.getHeaderField("Last-Modified");
                     dispose();
 
                     if (!mMission.running || Thread.interrupted()) return;
-
-                    httpCode = mConn.getResponseCode();
-                    mMission.length = Utility.getTotalContentLength(mConn);
                 }
 
                 if (mMission.length == 0 || httpCode == 204) {
@@ -101,7 +111,7 @@ public class DownloadInitializer extends Thread {
                 }
 
                 // check for dynamic generated content
-                if (mMission.length == -1 && mConn.getResponseCode() == 200) {
+                if (mMission.length == -1 && httpCode == 200) {
                     mMission.blocks = new int[0];
                     mMission.length = 0;
                     mMission.unknownLength = true;
@@ -110,15 +120,21 @@ public class DownloadInitializer extends Thread {
                         Log.d(TAG, "falling back (unknown length)");
                     }
                 } else {
-                    // Open again
-                    mConn = mMission.openConnection(true, mMission.length - 10, mMission.length);
+                    // Open again: probe the last bytes. End is length-1 (inclusive),
+                    // start clamped at 0 for tiny files.
+                    final long probeStart = Math.max(0, mMission.length - 10);
+                    mConn = mMission.openConnection(true, probeStart, mMission.length - 1);
                     mMission.establishConnection(mId, mConn);
+                    final int probeCode = mConn.getResponseCode();
+                    final long probeRangeStart = DownloadMission.parseContentRangeStart(mConn);
+                    entityTag = mConn.getHeaderField("ETAG");
+                    lastModified = mConn.getHeaderField("Last-Modified");
                     dispose();
 
                     if (!mMission.running || Thread.interrupted()) return;
 
                     synchronized (mMission.LOCK) {
-                        if (mConn.getResponseCode() == 206) {
+                        if (probeCode == 206 && probeRangeStart == probeStart) {
 
                             if (mMission.threadCount > 1) {
                                 int count = (int) (mMission.length / DownloadMission.BLOCK_SIZE);
@@ -132,7 +148,7 @@ public class DownloadInitializer extends Thread {
                             }
 
                             if (DEBUG) {
-                                Log.d(TAG, "http response code = " + mConn.getResponseCode());
+                                Log.d(TAG, "http response code = " + probeCode);
                             }
                         } else {
                             // Fallback to single thread
@@ -140,7 +156,7 @@ public class DownloadInitializer extends Thread {
                             mMission.unknownLength = false;
 
                             if (DEBUG) {
-                                Log.d(TAG, "falling back due http response code = " + mConn.getResponseCode());
+                                Log.d(TAG, "falling back due http response code = " + probeCode);
                             }
                         }
                     }
@@ -155,9 +171,8 @@ public class DownloadInitializer extends Thread {
 
                 if (!mMission.running || Thread.interrupted()) return;
 
-                if (!mMission.unknownLength && mMission.recoveryInfo != null) {
-                    String entityTag = mConn.getHeaderField("ETAG");
-                    String lastModified = mConn.getHeaderField("Last-Modified");
+                if (!mMission.unknownLength && mMission.recoveryInfo != null
+                        && mMission.current < mMission.recoveryInfo.length) {
                     MissionRecoveryInfo recovery = mMission.recoveryInfo[mMission.current];
 
                     if (!TextUtils.isEmpty(entityTag)) {
@@ -172,8 +187,10 @@ public class DownloadInitializer extends Thread {
                 mMission.running = false;
                 break;
             } catch (InterruptedIOException | ClosedByInterruptException e) {
+                dispose();
                 return;
             } catch (Exception e) {
+                dispose();
                 if (!mMission.running || super.isInterrupted()) return;
 
                 if (e instanceof DownloadMission.HttpError && ((((DownloadMission.HttpError) e).statusCode == ERROR_HTTP_FORBIDDEN)
@@ -184,18 +201,21 @@ public class DownloadInitializer extends Thread {
                     return;
                 }
 
-                if (e instanceof IOException && e.getMessage().contains("Permission denied")) {
+                if (e instanceof IOException && e.getMessage() != null
+                        && e.getMessage().contains("Permission denied")) {
                     mMission.notifyError(DownloadMission.ERROR_PERMISSION_DENIED, e);
                     return;
                 }
 
-                if (retryCount++ > mMission.maxRetry) {
+                if (retryCount >= mMission.clampedMaxRetry()) {
                     Log.e(TAG, "initializer failed", e);
                     mMission.notifyError(e);
                     return;
                 }
+                retryCount++;
 
                 Log.e(TAG, "initializer failed, retrying", e);
+                if (!mMission.sleepBeforeRetry(retryCount, e)) return;
             }
         }
 

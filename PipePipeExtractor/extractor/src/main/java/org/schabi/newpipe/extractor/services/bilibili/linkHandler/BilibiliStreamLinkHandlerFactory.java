@@ -25,6 +25,9 @@ public class BilibiliStreamLinkHandlerFactory extends LinkHandlerFactory {
 
     @Override
     public String getId(String url) throws ParsingException {
+        if (url == null || url.isEmpty()) {
+            throw new ParsingException("Not a bilibili video link.");
+        }
         if (url.contains("b23.tv")) {
             try {
                 final Response response = downloader.execute(Request.newBuilder()
@@ -63,10 +66,10 @@ public class BilibiliStreamLinkHandlerFactory extends LinkHandlerFactory {
             url = parseResult + "?p=" + p;
         } else if (url.split("/")[url.split("/").length - 1].startsWith("av")) {
             String parseResult = url.split(Pattern.quote("av"))[1].split("\\?")[0];
-            url = utils.av2bv(Long.parseLong(parseResult)) + "?p=" + p;
+            url = utils.av2bv(parseAid(parseResult)) + "?p=" + p;
         } else if (url.contains("aid=")) {
             String parseResult = url.split(Pattern.quote("aid="))[1].split("&")[0];
-            url = utils.av2bv(Long.parseLong(parseResult)) + "?p=" + p;
+            url = utils.av2bv(parseAid(parseResult)) + "?p=" + p;
         } else if (url.contains(LIVE_BASE_URL) || url.contains("bangumi/play/")) {
             url = url.split("/")[url.split("/").length - 1].split("\\?")[0];
         } else {
@@ -80,8 +83,21 @@ public class BilibiliStreamLinkHandlerFactory extends LinkHandlerFactory {
         return url;
     }
 
+    private static long parseAid(final String value) throws ParsingException {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            // onAcceptUrl only handles ParsingException; a raw NumberFormat
+            // here crashed link handling for malformed av/aid links.
+            throw new ParsingException("Not a bilibili video link.", e);
+        }
+    }
+
     @Override
     public String getUrl(final String id) {
+        if (id == null || id.isEmpty()) {
+            return "";
+        }
         if (id.startsWith("BV")) {
             return "https://www.bilibili.com/video/" + id;
         } else if (id.startsWith("ss") || id.startsWith("ep")) {
@@ -92,7 +108,7 @@ public class BilibiliStreamLinkHandlerFactory extends LinkHandlerFactory {
     @Override
     public boolean onAcceptUrl(final String url) throws ParsingException {
         try {
-            if (url.contains("b23.tv")) {
+            if (url != null && url.contains("b23.tv")) {
                 return true;
             }
             getId(url);

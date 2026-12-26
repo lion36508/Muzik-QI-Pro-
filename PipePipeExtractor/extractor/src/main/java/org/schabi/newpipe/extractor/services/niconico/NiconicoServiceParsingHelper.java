@@ -21,6 +21,9 @@ public final class NiconicoServiceParsingHelper {
      *                          page instead of NicoNico's own error pages
      */
     public static void throwIfBlocked(final Response response) throws AntiBotException {
+        if (response == null) {
+            return;
+        }
         final String body = response.responseBody();
         if (response.responseCode() == 403 && body != null
                 && body.contains("Request blocked")
@@ -30,16 +33,32 @@ public final class NiconicoServiceParsingHelper {
         }
     }
 
+    /** @return the parsed date, or null if missing/malformed (upload date is optional) */
     public static DateWrapper parseSnapshotDateTime(final String textDateTime) {
-        final ZonedDateTime zonedDateTime = ZonedDateTime.parse(
-                textDateTime, DateTimeFormatter.ISO_ZONED_DATE_TIME);
-        return new DateWrapper(zonedDateTime.toOffsetDateTime());
+        if (textDateTime == null || textDateTime.isEmpty()) {
+            return null;
+        }
+        try {
+            final ZonedDateTime zonedDateTime = ZonedDateTime.parse(
+                    textDateTime, DateTimeFormatter.ISO_ZONED_DATE_TIME);
+            return new DateWrapper(zonedDateTime.toOffsetDateTime());
+        } catch (final RuntimeException e) {
+            return null;
+        }
     }
 
+    /** @return the parsed date, or null if missing/malformed (upload date is optional) */
     public static DateWrapper parseRSSDateTime(final String textDateTime) {
-        final LocalDateTime localDateTime = LocalDateTime.parse(
-                textDateTime, DateTimeFormatter.ofPattern("uuuu'年'MM'月'dd'日' HH'：'mm'：'ss"));
-        // given datetime is
-        return new DateWrapper(localDateTime.atOffset(ZoneOffset.ofHours(9)));
+        if (textDateTime == null || textDateTime.isEmpty()) {
+            return null;
+        }
+        try {
+            final LocalDateTime localDateTime = LocalDateTime.parse(
+                    textDateTime, DateTimeFormatter.ofPattern("uuuu'年'MM'月'dd'日' HH'：'mm'：'ss"));
+            // given datetime is in JST
+            return new DateWrapper(localDateTime.atOffset(ZoneOffset.ofHours(9)));
+        } catch (final RuntimeException e) {
+            return null;
+        }
     }
 }

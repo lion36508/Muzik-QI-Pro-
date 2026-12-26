@@ -207,6 +207,21 @@ public abstract class Downloader {
                 new ByteArrayInputStream(raw));
     }
 
+    /**
+     * Streaming POST with a caller-supplied deadline, mirroring
+     * {@link #getStreaming(String, Map, Localization, long)}. Implementations that support
+     * per-call timeouts should override this; the compatibility default preserves the
+     * regular behavior.
+     */
+    public StreamingResponse postStreaming(final String url,
+                                           @Nullable final Map<String, List<String>> headers,
+                                           @Nullable final byte[] dataToSend,
+                                           @Nullable final Localization localization,
+                                           final long timeoutMs)
+            throws IOException, AntiBotException {
+        return postStreaming(url, headers, dataToSend, localization);
+    }
+
     public CancellableCall postAsync(final String url,
                           @Nullable final Map<String, List<String>> headers,
                           @Nullable final byte[] dataToSend,

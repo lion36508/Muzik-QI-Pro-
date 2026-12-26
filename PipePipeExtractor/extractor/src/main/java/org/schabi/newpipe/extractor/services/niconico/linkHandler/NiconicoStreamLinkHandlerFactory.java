@@ -13,14 +13,24 @@ public class NiconicoStreamLinkHandlerFactory extends LinkHandlerFactory {
     @NonNull
     @Override
     public String getId(final String url) throws ParsingException {
+        if (url == null || url.isEmpty()) {
+            throw new ParsingException("Missing stream url");
+        }
         if(url.contains("live.nicovideo.jp")){
             return url;
         }
-        return Parser.matchGroup(NiconicoService.SMILEVIDEO, url, 2).split(Pattern.quote("?"))[0];
+        final String id = Parser.matchGroup(NiconicoService.SMILEVIDEO, url, 2);
+        if (id == null || id.isEmpty()) {
+            throw new ParsingException("Could not parse stream id from url");
+        }
+        return id.split(Pattern.quote("?"))[0];
     }
 
     @Override
     public String getUrl(final String id) throws ParsingException {
+        if (id == null || id.isEmpty()) {
+            throw new ParsingException("Missing stream id");
+        }
         if(id.contains("live.nicovideo.jp")){
             return id;
         }

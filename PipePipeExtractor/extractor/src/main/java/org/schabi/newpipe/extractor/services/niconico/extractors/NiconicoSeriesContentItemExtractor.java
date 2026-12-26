@@ -43,7 +43,8 @@ public class NiconicoSeriesContentItemExtractor implements StreamInfoItemExtract
 
     @Override
     public String getThumbnailUrl() throws ParsingException {
-        return data.getObject("thumbnail").getString("largeUrl");
+        final JsonObject thumbnail = data == null ? null : data.getObject("thumbnail");
+        return thumbnail == null ? "" : thumbnail.getString("largeUrl", "");
     }
 
     @Override
@@ -58,27 +59,33 @@ public class NiconicoSeriesContentItemExtractor implements StreamInfoItemExtract
 
     @Override
     public long getViewCount() throws ParsingException {
-        return data.getObject("count").getLong("view");
+        final JsonObject count = data == null ? null : data.getObject("count");
+        return count == null ? -1 : count.getLong("view");
     }
 
     @Nullable
     @Override
     public String getUploaderId() throws ParsingException {
-        return data.getObject("owner").getString("id");
+        final JsonObject owner = data == null ? null : data.getObject("owner");
+        return owner == null ? null : owner.getString("id");
     }
 
     @Override
     public String getUploaderName() throws ParsingException {
-        return data.getObject("owner").getString("name");
+        final JsonObject owner = data == null ? null : data.getObject("owner");
+        return owner == null ? "" : owner.getString("name", "");
     }
 
     @Override
     public String getUploaderUrl() throws ParsingException {
-        JsonObject owner = data.getObject("owner");
-        if(owner.getString("ownerType").equals("user")){
-            return USER_URL + owner.getString("id");
+        final JsonObject owner = data == null ? null : data.getObject("owner");
+        if (owner == null) {
+            return "";
+        }
+        if("user".equals(owner.getString("ownerType"))){
+            return USER_URL + owner.getString("id", "");
         } else {
-            return CHANNEL_URL + owner.getString("id");
+            return CHANNEL_URL + owner.getString("id", "");
         }
     }
 

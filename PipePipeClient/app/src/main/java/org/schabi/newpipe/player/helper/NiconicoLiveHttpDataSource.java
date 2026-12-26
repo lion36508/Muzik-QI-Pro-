@@ -43,13 +43,13 @@ public class NiconicoLiveHttpDataSource extends PurifiedHttpDataSource {
 
         /** Creates an instance. */
         public Factory(String url) {
-            if(url.equals("")){
-                throw(new RuntimeException("Build NicoNico live source failed. This should never happen."));
-            }
+            // Empty/null is tolerated: NiconicoLiveDataSource's convenience
+            // constructors pass "" (the live-url key refresh below is
+            // disabled), and throwing here made them crash unconditionally.
             defaultRequestProperties = new RequestProperties();
             connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MILLIS;
             readTimeoutMs = DEFAULT_READ_TIMEOUT_MILLIS;
-            this.url = url;
+            this.url = url == null ? "" : url;
         }
 
         @Override

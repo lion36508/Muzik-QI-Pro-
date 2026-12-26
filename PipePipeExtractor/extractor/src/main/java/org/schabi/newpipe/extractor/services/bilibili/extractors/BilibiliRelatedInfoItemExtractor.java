@@ -38,13 +38,19 @@ public class BilibiliRelatedInfoItemExtractor implements StreamInfoItemExtractor
     public BilibiliRelatedInfoItemExtractor(final JsonObject json) throws ParsingException {
         item = json;
         type = "related";
-        id = item.getString("bvid").equals("") ? utils.av2bv(item.getLong("aid")) : item.getString("bvid");
-        pic = item.getString("pic").replace("http", "https");
-        pubdate = item.getLong("pubdate");
+        final String bvid = item == null ? null : item.getString("bvid");
+        id = bvid == null || bvid.isEmpty()
+                ? utils.av2bv(item == null ? 0 : item.getLong("aid")) : bvid;
+        final String itemPic = item == null ? null : item.getString("pic");
+        pic = itemPic == null ? "" : itemPic.replace("http", "https");
+        pubdate = item == null ? null : item.getLong("pubdate");
     }
 
     @Override
     public String getName() throws ParsingException {
+        if (item == null) {
+            return name == null ? "" : name;
+        }
         if (type.equals("related")) {
             return item.getString("title");
         }
@@ -68,19 +74,21 @@ public class BilibiliRelatedInfoItemExtractor implements StreamInfoItemExtractor
 
     @Override
     public long getDuration() throws ParsingException {
-        return item.getLong("duration");
+        return item == null ? -1 : item.getLong("duration");
     }
 
     @Override
     public long getViewCount() throws ParsingException {
-        if (type.equals("multiP")) return -1;
-        return item.getObject("stat").getLong("view");
+        if (type.equals("multiP") || item == null) return -1;
+        final JsonObject stat = item.getObject("stat");
+        return stat == null ? -1 : stat.getLong("view");
     }
 
     @Nullable
     @Override
     public String getUploaderId() throws ParsingException {
-        final long mid = item.getObject("owner").getLong("mid", -1);
+        final JsonObject owner = item == null ? null : item.getObject("owner");
+        final long mid = owner == null ? -1 : owner.getLong("mid", -1);
         return mid > 0 ? String.valueOf(mid) : null;
     }
 
@@ -93,13 +101,16 @@ public class BilibiliRelatedInfoItemExtractor implements StreamInfoItemExtractor
     @Override
     public String getUploaderName() throws ParsingException {
         if (type.equals("multiP")) return name;
-        return item.getObject("owner").getString("name");
+        final JsonObject owner = item == null ? null : item.getObject("owner");
+        return owner == null ? "" : owner.getString("name");
     }
 
     @Override
     public String getUploaderAvatarUrl() throws ParsingException {
         if (type.equals("multiP")) return null;
-        return item.getObject("owner").getString("face").replace("http", "https");
+        final JsonObject owner = item == null ? null : item.getObject("owner");
+        final String face = owner == null ? null : owner.getString("face");
+        return face == null ? "" : face.replace("http", "https");
     }
 
     @SuppressWarnings("SimpleDateFormat")

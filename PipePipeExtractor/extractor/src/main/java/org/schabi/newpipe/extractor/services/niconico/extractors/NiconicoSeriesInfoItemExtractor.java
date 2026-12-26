@@ -40,14 +40,15 @@ public class NiconicoSeriesInfoItemExtractor implements PlaylistInfoItemExtracto
     @Nullable
     @Override
     public String getUploaderId() {
-        return itemObject.getObject("owner").getString("id");
+        final JsonObject owner = itemObject == null ? null : itemObject.getObject("owner");
+        return owner == null ? null : owner.getString("id");
     }
 
     @Nullable
     @Override
     public String getUploaderUrl() {
-        final JsonObject owner = itemObject.getObject("owner");
-        final String id = owner.getString("id", "");
+        final JsonObject owner = itemObject == null ? null : itemObject.getObject("owner");
+        final String id = owner == null ? "" : owner.getString("id", "");
         if (id.isEmpty()) {
             return null;
         }

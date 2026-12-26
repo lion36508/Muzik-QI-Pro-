@@ -45,25 +45,43 @@ public class BilibiliFeedExtractor extends KioskExtractor<StreamInfoItem> {
     @Override
     public InfoItemsPage<StreamInfoItem> getInitialPage() throws IOException, ExtractionException {
         final StreamInfoItemsCollector collector = new StreamInfoItemsCollector(getServiceId());
-        JsonArray results;
-        switch (getId()) {
+        JsonArray results = null;
+        final JsonObject data = response == null ? null : response.getObject("data");
+        switch (getId() == null ? "" : getId()) {
             case "Recommended Videos":
-                results = response.getObject("data").getArray("item");
-                for (int i = 0; i < results.size(); i++) {
-                    collector.commit(new BilibiliRecommendedVideosInfoItemExtractor(results.getObject(i)));
+                results = data == null ? null : data.getArray("item");
+                if (results != null) {
+                    for (int i = 0; i < results.size(); i++) {
+                        final JsonObject item = results.getObject(i);
+                        if (item != null) {
+                            collector.commit(new BilibiliRecommendedVideosInfoItemExtractor(item));
+                        }
+                    }
                 }
                 break;
             case "Recommended Lives":
-                results = response.getArray("data");
-                for (int i = 0; i < results.size(); i++) {
-                    collector.commit(new BilibiliRecommendLiveInfoItemExtractor(results.getObject(i)));
+                results = response == null ? null : response.getArray("data");
+                if (results != null) {
+                    for (int i = 0; i < results.size(); i++) {
+                        final JsonObject item = results.getObject(i);
+                        if (item != null) {
+                            collector.commit(new BilibiliRecommendLiveInfoItemExtractor(item));
+                        }
+                    }
                 }
                 break;
             case "Top 100":
-                results = response.getObject("data").getArray("list");
-                for (int i = 0; i < results.size(); i++) {
-                    collector.commit(new BilibiliTrendingInfoItemExtractor(results.getObject(i)));
+                results = data == null ? null : data.getArray("list");
+                if (results != null) {
+                    for (int i = 0; i < results.size(); i++) {
+                        final JsonObject item = results.getObject(i);
+                        if (item != null) {
+                            collector.commit(new BilibiliTrendingInfoItemExtractor(item));
+                        }
+                    }
                 }
+                break;
+            default:
                 break;
         }
         if (ServiceList.BiliBili.getFilterTypes().contains("recommendations")) {
@@ -74,34 +92,35 @@ public class BilibiliFeedExtractor extends KioskExtractor<StreamInfoItem> {
 
     @Override
     public InfoItemsPage<StreamInfoItem> getPage(Page page) throws IOException, ExtractionException {
-        return null;
+        return new InfoItemsPage<>(new StreamInfoItemsCollector(getServiceId()), null);
     }
 
     @Override
     public void onFetchPage(Downloader downloader) throws IOException, ExtractionException {
-        switch (getId()) {
-            case "Recommended Videos":
-            default:
-                try {
-                    response = JsonParser.object().from(utils.getRiskCheckedBody(getDownloader().get("https://api.bilibili.com/x/web-interface/index/top/rcmd?fresh_type=3", getHeaders(getOriginalUrl()))));
-                } catch (JsonParserException e) {
-                    e.printStackTrace();
-                }
-                break;
+        final String url;
+        switch (getId() == null ? "" : getId()) {
             case "Top 100":
-                try {
-                    response = JsonParser.object().from(utils.getRiskCheckedBody(downloader.get(getUrl(), getHeaders(getOriginalUrl()))));
-                } catch (JsonParserException e) {
-                    throw new RuntimeException(e);
-                }
+                url = getUrl();
                 break;
             case "Recommended Lives":
-                try {
-                    response = JsonParser.object().from(utils.getRiskCheckedBody(downloader.get(getUrl() + "&page=1", getHeaders(getOriginalUrl()))));
-                } catch (JsonParserException e) {
-                    throw new RuntimeException(e);
-                }
+                url = getUrl() + "&page=1";
                 break;
+            case "Recommended Videos":
+            default:
+                url = "https://api.bilibili.com/x/web-interface/index/top/rcmd?fresh_type=3";
+                break;
+        }
+        try {
+            response = JsonParser.object().from(utils.getRiskCheckedBody(
+                    downloader.get(url, getHeaders(getOriginalUrl()))));
+        } catch (JsonParserException e) {
+            // Previously Recommended Videos swallowed this and then NPE'd in
+            // getInitialPage, masking the real (retryable) failure.
+            throw new ExtractionException("Could not parse Bilibili feed", e);
+        }
+        if (response != null && response.isNumber("code") && response.getLong("code") != 0) {
+            throw new ExtractionException("Bilibili feed request failed ("
+                    + response.getLong("code") + "): " + response.getString("message", ""));
         }
     }
 

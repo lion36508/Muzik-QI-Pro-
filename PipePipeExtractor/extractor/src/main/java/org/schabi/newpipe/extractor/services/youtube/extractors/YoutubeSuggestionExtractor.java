@@ -49,8 +49,11 @@ public class YoutubeSuggestionExtractor extends SuggestionExtractor {
 
     @Override
     public List<String> suggestionList(final String query) throws IOException, ExtractionException {
-        final Downloader dl = NewPipe.getDownloader();
         final List<String> suggestions = new ArrayList<>();
+        if (query == null || query.trim().isEmpty()) {
+            return suggestions;
+        }
+        final Downloader dl = NewPipe.getDownloader();
 
         final String url = "https://suggestqueries.google.com/complete/search"
                 + "?client=" + "youtube" //"firefox" for JSON, 'toolbar' for xml
@@ -62,13 +65,33 @@ public class YoutubeSuggestionExtractor extends SuggestionExtractor {
         final Map<String, List<String>> headers = new HashMap<>();
         addCookieHeader(headers);
 
-        String response = dl.get(url, headers, getExtractorLocalization()).responseBody();
-        // trim JSONP part "JP(...)"
+        final org.schabi.newpipe.extractor.downloader.Response httpResponse =
+                dl.get(url, headers, getExtractorLocalization());
+        if (httpResponse.responseCode() >= 400) {
+            throw new ExtractionException("YouTube suggestions returned HTTP "
+                    + httpResponse.responseCode());
+        }
+        String response = httpResponse.responseBody();
+        // trim JSONP part "JP(...)"; a block/error page or empty body is not JSONP
+        // and substring() on it used to throw StringIndexOutOfBoundsException.
+        if (response == null) {
+            throw new ParsingException("Could not parse json response: empty body");
+        }
+        response = response.trim();
+        if (response.length() < 4 || !response.startsWith("JP(") || !response.endsWith(")")) {
+            throw new ParsingException("Could not parse json response: not JSONP");
+        }
         response = response.substring(3, response.length() - 1);
         try {
-            final JsonArray collection = JsonParser.array().from(response).getArray(1);
+            final JsonArray parsed = JsonParser.array().from(response);
+            final JsonArray collection = parsed == null || parsed.size() < 2
+                    ? null : parsed.getArray(1);
+            if (collection == null) {
+                return suggestions;
+            }
             for (final Object suggestion : collection) {
-                if (!(suggestion instanceof JsonArray)) {
+                if (!(suggestion instanceof JsonArray)
+                        || ((JsonArray) suggestion).isEmpty()) {
                     continue;
                 }
                 final String suggestionStr = ((JsonArray) suggestion).getString(0);

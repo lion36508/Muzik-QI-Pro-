@@ -80,67 +80,106 @@ public class BillibiliStreamExtractor extends StreamExtractor {
         return dup;
     }
 
+    /** @return the range, or null if absent/malformed (caller skips that stream) */
     private static int[] parseRange(final String range) {
+        if (range == null) {
+            return null;
+        }
         final String[] parts = range.split("-");
-        return new int[]{Integer.parseInt(parts[0]), Integer.parseInt(parts[1])};
+        if (parts.length < 2) {
+            return null;
+        }
+        try {
+            return new int[]{Integer.parseInt(parts[0].trim()), Integer.parseInt(parts[1].trim())};
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static int parseFps(final String frameRate) {
         if (frameRate == null || frameRate.isEmpty()) {
             return 0;
         }
-        if (frameRate.contains("/")) {
-            final String[] parts = frameRate.split("/");
-            return (int) (Double.parseDouble(parts[0]) / Double.parseDouble(parts[1]));
+        try {
+            if (frameRate.contains("/")) {
+                final String[] parts = frameRate.split("/");
+                if (parts.length < 2) {
+                    return 0;
+                }
+                final double denominator = Double.parseDouble(parts[1]);
+                return denominator == 0 ? 0
+                        : (int) (Double.parseDouble(parts[0]) / denominator);
+            }
+            return (int) Double.parseDouble(frameRate);
+        } catch (NumberFormatException e) {
+            return 0;
         }
-        return (int) Double.parseDouble(frameRate);
+    }
+
+    private static String httpsUrl(final String url) {
+        return url == null ? "" : url.replace("http:", "https:");
     }
 
     @Override
     public String getThumbnailUrl() throws ParsingException {
+        if (watch == null) {
+            return "";
+        }
         if (getStreamType() == StreamType.LIVE_STREAM) {
             String cover = watch.getString("cover_from_user");
             if (cover == null) {
                 cover = watch.getString("cover");
             }
-            return cover.replace("http:", "https:");
+            return httpsUrl(cover);
         }
         if (isPremiumContent == 1) {
-            return watch.getString("cover").replace("http:", "https:");
+            return httpsUrl(watch.getString("cover"));
         }
-        return watch.getString("pic").replace("http:", "https:");
+        return httpsUrl(watch.getString("pic"));
     }
 
     @Override
     public String getUploaderUrl() throws ParsingException {
         if (isPremiumContent == 1) {
-            if (premiumData.getObject("up_info") == null) {
+            final JsonObject upInfo = premiumData == null ? null : premiumData.getObject("up_info");
+            if (upInfo == null) {
                 return null;
             }
-            return BilibiliChannelLinkHandlerFactory.baseUrl + premiumData.getObject("up_info").getLong("mid");
+            return BilibiliChannelLinkHandlerFactory.baseUrl + upInfo.getLong("mid");
+        }
+        if (watch == null) {
+            return null;
         }
         if (getStreamType() == StreamType.LIVE_STREAM) {
             return BilibiliChannelLinkHandlerFactory.baseUrl + watch.getLong("uid");
         }
-        return BilibiliChannelLinkHandlerFactory.baseUrl + watch.getObject("owner").getLong("mid");
+        final JsonObject owner = watch.getObject("owner");
+        return owner == null ? null
+                : BilibiliChannelLinkHandlerFactory.baseUrl + owner.getLong("mid");
     }
 
     @Override
     public String getUploaderName() throws ParsingException {
         if (isPremiumContent == 1) {
-            return Optional.ofNullable(premiumData.getObject("up_info").getString("uname")).orElse("BiliBili");
+            final JsonObject upInfo = premiumData == null ? null : premiumData.getObject("up_info");
+            final String uname = upInfo == null ? null : upInfo.getString("uname");
+            return uname == null ? "BiliBili" : uname;
+        }
+        if (watch == null) {
+            return "BiliBili";
         }
         if (getStreamType() == StreamType.LIVE_STREAM) {
             return watch.getString("uname");
         }
-        return watch.getObject("owner").getString("name");
+        final JsonObject owner = watch.getObject("owner");
+        return owner == null ? "BiliBili" : owner.getString("name");
     }
 
     @Nonnull
     @Override
     public List<StaffInfoItem> getStaffs() {
-        JsonArray staffs = watch.getArray("staff");
-        if (!staffs.isEmpty()) {
+        JsonArray staffs = watch == null ? null : watch.getArray("staff");
+        if (staffs != null && !staffs.isEmpty()) {
             return staffs.stream()
                     .map(item -> {
                         JsonObject staff = (JsonObject) item;
@@ -160,38 +199,63 @@ public class BillibiliStreamExtractor extends StreamExtractor {
     @Nonnull
     @Override
     public Map<String, String> getStats() {
-        JsonObject stat = watch.getObject("stat");
+        JsonObject stat = watch == null ? null : watch.getObject("stat");
+        if (stat == null) {
+            return Collections.emptyMap();
+        }
         return stat.entrySet().stream()
                 .collect(
                         Collectors.toMap(
                                 Map.Entry::getKey,
-                                entry -> entry.getValue().toString()
+                                entry -> String.valueOf(entry.getValue())
                         )
                 );
     }
 
+    private static JsonArray backupUrls(final JsonObject streamObject) {
+        final JsonArray backupUrl = streamObject.getArray("backup_url");
+        if (backupUrl != null && !backupUrl.isEmpty()) {
+            return backupUrl;
+        }
+        return streamObject.getArray("backupUrl");
+    }
+
     public List<AudioStream> getAudioStreams() throws IOException, ExtractionException {
-        if (getStreamType() == StreamType.LIVE_STREAM && !isRoundPlay) {
-            return null;
-        }
-        JsonArray audioObjects = new JsonArray(dataObject.getArray("audio"));
-        if (dataObject.getObject("dolby").getArray("audio").size() != 0) {
-            audioObjects.addAll(0, dataObject.getObject("dolby").getArray("audio"));
-        }
-        if (dataObject.getObject("flac").getObject("audio").size() != 0) {
-            audioObjects.add(0, dataObject.getObject("flac").getObject("audio"));
-        }
         ArrayList<AudioStream> audioStreamsForDownloader = new ArrayList<>();
+        if ((getStreamType() == StreamType.LIVE_STREAM && !isRoundPlay) || dataObject == null) {
+            return audioStreamsForDownloader;
+        }
+        final JsonArray audio = dataObject.getArray("audio");
+        JsonArray audioObjects = audio == null ? new JsonArray() : new JsonArray(audio);
+        final JsonObject dolby = dataObject.getObject("dolby");
+        final JsonArray dolbyAudio = dolby == null ? null : dolby.getArray("audio");
+        if (dolbyAudio != null && !dolbyAudio.isEmpty()) {
+            audioObjects.addAll(0, dolbyAudio);
+        }
+        final JsonObject flac = dataObject.getObject("flac");
+        final JsonObject flacAudio = flac == null ? null : flac.getObject("audio");
+        if (flacAudio != null && !flacAudio.isEmpty()) {
+            audioObjects.add(0, flacAudio);
+        }
         for (int i = 0; i < audioObjects.size(); i++) {
             JsonObject audioObject = audioObjects.getObject(i);
+            if (audioObject == null) {
+                continue;
+            }
             JsonObject segmentBase = audioObject.getObject("SegmentBase");
+            if (segmentBase == null) {
+                continue;
+            }
             int[] initialization = parseRange(segmentBase.getString("Initialization"));
             int[] indexRange = parseRange(segmentBase.getString("indexRange"));
+            if (initialization == null || indexRange == null) {
+                continue;
+            }
+            final String codecs = audioObject.getString("codecs");
             audioStreamsForDownloader.add(new AudioStream.Builder().setId("bilibili-" + bvid + "-audio")
                     .setContent(pickStableStreamUrl(audioObject.getString("base_url"),
-                            audioObject.getArray("backup_url").isEmpty()
-                                    ? audioObject.getArray("backupUrl")
-                                    : audioObject.getArray("backup_url")), true).setCodec(audioObject.getString("codecs").split("\\.")[0])
+                            backupUrls(audioObject)), true)
+                    .setCodec(codecs == null ? "" : codecs.split("\\.")[0])
                     .setBitrate(audioObject.getInt("bandwidth"))
                     .setAverageBitrate(audioObject.getInt("bandwidth") / 1000)
                     .setInitStart(initialization[0]).setInitEnd(initialization[1])
@@ -209,21 +273,22 @@ public class BillibiliStreamExtractor extends StreamExtractor {
     @Override
     public List<VideoStream> getVideoStreams() throws IOException, ExtractionException {
         if (isRoundPlay || getStreamType() != StreamType.LIVE_STREAM) {
-            if (dataArray.size() > 0) {
-                final List<VideoStream> videoStreams = new ArrayList<>();
+            final List<VideoStream> videoStreams = new ArrayList<>();
+            if (dataArray != null) {
                 for (int j = 0; j < dataArray.size(); j++) {
-                    String resolution = BilibiliService.getResolution(dataArray.getObject(j).getInt("id"));
-                    videoStreams.add(new VideoStream.Builder().setContent(pickStableStreamUrl(dataArray.getObject(j).getString("base_url"),
-                                    dataArray.getObject(j).getArray("backup_url").isEmpty()
-                                            ? dataArray.getObject(j).getArray("backupUrl")
-                                            : dataArray.getObject(j).getArray("backup_url")), true)
-                            .setId("bilibili-" + watch.getLong("cid"))
+                    final JsonObject entry = dataArray.getObject(j);
+                    if (entry == null) {
+                        continue;
+                    }
+                    String resolution = BilibiliService.getResolution(entry.getInt("id"));
+                    videoStreams.add(new VideoStream.Builder().setContent(pickStableStreamUrl(entry.getString("base_url"),
+                                    backupUrls(entry)), true)
+                            .setId("bilibili-" + (watch == null ? cid : watch.getLong("cid")))
                             .setIsVideoOnly(false).setResolution(resolution)
                             .setDeliveryMethod(DeliveryMethod.PROGRESSIVE_HTTP).build());
                 }
-                return videoStreams;
             }
-            return null;
+            return videoStreams;
         }
         final List<VideoStream> videoStreams = new ArrayList<>();
         final String streamUrl = !liveUrl.isEmpty() ? liveUrl : liveHlsMasterUrl;
@@ -250,7 +315,7 @@ public class BillibiliStreamExtractor extends StreamExtractor {
      * the legacy {@code room/v1/Room/playUrl} endpoint, whose {@code durl} array only ever held
      * CDN mirrors of one quality.</p>
      */
-    private void fetchLivePlaybackUrls() throws AntiBotException {
+    private void fetchLivePlaybackUrls() throws IOException, AntiBotException {
         try {
             final String response = utils.getRiskCheckedBody(getDownloader().get(
                     "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo"
@@ -283,7 +348,9 @@ public class BillibiliStreamExtractor extends StreamExtractor {
                     }
                 }
             }
-        } catch (final AntiBotException e) {
+        } catch (final IOException e) {
+            // Network/risk-control failure: surface it so the caller can retry
+            // instead of opening a player with no playable URL.
             throw e;
         } catch (final Exception e) {
             // a room may publish neither ladder at the moment: extraction then surfaces
@@ -322,11 +389,15 @@ public class BillibiliStreamExtractor extends StreamExtractor {
         try {
             final String baseUrl = codec.getString("base_url");
             final JsonArray urlInfo = codec.getArray("url_info");
-            if (baseUrl.isEmpty() || urlInfo.isEmpty()) {
+            if (baseUrl == null || baseUrl.isEmpty() || urlInfo == null || urlInfo.isEmpty()) {
                 return "";
             }
             final JsonObject mirror = urlInfo.getObject(0);
-            return mirror.getString("host") + baseUrl + mirror.getString("extra");
+            if (mirror == null || mirror.getString("host") == null) {
+                return "";
+            }
+            final String extra = mirror.getString("extra");
+            return mirror.getString("host") + baseUrl + (extra == null ? "" : extra);
         } catch (final Exception e) {
             return "";
         }
@@ -342,28 +413,48 @@ public class BillibiliStreamExtractor extends StreamExtractor {
     }
 
     public void buildStreams() throws ExtractionException {
-        if (dataObject.getArray("audio").size() == 0) {
-            dataArray = dataObject.getArray("video");
+        if (dataObject == null) {
+            throw new ParsingException("Missing Bilibili stream data");
+        }
+        final JsonArray audio = dataObject.getArray("audio");
+        if (audio == null || audio.isEmpty()) {
+            final JsonArray video = dataObject.getArray("video");
+            dataArray = video == null ? new JsonArray() : video;
             return;
         }
         buildVideoOnlyStreamsArray();
     }
 
     public void buildVideoOnlyStreamsArray() throws ExtractionException {
-        if (getStreamType() == StreamType.LIVE_STREAM && !isRoundPlay) {
+        if ((getStreamType() == StreamType.LIVE_STREAM && !isRoundPlay) || dataObject == null) {
             return;
         }
+        // Re-fetch/retry must replace, not duplicate, the stream list.
+        videoOnlyStreams.clear();
         JsonArray videoArray = dataObject.getArray("video");
+        if (videoArray == null) {
+            return;
+        }
         for (int i = 0; i < videoArray.size(); i++) {
             JsonObject object = videoArray.getObject(i);
+            if (object == null) {
+                continue;
+            }
             int code = object.getInt("id");
             String resolution = BilibiliService.getResolution(code);
             JsonObject segmentBase = object.getObject("SegmentBase");
+            if (segmentBase == null) {
+                continue;
+            }
             int[] initialization = parseRange(segmentBase.getString("Initialization"));
             int[] indexRange = parseRange(segmentBase.getString("indexRange"));
-            JsonArray backupUrls = object.getArray("backupUrl").isEmpty()
-                    ? object.getArray("backup_url")
-                    : object.getArray("backupUrl");
+            if (initialization == null || indexRange == null) {
+                continue;
+            }
+            JsonArray backupUrls = object.getArray("backupUrl");
+            if (backupUrls == null || backupUrls.isEmpty()) {
+                backupUrls = object.getArray("backup_url");
+            }
             videoOnlyStreams.add(new VideoStream.Builder().setContent(pickStableStreamUrl(object.getString("baseUrl"), backupUrls), true)
                     .setMediaFormat(MediaFormat.MPEG_4).setId("bilibili-" + bvid + "-video").setCodec(object.getString("codecs"))
                     .setBitrate(object.getInt("bandwidth"))
@@ -502,14 +593,18 @@ public class BillibiliStreamExtractor extends StreamExtractor {
 
             try {
                 premiumData = JsonParser.object().from(response).getObject("result");
-                relatedPaidItems = premiumData
-                        .getArray("episodes");
+                relatedPaidItems = premiumData == null ? null
+                        : premiumData.getArray("episodes");
+                if (relatedPaidItems == null || relatedPaidItems.isEmpty()) {
+                    throw new ExtractionException("Bilibili season has no episodes");
+                }
                 if (type == 0) {
                     watch = relatedPaidItems.getObject(0);
                 } else {
                     for (int i = 0; i < relatedPaidItems.size(); i++) {
                         JsonObject temp = relatedPaidItems.getObject(i);
-                        if (temp.getString("share_url").endsWith(getId())) {
+                        final String shareUrl = temp == null ? null : temp.getString("share_url");
+                        if (shareUrl != null && shareUrl.endsWith(getId())) {
                             watch = temp;
                             break;
                         }
@@ -518,14 +613,18 @@ public class BillibiliStreamExtractor extends StreamExtractor {
                         throw new ExtractionException("Not found id in series data");
                     }
                 }
+                if (watch == null) {
+                    throw new ExtractionException("Bilibili season episode missing");
+                }
                 bvid = watch.getString("bvid");
                 cid = watch.getLong("cid");
                 watchDataCache.setCid(getId(), cid);
                 watchDataCache.setBvid(getId(), bvid);
                 duration = watch.getInt("duration") / 1000;
-                isPaid = watch.getObject("rights").getInt("pay");
+                final JsonObject rights = watch.getObject("rights");
+                isPaid = rights == null ? 0 : rights.getInt("pay");
             } catch (JsonParserException e) {
-                e.printStackTrace();
+                throw new ParsingException("Could not parse Bilibili season information", e);
             }
         } else {
             bvid = utils.getPureBV(getId());
@@ -542,37 +641,51 @@ public class BillibiliStreamExtractor extends StreamExtractor {
             watch = parseVideoMetadata(response);
 
             page = BilibiliStreamPageParser.pageForUrl(watch, getLinkHandler().getUrl());
+            if (page == null) {
+                throw new ParsingException("BiliBili video page missing");
+            }
             cid = page.getLong("cid");
             watchDataCache.setCid(getId(), cid);
             watchDataCache.setBvid(getId(), bvid);
             duration = page.getInt("duration");
-            isPaid = watch.getObject("rights").getInt("pay");
+            final JsonObject rights = watch.getObject("rights");
+            isPaid = rights == null ? 0 : rights.getInt("pay");
         }
 
         // step 1.5: other requests, should start early to improve speed
+        // A failed side request keeps the empty default instead of assigning
+        // null (which crashed getTags/getPartitions/getRelatedItems later).
         tagCall = downloader.getAsync(FETCH_TAGS_URL + utils.getPureBV(getId()), getHeaders(getOriginalUrl()), response1 -> {
             try {
-                tagData = JsonParser.object().from(response1.responseBody()).getArray("data");
-            } catch (JsonParserException e) {
-                e.printStackTrace();
+                final JsonArray data = JsonParser.object().from(response1.responseBody()).getArray("data");
+                if (data != null) {
+                    tagData = data;
+                }
+            } catch (Exception ignored) {
             }
         });
         if (isPremiumContent != 1) {
             partitionCall = downloader.getAsync(GET_PARTITION_URL + bvid, getHeaders(getOriginalUrl()), response1 -> {
                 try {
-                    partitionData = JsonParser.object().from(response1.responseBody()).getArray("data");
-                } catch (JsonParserException e) {
-                    e.printStackTrace();
+                    final JsonArray data = JsonParser.object().from(response1.responseBody()).getArray("data");
+                    if (data != null) {
+                        partitionData = data;
+                    }
+                } catch (Exception ignored) {
                 }
             });
             relatedCall = downloader.getAsync(GET_RELATED_URL + bvid, getHeaders(getOriginalUrl()), response1 -> {
                 try {
-                    relatedData = JsonParser.object().from(response1.responseBody()).getArray("data");
-                } catch (JsonParserException e) {
-                    e.printStackTrace();
+                    final JsonArray data = JsonParser.object().from(response1.responseBody()).getArray("data");
+                    if (data != null) {
+                        relatedData = data;
+                    }
+                } catch (Exception ignored) {
                 }
             });
-            if (getLoggedHeadersOrNull(getOriginalUrl(), "ai_subtitle") != null) {
+            final Map<String, List<String>> subtitleHeaders =
+                    getLoggedHeadersOrNull(getOriginalUrl(), "ai_subtitle");
+            if (subtitleHeaders != null) {
                 LinkedHashMap<String, String> params = new LinkedHashMap<>();
                 params.put("aid", String.valueOf(utils.bv2av(bvid)));
                 params.put("cid", String.valueOf(cid));
@@ -581,11 +694,15 @@ public class BillibiliStreamExtractor extends StreamExtractor {
                 params.putAll(getDmImgParams());
                 subtitleCall = downloader.getAsync(
                         getWbiResult(GET_SUBTITLE_META_URL, params),
-                        getLoggedHeadersOrNull(getOriginalUrl(), "ai_subtitle"), response1 -> {
+                        subtitleHeaders, response1 -> {
                             try {
-                                subtitleData = JsonParser.object().from(response1.responseBody()).getObject("data").getObject("subtitle").getArray("subtitles");
-                            } catch (JsonParserException e) {
-                                e.printStackTrace();
+                                final JsonObject data = JsonParser.object().from(response1.responseBody()).getObject("data");
+                                final JsonObject subtitle = data == null ? null : data.getObject("subtitle");
+                                final JsonArray subtitles = subtitle == null ? null : subtitle.getArray("subtitles");
+                                if (subtitles != null) {
+                                    subtitleData = subtitles;
+                                }
+                            } catch (Exception ignored) {
                             }
                         }
                 );
@@ -606,7 +723,8 @@ public class BillibiliStreamExtractor extends StreamExtractor {
         params.put("fourk", "1");
 
         Map<String, List<String>> headers = getHeaders(getOriginalUrl());
-        if (ServiceList.BiliBili.hasTokens() && ServiceList.BiliBili.getCookieFunctions().contains("high_res")) {
+        if (ServiceList.BiliBili.hasTokens() && ServiceList.BiliBili.getCookieFunctions() != null
+                && ServiceList.BiliBili.getCookieFunctions().contains("high_res")) {
             headers.put("Cookie", Collections.singletonList(ServiceList.BiliBili.getTokens()));
         } else {
             if (isPremiumContent != 1) {
@@ -630,9 +748,15 @@ public class BillibiliStreamExtractor extends StreamExtractor {
         try {
             playData = JsonParser.object().from(response);
             checkVideoResponse(playData);
-            JsonObject dataParentObject = (isPremiumContent == 1 ? playData.getObject("result").getObject("video_info") : playData.getObject("data"));
+            final JsonObject resultObject = isPremiumContent == 1 ? playData.getObject("result") : null;
+            JsonObject dataParentObject = isPremiumContent == 1
+                    ? (resultObject == null ? null : resultObject.getObject("video_info"))
+                    : playData.getObject("data");
+            if (dataParentObject == null) {
+                throw new ParsingException("Missing Bilibili stream data");
+            }
             dataObject = dataParentObject.getObject("dash");
-            if (dataObject.size() == 0) {
+            if (dataObject == null || dataObject.size() == 0) {
                 // Risk control answers code 0 with only a captcha voucher and no stream.
                 if (!dataParentObject.getString("v_voucher", "").isEmpty()) {
                     throw new AntiBotException(ServiceList.BiliBili.getServiceId(),
@@ -643,11 +767,13 @@ public class BillibiliStreamExtractor extends StreamExtractor {
             } else {
                 buildStreams();
             }
-            if (isPaid == 1 && videoOnlyStreams.isEmpty() && dataObject.getArray("audio").isEmpty()) {
+            final JsonArray audio = dataObject.getArray("audio");
+            if (isPaid == 1 && videoOnlyStreams.isEmpty() && (audio == null || audio.isEmpty())) {
                 throw new PaidContentException("Paid content");
             }
         } catch (JsonParserException e) {
-            e.printStackTrace();
+            // Swallowing this reported success with no streams and no retry.
+            throw new ParsingException("Could not parse Bilibili stream data", e);
         }
     }
 
@@ -657,12 +783,18 @@ public class BillibiliStreamExtractor extends StreamExtractor {
         if (isRoundPlay) {
             return getUploaderName() + "的投稿视频轮播";
         }
+        if (watch == null) {
+            return "";
+        }
         String title = isPremiumContent == 1 ? watch.getString("share_copy") : watch.getString("title");
 
-        if (getStreamType() != StreamType.LIVE_STREAM && isPremiumContent != 1 && watch.getArray("pages").size() > 1) {
+        final JsonArray pages = watch.getArray("pages");
+        if (getStreamType() != StreamType.LIVE_STREAM && isPremiumContent != 1
+                && pages != null && pages.size() > 1 && page != null) {
             title = "P" + page.getInt("page") + " " + page.getString("part") + " | " + title;
         }
-        return StringEscapeUtils.unescapeHtml4(title);
+        final String unescaped = StringEscapeUtils.unescapeHtml4(title);
+        return unescaped == null ? "" : unescaped;
     }
 
     @Override
@@ -677,42 +809,49 @@ public class BillibiliStreamExtractor extends StreamExtractor {
     @Override
     public String getUploaderAvatarUrl() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
+            if (watch == null) {
+                return "";
+            }
             final String face = watch.getString("face");
-            return (face == null ? watch.getString("cover") : face).replace("http:", "https:");
+            return httpsUrl(face == null ? watch.getString("cover") : face);
         }
         if (isPremiumContent == 1) {
-            try {
-                return premiumData.getObject("up_info").getString("avatar").replace("http:", "https:");
-            } catch (Exception e) {
-                return "https://i2.hdslb.com/bfs/face/0c84b9f4ad546d3f20324809d45fc439a2a8ddab.jpg@240w_240h_1c_1s.webp";
-            }
-
+            final JsonObject upInfo = premiumData == null ? null : premiumData.getObject("up_info");
+            final String avatar = upInfo == null ? null : upInfo.getString("avatar");
+            return avatar == null
+                    ? "https://i2.hdslb.com/bfs/face/0c84b9f4ad546d3f20324809d45fc439a2a8ddab.jpg@240w_240h_1c_1s.webp"
+                    : httpsUrl(avatar);
         }
-        return watch.getObject("owner").getString("face").replace("http:", "https:");
+        final JsonObject owner = watch == null ? null : watch.getObject("owner");
+        return owner == null ? "" : httpsUrl(owner.getString("face"));
     }
 
     @Nonnull
     @Override
     public Description getDescription() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            return null;
+            return new Description("", Description.PLAIN_TEXT);
         }
         if (isPremiumContent == 1) {
-            return new Description(premiumData.getString("evaluate"), Description.PLAIN_TEXT);
+            final String evaluate = premiumData == null ? null : premiumData.getString("evaluate");
+            return new Description(evaluate == null ? "" : evaluate, Description.PLAIN_TEXT);
         }
-        return new Description(watch.getString("desc"), Description.PLAIN_TEXT);
+        final String desc = watch == null ? null : watch.getString("desc");
+        return new Description(desc == null ? "" : desc, Description.PLAIN_TEXT);
     }
 
 
     @Override
     public long getViewCount() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            return watch.getLong("online");
+            return watch == null ? -1 : watch.getLong("online");
         }
         if (isPremiumContent == 1) {
-            return premiumData.getObject("stat").getLong("views");
+            final JsonObject stat = premiumData == null ? null : premiumData.getObject("stat");
+            return stat == null ? -1 : stat.getLong("views");
         }
-        return watch.getObject("stat").getLong("view");
+        final JsonObject stat = watch == null ? null : watch.getObject("stat");
+        return stat == null ? -1 : stat.getLong("view");
     }
 
     @Override
@@ -721,9 +860,11 @@ public class BillibiliStreamExtractor extends StreamExtractor {
             return -1;
         }
         if (isPremiumContent == 1) {
-            return premiumData.getObject("stat").getLong("likes");
+            final JsonObject stat = premiumData == null ? null : premiumData.getObject("stat");
+            return stat == null ? -1 : stat.getLong("likes");
         }
-        return watch.getObject("stat").getLong("like");
+        final JsonObject stat = watch == null ? null : watch.getObject("stat");
+        return stat == null ? -1 : stat.getLong("like");
     }
 
     @Nonnull
@@ -732,10 +873,23 @@ public class BillibiliStreamExtractor extends StreamExtractor {
         waitForCall(tagCall);
         List<String> tags = new ArrayList<>();
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            tags = Arrays.asList((watch.getString("tag_name") + "," + watch.getString("tags")).split(","));
-        } else {
+            if (watch != null) {
+                final String tagName = watch.getString("tag_name");
+                final String tagList = watch.getString("tags");
+                if (tagName != null && !tagName.isEmpty()) {
+                    tags.add(tagName);
+                }
+                if (tagList != null && !tagList.isEmpty()) {
+                    tags.addAll(Arrays.asList(tagList.split(",")));
+                }
+            }
+        } else if (tagData != null) {
             for (int i = 0; i < tagData.size(); i++) {
-                tags.add(tagData.getObject(i).getString("tag_name"));
+                final JsonObject tag = tagData.getObject(i);
+                final String tagName = tag == null ? null : tag.getString("tag_name");
+                if (tagName != null) {
+                    tags.add(tagName);
+                }
             }
         }
         return tags;
@@ -745,27 +899,38 @@ public class BillibiliStreamExtractor extends StreamExtractor {
     public InfoItemsCollector<? extends InfoItem, ? extends InfoItemExtractor> getRelatedItems() throws ParsingException {
         InfoItemsCollector<InfoItem, InfoItemExtractor> collector = new MultiInfoItemsCollector(getServiceId());
         if (isPremiumContent == 1) {
-            final JsonObject upInfo = premiumData.getObject("up_info");
+            final JsonObject upInfo = premiumData == null ? null : premiumData.getObject("up_info");
             final String uploaderId = upInfo == null ? null : String.valueOf(upInfo.getLong("mid"));
-            for (int i = 0; i < relatedPaidItems.size(); i++) {
-                collector.commit(new BilibiliPremiumContentInfoItemExtractor(relatedPaidItems.getObject(i), uploaderId));
+            if (relatedPaidItems != null) {
+                for (int i = 0; i < relatedPaidItems.size(); i++) {
+                    final JsonObject item = relatedPaidItems.getObject(i);
+                    if (item != null) {
+                        collector.commit(new BilibiliPremiumContentInfoItemExtractor(item, uploaderId));
+                    }
+                }
             }
             return collector;
         }
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            if (isRoundPlay) {
+            if (isRoundPlay && watch != null) {
                 collector.commit(new BilibiliSameContentInfoItemExtractor(getUploaderName() + "的投稿视频轮播",
                         getUrl() + "?timestamp=" + nextTimestamp, getThumbnailUrl()
                         , getUploaderName(), String.valueOf(watch.getLong("uid")), getViewCount()));
-                return collector;
             }
-            return null;
+            return collector;
         }
         waitForCall(relatedCall);
         try {
             addCollectionPlaylistItems(collector);
+            if (relatedData == null || watch == null) {
+                return collector;
+            }
             for (int i = 0; i < relatedData.size(); i++) {
-                collector.commit(new BilibiliRelatedInfoItemExtractor(relatedData.getObject(i)));
+                final JsonObject relatedItem = relatedData.getObject(i);
+                if (relatedItem == null) {
+                    continue;
+                }
+                collector.commit(new BilibiliRelatedInfoItemExtractor(relatedItem));
                 if (i == 0 && partitions > 1) {
                     collector.commit(new BilibiliPlaylistInfoItemExtractor(watch.getString("title"),
                             GET_PARTITION_URL
@@ -781,7 +946,8 @@ public class BillibiliStreamExtractor extends StreamExtractor {
                                     + "&uploaderUrl="
                                     + formatParamWithPercentSpace(getUploaderUrl()),
                             getThumbnailUrl(), getUploaderName(),
-                            String.valueOf(watch.getObject("owner").getLong("mid")), partitions));
+                            String.valueOf(watch.getObject("owner") == null ? -1
+                                    : watch.getObject("owner").getLong("mid")), partitions));
                 }
             }
             if (ServiceList.BiliBili.getFilterTypes().contains("related_item")) {
@@ -797,6 +963,9 @@ public class BillibiliStreamExtractor extends StreamExtractor {
     private void addCollectionPlaylistItems(
             final InfoItemsCollector<InfoItem, InfoItemExtractor> collector)
             throws ParsingException {
+        if (watch == null) {
+            return;
+        }
         final JsonObject season = watch.getObject("ugc_season");
         if (season == null) {
             return;
@@ -829,7 +998,7 @@ public class BillibiliStreamExtractor extends StreamExtractor {
     @SuppressWarnings("SimpleDateFormat")
     @Override
     public String getTextualUploadDate() throws ParsingException {
-        if (getStreamType().equals(StreamType.LIVE_STREAM)) {
+        if (getStreamType().equals(StreamType.LIVE_STREAM) || watch == null) {
             return null;
         }
         if (isPremiumContent == 1) {
@@ -840,11 +1009,12 @@ public class BillibiliStreamExtractor extends StreamExtractor {
 
     @Override
     public DateWrapper getUploadDate() throws ParsingException {
-        if (getStreamType().equals(StreamType.LIVE_STREAM)) {
+        final String textualDate = getTextualUploadDate();
+        if (textualDate == null) {
             return null;
         }
         return new DateWrapper(LocalDateTime.parse(
-                Objects.requireNonNull(getTextualUploadDate()), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).atOffset(ZoneOffset.ofHours(+8)));
+                textualDate, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).atOffset(ZoneOffset.ofHours(+8)));
     }
 
     @Nonnull
@@ -856,21 +1026,36 @@ public class BillibiliStreamExtractor extends StreamExtractor {
         }
         waitForCall(subtitleCall);
         List<SubtitlesStream> subtitlesToReturn = new ArrayList<>();
+        if (subtitleData == null) {
+            return subtitlesToReturn;
+        }
         for (int i = 0; i < subtitleData.size(); i++) {
             JsonObject subtitlesStream = subtitleData.getObject(i);
+            if (subtitlesStream == null) {
+                continue;
+            }
+            final String subtitleUrl = subtitlesStream.getString("subtitle_url");
+            if (subtitleUrl == null || subtitleUrl.isEmpty()) {
+                continue;
+            }
+            // API returns protocol-relative (//host/...) or absolute URLs;
+            // prefixing "https:" unconditionally broke the absolute form.
+            final String normalizedUrl = subtitleUrl.startsWith("//")
+                    ? "https:" + subtitleUrl
+                    : subtitleUrl.replace("http:", "https:");
             String bccResult = getDownloader()
-                    .get("https:" + subtitlesStream
-                            .getString("subtitle_url")
-                            .replace("http:", "https:"), getHeaders(getOriginalUrl())).responseBody();
+                    .get(normalizedUrl, getHeaders(getOriginalUrl())).responseBody();
             try {
+                final String language = subtitlesStream.getString("lan");
                 subtitlesToReturn.add(new SubtitlesStream.Builder()
                         .setContent(utils.bcc2srt(JsonParser.object().from(bccResult)), false)
                         .setMediaFormat(MediaFormat.SRT)
-                        .setLanguageCode(subtitlesStream.getString("lan").replace("ai-", ""))
+                        .setLanguageCode(language == null ? "" : language.replace("ai-", ""))
                         .setAutoGenerated(subtitlesStream.getInt("ai_status") != 0)
                         .build());
             } catch (JsonParserException e) {
-                throw new RuntimeException(e);
+                // Skip the broken track, keep the others.
+                continue;
             }
         }
         return subtitlesToReturn;
@@ -903,7 +1088,7 @@ public class BillibiliStreamExtractor extends StreamExtractor {
 
     @Override
     public long getStartAt() throws ParsingException {
-        if (getStreamType() == StreamType.LIVE_STREAM && !isRoundPlay) {
+        if (getStreamType() == StreamType.LIVE_STREAM && !isRoundPlay && watch != null) {
             return watch.getLong("live_time") * 1000;
         }
         return -1;
@@ -914,11 +1099,20 @@ public class BillibiliStreamExtractor extends StreamExtractor {
         InfoItemsCollector<StreamInfoItem, StreamInfoItemExtractor> collector = new StreamInfoItemsCollector(getServiceId());
         try {
             waitForCall(partitionCall);
+            if (partitionData == null) {
+                partitions = 0;
+                return collector;
+            }
             partitions = partitionData.size();
             for (int i = 0; i < partitionData.size(); i++) {
+                final JsonObject partition = partitionData.getObject(i);
+                if (partition == null) {
+                    continue;
+                }
                 collector.commit(
                         new BilibiliRelatedInfoItemExtractor(
-                                partitionData.getObject(i), bvid, getThumbnailUrl(), String.valueOf(i + 1), getUploaderName(), watch.getLong("pubdate")));
+                                partition, bvid, getThumbnailUrl(), String.valueOf(i + 1), getUploaderName(),
+                                watch == null ? null : watch.getLong("pubdate")));
             }
         } catch (ParsingException e) {
             e.printStackTrace();
@@ -927,12 +1121,15 @@ public class BillibiliStreamExtractor extends StreamExtractor {
     }
 
     private void waitForCall(CancellableCall call) {
-        long startTime = System.nanoTime();
-        do {
-            if (call == null || call.isFinished()) {
-                return;
-            }
-        } while (TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startTime) <= 2);
+        if (call == null) {
+            return;
+        }
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (!call.isFinished() && System.nanoTime() < deadline) {
+            // Yield instead of a pure spin (which pins a core and starves the
+            // very request being waited on); no sleep, so no added latency.
+            Thread.yield();
+        }
     }
 
     @Nonnull
@@ -992,10 +1189,16 @@ public class BillibiliStreamExtractor extends StreamExtractor {
             List<String> urls = new ArrayList<>();
             for (int i = 0; i < imageUrls.size(); i++) {
                 String url = imageUrls.getString(i);
+                if (url == null || url.isEmpty()) {
+                    continue;
+                }
                 if (url.startsWith("//")) {
                     url = "https:" + url;
                 }
                 urls.add(url);
+            }
+            if (urls.isEmpty()) {
+                return Collections.emptyList();
             }
 
             List<Frameset> result = new ArrayList<>();

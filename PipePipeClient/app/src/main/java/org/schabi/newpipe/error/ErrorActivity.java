@@ -26,6 +26,7 @@ import org.schabi.newpipe.databinding.ActivityErrorBinding;
 import org.schabi.newpipe.extractor.downloader.Downloader;
 import org.schabi.newpipe.extractor.plugin.PluginManifest;
 import org.schabi.newpipe.plugin.PluginManager;
+import org.schabi.newpipe.security.CrashReporter;
 import org.schabi.newpipe.util.ErrorMatcher;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.ThemeHelper;
@@ -126,6 +127,10 @@ public class ErrorActivity extends AppCompatActivity {
 
         // important add guru meditation
         addGuruMeditation();
+        // Auto-send this error report to the developer server (consent-gated,
+        // anonymous, auto-deleted after 24h) so the problem can be fixed.
+        CrashReporter.INSTANCE.reportErrorText(this, errorInfo.getMessage(this),
+                formErrorText(errorInfo.getStackTraces()));
         currentTimeStamp = CURRENT_TIMESTAMP_FORMATTER.format(LocalDateTime.now());
 
         activityErrorBinding.errorReportCopyButton.setOnClickListener(v ->

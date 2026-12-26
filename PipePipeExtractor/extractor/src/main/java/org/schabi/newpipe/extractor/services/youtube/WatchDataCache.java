@@ -14,7 +14,7 @@ public class WatchDataCache {
     public String lastCurrentUrl;
     // use the url to instance the extractor, then save the current data to lasts
     public void init(String url){
-        if(url.equals(currentUrl)){
+        if (url == null || url.equals(currentUrl)) {
             return ;
         }
         lastStreamType = streamType;

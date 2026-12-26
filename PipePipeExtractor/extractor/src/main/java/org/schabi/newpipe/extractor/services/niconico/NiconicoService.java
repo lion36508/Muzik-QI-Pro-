@@ -147,7 +147,8 @@ public class NiconicoService extends StreamingService {
         headers.put("Referer", Collections.singletonList("https://www.nicovideo.jp/"));
         headers.put("Content-Type", Collections.singletonList("application/json"));
         headers.put("X-Request-With", Collections.singletonList("https://www.nicovideo.jp"));
-        headers.put("X-Access-Right-Key", Collections.singletonList(accessKey));
+        headers.put("X-Access-Right-Key",
+                Collections.singletonList(accessKey == null ? "" : accessKey));
         headers.put("X-Frontend-Id", Collections.singletonList("6"));
         headers.put("X-Frontend-Version", Collections.singletonList("0"));
         headers.put("Origin", Collections.singletonList("https://www.nicovideo.jp"));
@@ -195,7 +196,7 @@ public class NiconicoService extends StreamingService {
         headers.put("Sec-Fetch-Mode", Collections.singletonList("cors"));
         headers.put("Sec-Fetch-Site", Collections.singletonList("same-site"));
         headers.put("Sec-GPC", Collections.singletonList("1"));
-        headers.put("Cookie", Collections.singletonList(cookie));
+        headers.put("Cookie", Collections.singletonList(cookie == null ? "" : cookie));
         return headers;
     }
 
@@ -281,6 +282,9 @@ public class NiconicoService extends StreamingService {
     @Override
     public PlaylistExtractor getPlaylistExtractor(final ListLinkHandler linkHandler)
             throws ExtractionException {
+        if (linkHandler == null || linkHandler.getUrl() == null) {
+            throw new ExtractionException("Missing playlist URL");
+        }
         if(linkHandler.getUrl().contains("/series/")){
             return new NiconicoSeriesExtractor(this, linkHandler);
         }
@@ -302,21 +306,15 @@ public class NiconicoService extends StreamingService {
                 getCommentsCache());
     }
 
-    private NiconicoCommentsCache commentsCache = null;
+    private final NiconicoCommentsCache commentsCache = new NiconicoCommentsCache();
 
     private NiconicoCommentsCache getCommentsCache() {
-        if (commentsCache == null) {
-            commentsCache = new NiconicoCommentsCache();
-        }
         return commentsCache;
     }
 
-    private NiconicoWatchDataCache watchDataCache;
+    private final NiconicoWatchDataCache watchDataCache = new NiconicoWatchDataCache();
 
     private NiconicoWatchDataCache getWatchDataCache() {
-        if (watchDataCache == null) {
-            watchDataCache = new NiconicoWatchDataCache();
-        }
         return watchDataCache;
     }
 

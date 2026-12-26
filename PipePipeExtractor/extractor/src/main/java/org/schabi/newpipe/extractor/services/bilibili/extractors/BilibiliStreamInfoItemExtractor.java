@@ -35,21 +35,33 @@ public class BilibiliStreamInfoItemExtractor implements StreamInfoItemExtractor 
 
     @Override
     public String getName() throws ParsingException {
-        return StringEscapeUtils.unescapeHtml4(
-                item.getString("title")
-                        .replace("<em class=\"keyword\">", "")
+        final String title = item == null ? null : item.getString("title");
+        if (title == null) {
+            return "";
+        }
+        final String unescaped = StringEscapeUtils.unescapeHtml4(
+                title.replace("<em class=\"keyword\">", "")
                         .replace("</em>", ""));
+        return unescaped == null ? "" : unescaped;
     }
 
     @Override
     public String getUrl() throws ParsingException {
+        final String arcurl = item == null ? null : item.getString("arcurl");
+        if (arcurl == null || arcurl.isEmpty()) {
+            return "";
+        }
         BilibiliStreamLinkHandlerFactory factory = new BilibiliStreamLinkHandlerFactory();
-        return factory.getUrl(factory.getId(item.getString("arcurl")));
+        return factory.getUrl(factory.getId(arcurl));
     }
 
     @Override
     public String getThumbnailUrl() throws ParsingException {
-        return "https:" + item.getString("pic");
+        final String pic = item == null ? null : item.getString("pic");
+        if (pic == null || pic.isEmpty()) {
+            return "";
+        }
+        return pic.startsWith("//") ? "https:" + pic : pic.replace("http:", "https:");
     }
 
     @Override
@@ -59,46 +71,57 @@ public class BilibiliStreamInfoItemExtractor implements StreamInfoItemExtractor 
 
     @Override
     public long getDuration() throws ParsingException {
-        return getDurationFromString(item.getString("duration"));
+        return getDurationFromString(item == null ? null : item.getString("duration"));
     }
 
     @Override
     public long getViewCount() throws ParsingException {
-        return item.getLong("play");
+        return item == null ? -1 : item.getLong("play");
     }
 
     @Nullable
     @Override
     public String getUploaderId() throws ParsingException {
-        final long mid = item.getLong("mid", -1);
+        final long mid = item == null ? -1 : item.getLong("mid", -1);
         return mid > 0 ? String.valueOf(mid) : null;
     }
 
     @Override
     public String getUploaderName() throws ParsingException {
-        return item.getString("author");
+        return item == null ? "" : item.getString("author");
     }
 
     @Override
     public String getUploaderUrl() throws ParsingException {
-        final long mid = item.getLong("mid", -1);
+        final long mid = item == null ? -1 : item.getLong("mid", -1);
         return mid > 0 ? BilibiliChannelLinkHandlerFactory.baseUrl + mid : "";
     }
 
     @Override
     public String getUploaderAvatarUrl() throws ParsingException {
-        return item.getString("upic").replace("http:", "https:");
+        final String upic = item == null ? null : item.getString("upic");
+        if (upic == null || upic.isEmpty()) {
+            return "";
+        }
+        return upic.startsWith("//") ? "https:" + upic : upic.replace("http:", "https:");
     }
 
     @Override
     public String getTextualUploadDate() throws ParsingException {
+        if (item == null) {
+            return null;
+        }
         return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date(item.getInt("pubdate") * 1000L));
     }
 
     @Override
     public DateWrapper getUploadDate() throws ParsingException {
+        final String textualDate = getTextualUploadDate();
+        if (textualDate == null) {
+            return null;
+        }
         return new DateWrapper(LocalDateTime.parse(
-                getTextualUploadDate(), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).atOffset(ZoneOffset.ofHours(+8)));
+                textualDate, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).atOffset(ZoneOffset.ofHours(+8)));
     }
 
 }

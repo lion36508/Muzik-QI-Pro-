@@ -66,13 +66,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 public class BilibiliService extends StreamingService {
     private final WatchDataCache watchDataCache;
-    private static LinkedHashMap<String, String> defaultLatestCookies = null;
+    private static volatile LinkedHashMap<String, String> defaultLatestCookies = null;
 
     public static final String WWW_REFERER = "https://www.bilibili.com/";
     public static final String SPACE_REFERER = "https://space.bilibili.com/";
@@ -116,6 +115,7 @@ public class BilibiliService extends StreamingService {
             return "";
         }
         return cookies.entrySet().stream()
+                .filter(entry -> entry.getKey() != null && entry.getValue() != null)
                 .map(entry -> entry.getKey() + "=" + entry.getValue())
                 .collect(Collectors.joining("; ")); // Join with "; " for readability
     }
@@ -170,8 +170,12 @@ public class BilibiliService extends StreamingService {
         } catch (AntiBotException e) {
             throw new IOException(e);
         }
-        JsonObject data = Objects.requireNonNull(JsonParser.object().from(response.responseBody()).getObject("data"), "data");
-        String ticket = Objects.requireNonNull(data.getString("ticket"), "ticket");
+        JsonObject data = JsonParser.object().from(response.responseBody()).getObject("data");
+        if (data == null || data.getString("ticket") == null) {
+            // Callers declare IOException; an NPE here bypassed their error handling.
+            throw new IOException("Bilibili ticket response missing data/ticket");
+        }
+        String ticket = data.getString("ticket");
         long createdAt = data.getLong("created_at");
         if (createdAt <= 0) {
             throw new IllegalArgumentException("created_at: " + createdAt);
@@ -218,8 +222,33 @@ public class BilibiliService extends StreamingService {
         return result.toString();
     }
 
+    private static boolean defaultCookiesValid() {
+        final LinkedHashMap<String, String> cookies = defaultLatestCookies;
+        if (cookies == null) {
+            return false;
+        }
+        final String expires = cookies.get("bili_ticket_expires");
+        if (expires == null) {
+            return false;
+        }
+        try {
+            return Long.parseLong(expires) > Instant.now().getEpochSecond();
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     static public LinkedHashMap<String, String> getDefaultCookies() throws IOException {
-        if (defaultLatestCookies == null || Long.parseLong(defaultLatestCookies.get("bili_ticket_expires")) <= Instant.now().getEpochSecond()) {
+        // Lock-free fast path while the cached ticket is valid; only the
+        // refresh (once per ticket lifetime) takes the lock, re-checked so
+        // concurrent header builds don't stampede the cookie endpoints.
+        if (defaultCookiesValid()) {
+            return defaultLatestCookies;
+        }
+        synchronized (BilibiliService.class) {
+            if (defaultCookiesValid()) {
+                return defaultLatestCookies;
+            }
             Response response;
             try {
                 response = getDownloader().get(FETCH_COOKIE_URL, getUserAgentHeaders(WWW_REFERER));
@@ -228,28 +257,38 @@ public class BilibiliService extends StreamingService {
             }
             JsonObject data;
             try {
-                data = Objects.requireNonNull(JsonParser.object().from(response.responseBody()).getObject("data"), "data");
+                data = JsonParser.object().from(response.responseBody()).getObject("data");
             } catch (JsonParserException e) {
                 throw new IOException(e);
             }
+            if (data == null || data.getString("b_3") == null || data.getString("b_4") == null) {
+                throw new IOException("Bilibili cookie response missing data/b_3/b_4");
+            }
             LinkedHashMap<String, String> cookies = new LinkedHashMap<>();
-            cookies.put("buvid3", Objects.requireNonNull(data.getString("b_3"), "b_3"));
-            cookies.put("b_nut", String.valueOf(
-                    ZonedDateTime.parse(Objects.requireNonNull(response.getHeader("date"), "date"), DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond()
-            ));
+            cookies.put("buvid3", data.getString("b_3"));
+            long bNut = Instant.now().getEpochSecond();
+            final String dateHeader = response.getHeader("date");
+            if (dateHeader != null) {
+                try {
+                    bNut = ZonedDateTime.parse(dateHeader, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond();
+                } catch (RuntimeException ignored) {
+                    // keep local time; a bad Date header must not fail every request
+                }
+            }
+            cookies.put("b_nut", String.valueOf(bNut));
             byte[] randomLsidBytes = new byte[32];
             ThreadLocalRandom.current().nextBytes(randomLsidBytes);
             String randomLsid = String.format("%s_%X", bytesToHex(randomLsidBytes).toUpperCase(Locale.ROOT), System.currentTimeMillis());
             cookies.put("b_lsid", randomLsid);
             cookies.put("_uuid", getFpUuid());
-            cookies.put("buvid4", Objects.requireNonNull(data.getString("b_4"), "b_4"));
+            cookies.put("buvid4", data.getString("b_4"));
 
             try {
                 Map.Entry<String, Long> biliTicket = getBiliTicket("", cookies);
                 cookies.put("bili_ticket", biliTicket.getKey());
                 cookies.put("bili_ticket_expires", String.valueOf(biliTicket.getValue()));
             } catch (JsonParserException e) {
-                throw new RuntimeException(e);
+                throw new IOException(e);
             }
 
             byte[] randomBuvidFp = new byte[16];
@@ -257,8 +296,8 @@ public class BilibiliService extends StreamingService {
             cookies.put("buvid_fp", bytesToHex(randomBuvidFp));
 
             defaultLatestCookies = cookies;
+            return cookies;
         }
-        return defaultLatestCookies;
     }
 
     static public LinkedHashMap<String, List<String>> getHeaders(String originalUrl) throws IOException {
@@ -323,8 +362,8 @@ public class BilibiliService extends StreamingService {
 
     static public boolean isBiliBiliDownloadUrl(String url){
         // *.akamaized.net, *.bilivideo.com, *.bilivideo.cn, *.mountaintoys.cn
-        return url.contains("akamaized.net") || url.contains("bilivideo.com")
-                || url.contains("bilivideo.cn") || url.contains("mountaintoys.cn");
+        return url != null && (url.contains("akamaized.net") || url.contains("bilivideo.com")
+                || url.contains("bilivideo.cn") || url.contains("mountaintoys.cn"));
     }
 
     /**
@@ -334,7 +373,7 @@ public class BilibiliService extends StreamingService {
      * signatures are short-lived, which breaks resumable downloads.
      */
     static public boolean isMcdnUrl(String url){
-        return url.contains("mcdn.bilivideo") || url.contains("mountaintoys") || url.contains("os=mcdn");
+        return url != null && (url.contains("mcdn.bilivideo") || url.contains("mountaintoys") || url.contains("os=mcdn"));
     }
 
     /**
@@ -361,7 +400,7 @@ public class BilibiliService extends StreamingService {
     }
 
     static public boolean isBiliBiliUrl(String url){
-        return url.contains("bilibili.com");
+        return url != null && url.contains("bilibili.com");
     }
 
     static public String getResolution(int code) {
@@ -485,7 +524,7 @@ public class BilibiliService extends StreamingService {
             kioskList.addKioskEntry(kioskFactory, h, "Top 100");
             kioskList.setDefaultKiosk("Recommended Videos");
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new ExtractionException("Could not set up Bilibili kiosks", e);
         }
         return kioskList;
     }
@@ -542,13 +581,13 @@ public class BilibiliService extends StreamingService {
     public static final int USER_VIDEO_API_MODE_CLIENT = 2;
     public static final int SIZE_USER_VIDEO_API_MODE = 3;
 
-    private static int userVideoApiMode = USER_VIDEO_API_MODE_WEB;
+    private static volatile int userVideoApiMode = USER_VIDEO_API_MODE_WEB;
 
     public static int getCurrentVideoApiMode() {
         return userVideoApiMode;
     }
 
-    public static void rotateVideoApiMode() {
+    public static synchronized void rotateVideoApiMode() {
         userVideoApiMode = (userVideoApiMode + 1) % SIZE_USER_VIDEO_API_MODE;
     }
 }

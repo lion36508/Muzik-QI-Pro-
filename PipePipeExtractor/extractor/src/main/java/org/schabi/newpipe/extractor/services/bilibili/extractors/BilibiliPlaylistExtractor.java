@@ -88,6 +88,10 @@ public class BilibiliPlaylistExtractor extends PlaylistExtractor {
         try {
             String responseBody = utils.getRiskCheckedBody(downloader.get(firstPageApiUrl, getHeaders(getRefererUrl())));
             JsonObject root = JsonParser.object().from(responseBody);
+            if (root.isNumber("code") && root.getLong("code") != 0) {
+                throw new ExtractionException("Bilibili playlist request failed ("
+                        + root.getLong("code") + "): " + root.getString("message", ""));
+            }
             data = root.getObject("data");
             if (data != null && data.has("meta") && data.getObject("meta") != null) {
                 long m = data.getObject("meta").getLong("mid");
@@ -146,12 +150,24 @@ public class BilibiliPlaylistExtractor extends PlaylistExtractor {
     public InfoItemsPage<StreamInfoItem> getInitialPage() throws IOException, ExtractionException {
         if ("partition".equals(type)) {
             InfoItemsCollector<StreamInfoItem, StreamInfoItemExtractor> collector = new StreamInfoItemsCollector(getServiceId());
-            JsonArray relatedArray = data.getArray("data");
+            JsonArray relatedArray = data == null ? null : data.getArray("data");
+            if (relatedArray == null) {
+                return new InfoItemsPage<>(collector, null);
+            }
+            final String handlerUrl = getLinkHandler().getUrl();
+            final String partitionBvid = handlerUrl != null && handlerUrl.contains("bvid=")
+                    ? handlerUrl.split("bvid=")[1].split("&")[0] : "";
+            final String partitionThumbnail = handlerUrl != null && handlerUrl.contains("thumbnail=")
+                    ? URLDecoder.decode(handlerUrl.split("thumbnail=")[1].split("&")[0], "UTF-8") : "";
             for (int i = 0; i < relatedArray.size(); i++) {
+                final JsonObject item = relatedArray.getObject(i);
+                if (item == null) {
+                    continue;
+                }
                 collector.commit(
                         new BilibiliRelatedInfoItemExtractor(
-                                relatedArray.getObject(i), getLinkHandler().getUrl().split("bvid=")[1].split("&")[0],
-                                URLDecoder.decode(getLinkHandler().getUrl().split("thumbnail=")[1].split("&")[0], "UTF-8"),
+                                item, partitionBvid,
+                                partitionThumbnail,
                                 String.valueOf(i + 1), getUploaderName(), null));
             }
             if (ServiceList.BiliBili.getFilterTypes().contains("playlists")) {
@@ -164,6 +180,9 @@ public class BilibiliPlaylistExtractor extends PlaylistExtractor {
 
     @Override
     public InfoItemsPage<StreamInfoItem> getPage(Page page) throws IOException, ExtractionException {
+        if (page == null || page.getUrl() == null) {
+            return new InfoItemsPage<>(new StreamInfoItemsCollector(getServiceId()), null);
+        }
         JsonObject pageData = this.data;
         if (type == null) {
             type = page.getUrl().contains("seasons_archives_list") ? "seasons_archives" : "series";
@@ -361,7 +380,8 @@ public class BilibiliPlaylistExtractor extends PlaylistExtractor {
         try {
             userData = JsonParser.object().from(getDownloader().get(getUserInfoRequestUrl(), getHeaders(getRefererUrl())).responseBody());
         } catch (Exception e) {
-            userData = new JsonObject();
+            // Don't cache the failure: a later call may succeed on retry.
+            return new JsonObject();
         }
         return userData;
     }

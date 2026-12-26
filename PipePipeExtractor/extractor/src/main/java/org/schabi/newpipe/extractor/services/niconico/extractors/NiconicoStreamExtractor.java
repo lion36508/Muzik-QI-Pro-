@@ -78,28 +78,35 @@ public class NiconicoStreamExtractor extends StreamExtractor {
     }
 
     static String decompressGzip(byte[] compressed) throws IOException {
-        ByteArrayInputStream bis = new ByteArrayInputStream(compressed);
-        GZIPInputStream gis = new GZIPInputStream(bis);
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buffer = new byte[1024];
-        int len;
-        while ((len = gis.read(buffer)) > 0) {
-            bos.write(buffer, 0, len);
+        if (compressed == null || compressed.length == 0) {
+            return "";
         }
-        gis.close();
-        bos.close();
-        return bos.toString("UTF-8");
+        try (GZIPInputStream gis = new GZIPInputStream(new ByteArrayInputStream(compressed));
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            int len;
+            while ((len = gis.read(buffer)) > 0) {
+                bos.write(buffer, 0, len);
+            }
+            return bos.toString("UTF-8");
+        }
     }
 
     @Override
     public long getViewCount() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            return liveData.getObject("statistics").getLong("watchCount");
+            final JsonObject statistics = liveData == null ? null : liveData.getObject("statistics");
+            return statistics == null ? -1 : statistics.getLong("watchCount");
+        }
+        if (watch == null) {
+            return -1;
         }
         if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
             return watch.getLong("view_counter");
         }
-        return watch.getObject("video").getObject("count").getLong("view");
+        final JsonObject video = watch.getObject("video");
+        final JsonObject count = video == null ? null : video.getObject("count");
+        return count == null ? -1 : count.getLong("view");
     }
 
     @Override
@@ -107,10 +114,14 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         if (getStreamType() == StreamType.LIVE_STREAM) {
             return -1;
         }
+        if (watch == null) {
+            return -1;
+        }
         if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
             return watch.getLong("length_seconds");
         }
-        return watch.getObject("video").getLong("duration");
+        final JsonObject video = watch.getObject("video");
+        return video == null ? -1 : video.getLong("duration");
     }
 
     @Override
@@ -119,7 +130,11 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         if (!timestamp.find()) {
             return 0;
         }
-        return Long.parseLong(timestamp.group(1));
+        try {
+            return Long.parseLong(timestamp.group(1));
+        } catch (final NumberFormatException e) {
+            return 0;
+        }
     }
 
     @Override
@@ -127,50 +142,66 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         if (getStreamType() == StreamType.LIVE_STREAM) {
             return -1;
         }
+        if (watch == null) {
+            return -1;
+        }
         if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
             return watch.getLong("mylist_counter");
         }
-        return watch.getObject("video").getObject("count").getLong("like");
+        final JsonObject video = watch.getObject("video");
+        final JsonObject count = video == null ? null : video.getObject("count");
+        return count == null ? -1 : count.getLong("like");
     }
 
     @Nonnull
     @Override
     public Description getDescription() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            return new Description(liveData.getString("description"), 1);
+            return new Description(liveData == null ? ""
+                    : liveData.getString("description", ""), 1);
+        }
+        if (watch == null) {
+            return new Description("", 1);
         }
         if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
-            return new Description(watch.getString("description"), 1);
+            return new Description(watch.getString("description", ""), 1);
         }
-        return new Description(watch.getObject("video").getString("description"), 1);
+        final JsonObject video = watch.getObject("video");
+        return new Description(video == null ? "" : video.getString("description", ""), 1);
     }
 
     @Nonnull
     @Override
     public String getThumbnailUrl() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            if (liveData.getObject("thumbnail").has("huge") && liveData.getObject("thumbnail").getObject("huge").has("s1280x720")) {
-                return liveData.getObject("thumbnail").getObject("huge").getString("s1280x720");
-            } else if (liveData.getObject("thumbnail").has("large")) {
-                return liveData.getObject("thumbnail").getString("large");
-            } else {
+            final JsonObject thumbnail = liveData == null ? null : liveData.getObject("thumbnail");
+            final JsonObject huge = thumbnail == null ? null : thumbnail.getObject("huge");
+            if (huge != null && huge.getString("s1280x720") != null) {
+                return huge.getString("s1280x720");
+            } else if (thumbnail != null && thumbnail.getString("large") != null) {
+                return thumbnail.getString("large");
+            } else if (liveResponse != null) {
                 return URLDecoder.decode((liveResponse.select("meta[property=og:image]").attr("content")));
             }
+            return "";
         }
         if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
-            return page.getElementsByClass("thumbnail").attr("src")
+            return page == null ? "" : page.getElementsByClass("thumbnail").attr("src")
                     .replace("http:", "https:");
         }
         // The OGP image includes a play button overlay; use the player thumbnail instead.
-        return watch.getObject("video").getObject("thumbnail").getString("player")
-                .replace("http:", "https:");
+        final JsonObject video = watch == null ? null : watch.getObject("video");
+        final JsonObject thumbnail = video == null ? null : video.getObject("thumbnail");
+        final String player = thumbnail == null ? null : thumbnail.getString("player");
+        return player == null ? "" : player.replace("http:", "https:");
     }
 
     @Nonnull
     @Override
     public String getUploaderUrl() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            return liveData.getObject("supplier").getString("pageUrl");
+            final JsonObject supplier = liveData == null ? null : liveData.getObject("supplier");
+            return supplier == null ? "" : supplier.getString("pageUrl", "");
         }
         if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
             return "";
@@ -185,16 +216,20 @@ public class NiconicoStreamExtractor extends StreamExtractor {
     @Override
     public String getUploaderName() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            return liveData.getObject("supplier").getString("name");
+            final JsonObject supplier = liveData == null ? null : liveData.getObject("supplier");
+            return supplier == null ? "Unknown" : supplier.getString("name", "Unknown");
         }
         if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
             return getName();
         }
         String result = getJsonLdOwner().getString("name", "");
-        if (StringUtils.isEmpty(result)) {
-            result = isChannel()
-                    ? watch.getObject("channel").getString("name")
-                    : watch.getObject("owner").getString("nickname");
+        if (StringUtils.isEmpty(result) && watch != null) {
+            final JsonObject channelOrOwner = isChannel()
+                    ? watch.getObject("channel") : watch.getObject("owner");
+            if (channelOrOwner != null) {
+                result = isChannel() ? channelOrOwner.getString("name")
+                        : channelOrOwner.getString("nickname");
+            }
         }
         if (StringUtils.isEmpty(result)) {
             return "Unknown";
@@ -212,15 +247,16 @@ public class NiconicoStreamExtractor extends StreamExtractor {
             return getThumbnailUrl();
         }
         if (isChannel()) {
+            final JsonObject channel = watch == null ? null : watch.getObject("channel");
+            final JsonObject channelThumbnail = channel == null ? null
+                    : channel.getObject("thumbnail");
             String result = getJsonLdOwner().getString("iconUrl",
-                    watch.getObject("channel").getObject("thumbnail").getString("url"));
-            if (StringUtils.isEmpty(result)) {
-                return "";
-            }
-            return result;
+                    channelThumbnail == null ? "" : channelThumbnail.getString("url", ""));
+            return StringUtils.isEmpty(result) ? "" : result;
         }
+        final JsonObject owner = watch == null ? null : watch.getObject("owner");
         return getJsonLdOwner().getString("iconUrl",
-                watch.getObject("owner").getString("iconUrl", ""));
+                owner == null ? "" : owner.getString("iconUrl", ""));
     }
 
     @Override
@@ -229,10 +265,14 @@ public class NiconicoStreamExtractor extends StreamExtractor {
             return Collections.emptyList();
         }
         final List<AudioStream> audioStreams = new ArrayList<>();
-        ArrayList<String> audios = (ArrayList<String>) streamSources.get("audio");
+        final List<String> audios = streamSources == null ? null : streamSources.get("audio");
+        if (Utils.isNullOrEmpty(audios)) {
+            return audioStreams;
+        }
         for (String audio : audios) {
             String id = RegexUtils.extract(audio, "audio-(.*?)-\\d+kbps");
-            final String kbps = id.split("-")[2].split("kbps")[0];
+            final String[] idParts = id.split("-");
+            final String kbps = idParts.length > 2 ? idParts[2].split("kbps")[0] : "";
             int averageBitrate = -1;
             try {
                 averageBitrate = Integer.parseInt(kbps);
@@ -256,22 +296,38 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         NiconicoServiceParsingHelper.throwIfBlocked(livePageResponse);
         String responseBody = livePageResponse.responseBody();
         liveResponse = Jsoup.parse(responseBody);
-        String result = JsonParser.object().from(liveResponse
-                        .select("script#embedded-data").attr("data-props"))
-                .getObject("site").getObject("relive").getString("webSocketUrl");
-        NicoWebSocketClient nicoWebSocketClient = new NicoWebSocketClient(URI.create(result), NiconicoService.getWebSocketHeaders());
-        NicoWebSocketClient.WrappedWebSocketClient webSocketClient = nicoWebSocketClient.getWebSocketClient();
-        webSocketClient.connect();
-        long startTime = System.nanoTime();
-        do {
-            String liveUrl = nicoWebSocketClient.getUrl();
-            liveMessageServer = nicoWebSocketClient.getServerUrl();
-            if (liveUrl != null && liveMessageServer != null) {
+        String result = null;
+        try {
+            final JsonObject site = JsonParser.object().from(liveResponse
+                            .select("script#embedded-data").attr("data-props"))
+                    .getObject("site");
+            final JsonObject relive = site == null ? null : site.getObject("relive");
+            result = relive == null ? null : relive.getString("webSocketUrl");
+        } catch (final JsonParserException ignored) {
+            // Fall through to the restriction / not-started checks below.
+        }
+        if (result != null && !result.isEmpty()) {
+            NicoWebSocketClient nicoWebSocketClient = new NicoWebSocketClient(URI.create(result), NiconicoService.getWebSocketHeaders());
+            NicoWebSocketClient.WrappedWebSocketClient webSocketClient = nicoWebSocketClient.getWebSocketClient();
+            webSocketClient.connect();
+            long startTime = System.nanoTime();
+            try {
+                do {
+                    String liveUrl = nicoWebSocketClient.getUrl();
+                    liveMessageServer = nicoWebSocketClient.getServerUrl();
+                    if (liveUrl != null && liveMessageServer != null) {
+                        return;
+                    }
+                    // Park briefly instead of busy-spinning a core for 10s.
+                    Thread.sleep(20);
+                } while (TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startTime) <= 10);
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ExtractionException("Interrupted while getting live url", e);
+            } finally {
                 webSocketClient.close();
-                return;
             }
-        } while (TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startTime) <= 10);
-        webSocketClient.close();
+        }
         if (responseBody.contains("フォロワー限定")) {
             throw new AccessRestrictedException("The live is for followers only");
         } else if (responseBody.contains("非公開")) {
@@ -279,10 +335,14 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         } else if (responseBody.contains("会員無料")) {
             throw new PaidContentException("Only available for premium users");
         }
-        liveDataRoot = JsonParser.object().from(liveResponse.select("script#embedded-data")
-                .first().attr("data-props"));
-        liveData = liveDataRoot.getObject("program");
-        if (getStartAt() - new Date().getTime() > 0) {
+        try {
+            liveDataRoot = JsonParser.object().from(liveResponse
+                    .select("script#embedded-data").attr("data-props"));
+        } catch (final JsonParserException ignored) {
+            liveDataRoot = null;
+        }
+        liveData = liveDataRoot == null ? null : liveDataRoot.getObject("program");
+        if (liveData != null && getStartAt() - new Date().getTime() > 0) {
             throw new LiveNotStartException("The live is not started yet");
         }
         throw new ExtractionException("Failed to get live url");
@@ -307,13 +367,14 @@ public class NiconicoStreamExtractor extends StreamExtractor {
             return Collections.emptyList();
         }
         final List<VideoStream> videoStreams = new ArrayList<>();
-        ArrayList<String> videos = (ArrayList<String>) streamSources.get("video");
+        final List<String> videos = streamSources == null ? null : streamSources.get("video");
         if (Utils.isNullOrEmpty(videos)) {
             return Collections.emptyList();
         }
         for (String video : videos) {
             String id = RegexUtils.extract(video, "video-(.*?)-\\d+p");
-            String resolution = id.split("-")[2];
+            final String[] idParts = id.split("-");
+            String resolution = idParts.length > 2 ? idParts[2] : "";
             videoStreams.add(new VideoStream.Builder()
                     .setContent(video, true).setId("Niconico-" + getId() + '-' + resolution)
                     .setIsVideoOnly(true)
@@ -338,22 +399,32 @@ public class NiconicoStreamExtractor extends StreamExtractor {
     public List<String> getTags() throws ParsingException {
         final List<String> tags = new ArrayList<>();
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            JsonArray data = liveData.getObject("tag").getArray("list");
-            for (int i = 0; i < data.size(); i++) {
-                tags.add(data.getObject(i).getString("text"));
+            final JsonObject tag = liveData == null ? null : liveData.getObject("tag");
+            final JsonArray data = tag == null ? null : tag.getArray("list");
+            if (data != null) {
+                for (int i = 0; i < data.size(); i++) {
+                    final JsonObject entry = data.getObject(i);
+                    if (entry != null && entry.getString("text") != null) {
+                        tags.add(entry.getString("text"));
+                    }
+                }
             }
             return tags;
         }
-        if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
+        if (type == NiconicoWatchDataCache.WatchDataType.LOGIN || watch == null) {
             return tags;
         }
         final JsonObject tagsObject = watch.has("tags")
                 ? watch.getObject("tags") : watch.getObject("tag");
-        final JsonArray items = tagsObject.getArray("items");
+        final JsonArray items = tagsObject == null ? null : tagsObject.getArray("items");
+        if (items == null) {
+            return tags;
+        }
         return items.stream()
                 .filter(s -> s instanceof JsonObject)
                 .map(s -> (JsonObject) s)
                 .map(s -> s.getString("name"))
+                .filter(name -> name != null && !name.isEmpty())
                 .collect(Collectors.toList());
     }
 
@@ -365,22 +436,28 @@ public class NiconicoStreamExtractor extends StreamExtractor {
                 getServiceId());
         if (getStreamType() == StreamType.LIVE_STREAM) {
             final StringJoiner tags = new StringJoiner(",");
-            for (final Object tagObject : liveData.getObject("tag").getArray("list")) {
+            final JsonObject liveTag = liveData == null ? null : liveData.getObject("tag");
+            final JsonArray liveTagList = liveTag == null ? null : liveTag.getArray("list");
+            for (final Object tagObject : liveTagList == null
+                    ? Collections.emptyList() : liveTagList) {
                 if (tagObject instanceof JsonObject) {
                     tags.add(((JsonObject) tagObject).getString("text", ""));
                 }
             }
 
-            final boolean isChannel = liveData.getObject("supplier")
-                    .getString("supplierType", "").equals("channel");
+            final JsonObject supplier = liveData == null ? null : liveData.getObject("supplier");
+            final boolean isChannel = supplier != null
+                    && "channel".equals(supplier.getString("supplierType", ""));
             final String recipe = isChannel
                     ? "live_watch_related_contents_channel"
                     : "live_watch_related_contents_user";
             final String recipeVersion = isChannel ? "1" : "2";
+            final JsonObject socialGroup = liveDataRoot == null ? null
+                    : liveDataRoot.getObject("socialGroup");
             final String providerParameter = isChannel
-                    ? "channel_id=" + liveDataRoot.getObject("socialGroup").getString("id", "")
-                    : "broadcaster_id=" + liveData.getObject("supplier")
-                            .getString("programProviderId", "");
+                    ? "channel_id=" + (socialGroup == null ? "" : socialGroup.getString("id", ""))
+                    : "broadcaster_id=" + (supplier == null ? ""
+                            : supplier.getString("programProviderId", ""));
             final String url = "https://live.nicovideo.jp/front/api/v2/recommend-contents"
                     + "?recipe=" + recipe
                     + "&v=" + recipeVersion
@@ -394,11 +471,18 @@ public class NiconicoStreamExtractor extends StreamExtractor {
             }
 
             try {
-                final JsonArray data = JsonParser.object().from(response.responseBody())
-                        .getObject("data").getArray("values");
+                final JsonObject recommendData = JsonParser.object()
+                        .from(response.responseBody()).getObject("data");
+                final JsonArray data = recommendData == null ? null
+                        : recommendData.getArray("values");
+                if (data == null) {
+                    return collector;
+                }
                 for (int i = 0; i < data.size(); i++) {
-                    collector.commit(new NiconicoLiveRecommendVideoExtractor(
-                            data.getObject(i), uploaderUrl, getUploaderName()));
+                    if (data.getObject(i) != null) {
+                        collector.commit(new NiconicoLiveRecommendVideoExtractor(
+                                data.getObject(i), uploaderUrl, getUploaderName()));
+                    }
                 }
             } catch (final JsonParserException e) {
                 return collector;
@@ -410,15 +494,25 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         }
         final String url = NiconicoService.RELATED_ITEMS_URL + getId();
         try {
-            JsonArray data = JsonParser.object().from(getDownloader().get(url, NiconicoService.LOCALE).responseBody()).getObject("data").getArray("items");
+            final Response relatedResponse = getDownloader().get(url, NiconicoService.LOCALE);
+            if (relatedResponse.responseCode() / 100 != 2) {
+                return collector;
+            }
+            final JsonObject relatedData = JsonParser.object()
+                    .from(relatedResponse.responseBody()).getObject("data");
+            final JsonArray data = relatedData == null ? null : relatedData.getArray("items");
+            if (data == null) {
+                return collector;
+            }
             for (int i = 0; i < data.size(); i++) {
-                if (data.getObject(i).getString("contentType").equals("mylist")) {
+                final JsonObject entry = data.getObject(i);
+                if (entry == null || "mylist".equals(entry.getString("contentType"))) {
                     continue; //TODO: handle playlist here
                 }
-                collector.commit(new NiconicoPlaylistContentItemExtractor(data.getObject(i), true));
+                collector.commit(new NiconicoPlaylistContentItemExtractor(entry, true));
             }
         } catch (JsonParserException e) {
-            throw new RuntimeException(e);
+            return collector; // related items are optional; don't fail the stream
         }
         if (ServiceList.NicoNico.getFilterTypes().contains("related_item")) {
             collector.applyBlocking(ServiceList.NicoNico.getFilterConfig());
@@ -432,13 +526,16 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         if (getStreamType() == StreamType.LIVE_STREAM) {
             try {
                 getLiveUrl();
-                liveDataRoot = JsonParser.object().from(liveResponse.select("script#embedded-data")
-                        .first().attr("data-props"));
+                liveDataRoot = JsonParser.object().from(liveResponse
+                        .select("script#embedded-data").attr("data-props"));
                 liveData = liveDataRoot.getObject("program");
+                if (liveData == null) {
+                    throw new ParsingException("Missing Niconico live program data");
+                }
                 niconicoWatchDataCache.setStartAt(liveData.getLong("beginTime") * 1000);
                 niconicoWatchDataCache.setThreadServer(liveMessageServer);
             } catch (JsonParserException e) {
-                throw new RuntimeException(e);
+                throw new ParsingException("Could not parse live page data", e);
             }
             return;
         }
@@ -446,25 +543,40 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         niconicoWatchDataCache.setStartAt(-1);
         niconicoWatchDataCache.setThreadServer(null);
 
-        final JsonObject media = watch.getObject("media");
+        final JsonObject media = watch == null ? null : watch.getObject("media");
+        if (media == null) {
+            throw new ParsingException("Missing Niconico media data");
+        }
         // the stream sources are in media.contents since NicoNico's October 2026 change
         final JsonObject mediaContents = media.has("contents")
                 ? media.getObject("contents") : media.getObject("domand");
+        if (mediaContents == null) {
+            throw new ParsingException("Missing Niconico media contents");
+        }
+        final JsonArray videos = mediaContents.getArray("videos");
+        final JsonArray audios = mediaContents.getArray("audios");
         final JsonArray availableVideos = new JsonArray();
-        for (final Object video : mediaContents.getArray("videos")) {
-            if (video instanceof JsonObject && ((JsonObject) video).getBoolean("isAvailable")) {
-                availableVideos.add(video);
+        if (videos != null) {
+            for (final Object video : videos) {
+                if (video instanceof JsonObject && ((JsonObject) video).getBoolean("isAvailable")) {
+                    availableVideos.add(video);
+                }
             }
         }
         String audioResolutionName = null;
-        for (final Object audio : mediaContents.getArray("audios")) {
-            if (audio instanceof JsonObject && ((JsonObject) audio).getBoolean("isAvailable")) {
-                audioResolutionName = ((JsonObject) audio).getString("id");
-                break;
+        if (audios != null) {
+            for (final Object audio : audios) {
+                if (audio instanceof JsonObject && ((JsonObject) audio).getBoolean("isAvailable")) {
+                    audioResolutionName = ((JsonObject) audio).getString("id");
+                    break;
+                }
             }
         }
         if (audioResolutionName == null) {
             throw new ParsingException("No available audio stream");
+        }
+        if (availableVideos.isEmpty()) {
+            throw new ParsingException("No available video stream");
         }
 
         JsonStringWriter resolutionObject = JsonWriter.string().object()
@@ -475,16 +587,22 @@ public class NiconicoStreamExtractor extends StreamExtractor {
                     .value(audioResolutionName)
                     .end();
         }
-//        Response preFetch = downloader.options("https://nvapi.nicovideo.jp/v1/watch/"+ getId() +"/access-rights/hls?actionTrackId=" + watch.getObject("client").getString("watchTrackId"), NiconicoService.getPreFetchStreamHeaders());
+//        Response preFetch = downloader.options("https://nvapi.nicovideo.jp/v1/watch/"+ getId() +"/access-rights/hls?actionTrackId=" + watchTrackId, NiconicoService.getPreFetchStreamHeaders());
         String resolutionObjectString = resolutionObject.end().end().done();
         Response response = null;
         try {
+            final JsonObject domand = media.getObject("domand");
             final String accessRightKey = media.has("accessRightKey")
                     ? media.getString("accessRightKey")
-                    : media.getObject("domand").getString("accessRightKey");
+                    : domand == null ? null : domand.getString("accessRightKey");
+            final JsonObject client = watch.getObject("client");
+            final String watchTrackId = client == null ? null : client.getString("watchTrackId");
+            if (accessRightKey == null || watchTrackId == null) {
+                throw new ParsingException("Missing Niconico access right key");
+            }
             Map<String, List<String>> headers = NiconicoService.getStreamSourceHeaders(accessRightKey);
             headers.put("Cookie", Collections.singletonList(niconicoWatchDataCache.getStreamCookie()));
-            response = downloader.post("https://nvapi.nicovideo.jp/v1/watch/" + getId() + "/access-rights/hls?actionTrackId=" + watch.getObject("client").getString("watchTrackId"), headers, resolutionObjectString.getBytes(StandardCharsets.UTF_8));
+            response = downloader.post("https://nvapi.nicovideo.jp/v1/watch/" + getId() + "/access-rights/hls?actionTrackId=" + watchTrackId, headers, resolutionObjectString.getBytes(StandardCharsets.UTF_8));
             if (response.responseCode() / 100 != 2) {
                 niconicoWatchDataCache.invalidate();
                 NiconicoServiceParsingHelper.throwIfBlocked(response);
@@ -502,7 +620,7 @@ public class NiconicoStreamExtractor extends StreamExtractor {
                 try {
                     responseBody2 = decompressGzip(response.rawResponseBody());
                 } catch (IOException e) {
-                    throw new RuntimeException("Failed to decompress gzip response", e);
+                    throw new IOException("Failed to decompress gzip response", e);
                 }
             }
             response = downloader.get(new JSONObject(responseBody2).getJSONObject("data").getString("contentUrl"), NiconicoService.getStreamHeaders(niconicoWatchDataCache.getStreamCookie()));
@@ -511,13 +629,26 @@ public class NiconicoStreamExtractor extends StreamExtractor {
             }
             headers.put("Cookie", Collections.singletonList(niconicoWatchDataCache.getStreamCookie()));
             if (response.responseCode() / 100 != 2) {
-                response = downloader.post("https://nvapi.nicovideo.jp/v1/watch/" + getId() + "/access-rights/hls?actionTrackId=" + watch.getObject("client").getString("watchTrackId"), headers, resolutionObjectString.getBytes(StandardCharsets.UTF_8));
+                response = downloader.post("https://nvapi.nicovideo.jp/v1/watch/" + getId() + "/access-rights/hls?actionTrackId=" + watchTrackId, headers, resolutionObjectString.getBytes(StandardCharsets.UTF_8));
+                if (response.responseCode() / 100 != 2) {
+                    niconicoWatchDataCache.invalidate();
+                    NiconicoServiceParsingHelper.throwIfBlocked(response);
+                    throw new ExtractionException("Token expired. Please retry.");
+                }
+                final String retrySetCookie = response.getHeader("Set-Cookie");
+                if (retrySetCookie != null) {
+                    final Matcher retryMatcher = Pattern.compile("(domand_bid=[^;]+)")
+                            .matcher(retrySetCookie);
+                    if (retryMatcher.find()) {
+                        niconicoWatchDataCache.setStreamCookie(retryMatcher.group(0));
+                    }
+                }
                 String responseBody = response.responseBody();
                 if (response.getHeader("Content-Encoding") != null && response.getHeader("Content-Encoding").contains("gzip")) {
                     try {
                         responseBody = decompressGzip(response.rawResponseBody());
                     } catch (IOException e) {
-                        throw new RuntimeException("Failed to decompress gzip response", e);
+                        throw new IOException("Failed to decompress gzip response", e);
                     }
                 }
                 response = downloader.get(new JSONObject(responseBody).getJSONObject("data").getString("contentUrl"), NiconicoService.getStreamHeaders(niconicoWatchDataCache.getStreamCookie()));
@@ -527,10 +658,12 @@ public class NiconicoStreamExtractor extends StreamExtractor {
                 streamSources = M3U8Parser.parseMasterM3U8(utils.decompressBrotli(response.rawResponseBody()), niconicoWatchDataCache.getStreamCookie(), getLength());
             }
 
-        } catch (AntiBotException e) {
+        } catch (final ExtractionException | IOException e) {
+            // Keep the type: wrapping these in RuntimeException hid the
+            // retryable "token expired" / network error from the app.
             throw e;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+        } catch (final Exception e) {
+            throw new ParsingException("Failed to get stream source", e);
         }
         page = niconicoWatchDataCache.getLastPage();
         type = niconicoWatchDataCache.getLastWatchDataType();
@@ -540,15 +673,22 @@ public class NiconicoStreamExtractor extends StreamExtractor {
     @Override
     public String getName() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            return liveData.getString("title");
+            return liveData == null ? "" : liveData.getString("title", "");
+        }
+        if (watch == null) {
+            return "";
         }
         if (type == NiconicoWatchDataCache.WatchDataType.LOGIN) {
-            return watch.getString("title");
+            return watch.getString("title", "");
         }
-        return watch.getObject("video").getString("title");
+        final JsonObject video = watch.getObject("video");
+        return video == null ? "" : video.getString("title", "");
     }
 
     private Boolean isChannel() {
+        if (watch == null) {
+            return false;
+        }
         if (watch.has("metadata")) {
             return "channel".equals(getJsonLdOwner().getString("type"));
         }
@@ -561,7 +701,10 @@ public class NiconicoStreamExtractor extends StreamExtractor {
      */
     @Nonnull
     private JsonObject getJsonLdOwner() {
-        return watch.getObject("metadata").getObject("jsonLd").getObject("owner");
+        final JsonObject metadata = watch == null ? null : watch.getObject("metadata");
+        final JsonObject jsonLd = metadata == null ? null : metadata.getObject("jsonLd");
+        final JsonObject owner = jsonLd == null ? null : jsonLd.getObject("owner");
+        return owner == null ? new JsonObject() : owner;
     }
 
     @Nonnull
@@ -570,16 +713,15 @@ public class NiconicoStreamExtractor extends StreamExtractor {
         if (!jsonLdId.isEmpty()) {
             return jsonLdId;
         }
-        if (isChannel()) {
-            return watch.getObject("channel").getString("id");
-        }
-        return watch.getObject("owner").getString("id");
+        final JsonObject channelOrOwner = watch == null ? null
+                : isChannel() ? watch.getObject("channel") : watch.getObject("owner");
+        return channelOrOwner == null ? "" : channelOrOwner.getString("id", "");
     }
 
     @Override
     public long getStartAt() throws ParsingException {
         if (getStreamType() == StreamType.LIVE_STREAM) {
-            return liveData.getLong("beginTime") * 1000;
+            return liveData == null ? -1 : liveData.getLong("beginTime") * 1000;
         }
         return -1;
     }

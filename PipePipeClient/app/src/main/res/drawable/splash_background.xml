@@ -4,9 +4,9 @@
     <item
         android:drawable="@color/main_theme_color"/>
 
-    <item>
-        <bitmap
-            android:src="@drawable/qplay_logo"
-            android:gravity="center_vertical|center_horizontal" />
-    </item>
+    <item
+        android:width="120dp"
+        android:height="120dp"
+        android:gravity="center"
+        android:drawable="@drawable/qplay_logo" />
 </layer-list>

@@ -13,6 +13,9 @@ import java.util.List;
 public class NiconicoUserLinkHandlerFactory extends ListLinkHandlerFactory {
     @Override
     public String getId(final String url) throws ParsingException {
+        if (url == null || url.isEmpty()) {
+            throw new ParsingException("Missing user url");
+        }
         if(url.contains(CHANNEL_URL)){
             return url;
         }
@@ -21,7 +24,8 @@ public class NiconicoUserLinkHandlerFactory extends ListLinkHandlerFactory {
 
     @Override
     public boolean onAcceptUrl(final String url) throws ParsingException {
-        return Parser.isMatch(NiconicoService.USER_UPLOAD_LIST, url) || url.contains(CHANNEL_URL);
+        return url != null && (Parser.isMatch(NiconicoService.USER_UPLOAD_LIST, url)
+                || url.contains(CHANNEL_URL));
     }
 
     @Override

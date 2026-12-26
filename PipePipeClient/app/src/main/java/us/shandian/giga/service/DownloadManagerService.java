@@ -436,9 +436,9 @@ public class DownloadManagerService extends Service {
             final String value = mPrefs.getString(
                     getString(R.string.downloads_maximum_retry),
                     getString(R.string.downloads_maximum_retry_default));
-            manager.mPrefMaxRetry = value == null ? 0 : Integer.parseInt(value);
+            manager.mPrefMaxRetry = DownloadManager.clampMaxRetry(value == null ? 3 : Integer.parseInt(value));
         } catch (final Exception failure) {
-            manager.mPrefMaxRetry = 0;
+            manager.mPrefMaxRetry = DownloadManager.clampMaxRetry(3);
             Log.w(TAG, "Invalid maximum retry preference; using default.", failure);
         }
         manager.mPrefMeteredDownloads = mPrefs.getBoolean(getString(R.string.downloads_cross_network), false);
@@ -453,9 +453,9 @@ public class DownloadManagerService extends Service {
         if (key.equals(getString(R.string.downloads_maximum_retry))) {
             try {
                 String value = prefs.getString(key, getString(R.string.downloads_maximum_retry_default));
-                manager.mPrefMaxRetry = value == null ? 0 : Integer.parseInt(value);
+                manager.mPrefMaxRetry = DownloadManager.clampMaxRetry(value == null ? 3 : Integer.parseInt(value));
             } catch (Exception e) {
-                manager.mPrefMaxRetry = 0;
+                manager.mPrefMaxRetry = DownloadManager.clampMaxRetry(3);
             }
             manager.updateMaximumAttempts();
         } else if (key.equals(getString(R.string.downloads_cross_network))) {
@@ -562,12 +562,16 @@ public class DownloadManagerService extends Service {
         else
             ps = Postprocessing.getAlgorithm(psName, psArgs);
 
-        MissionRecoveryInfo[] recovery = new MissionRecoveryInfo[parcelRecovery.length];
-        for (int i = 0; i < parcelRecovery.length; i++)
-            recovery[i] = (MissionRecoveryInfo) parcelRecovery[i];
+        MissionRecoveryInfo[] recovery = parcelRecovery == null
+                ? null
+                : new MissionRecoveryInfo[parcelRecovery.length];
+        if (parcelRecovery != null) {
+            for (int i = 0; i < parcelRecovery.length; i++)
+                recovery[i] = (MissionRecoveryInfo) parcelRecovery[i];
+        }
 
         final DownloadMission mission = new DownloadMission(urls, storage, kind, ps, getApplicationContext());
-        mission.threadCount = threads;
+        mission.threadCount = Math.max(1, Math.min(8, threads));
         mission.source = source;
         mission.nearLength = nearLength;
         mission.recoveryInfo = recovery;

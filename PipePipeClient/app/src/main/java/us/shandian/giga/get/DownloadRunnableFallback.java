@@ -29,7 +29,7 @@ public class DownloadRunnableFallback extends Thread {
     private int mRetryCount = 0;
     private InputStream mIs;
     private SharpStream mF;
-    private HttpURLConnection mConn;
+    private volatile HttpURLConnection mConn;
 
     DownloadRunnableFallback(@NonNull DownloadMission mission) {
         mMission = mission;
@@ -53,6 +53,7 @@ public class DownloadRunnableFallback extends Thread {
         final HttpURLConnection connection = mConn;
         mConn = null;
         if (connection != null) {
+            mMission.unregisterConnection(connection);
             connection.disconnect();
         }
 
@@ -69,93 +70,129 @@ public class DownloadRunnableFallback extends Thread {
 
     @Override
     public void run() {
-        boolean done;
         long start = mMission.fallbackResumeOffset;
 
         if (DEBUG && !mMission.unknownLength && start > 0) {
             Log.i(TAG, "Resuming a single-thread download at " + start);
         }
 
-        try {
-            long rangeStart = (mMission.unknownLength || start < 1) ? -1 : start;
+        // Loop instead of recursing on retry, so a flaky server cannot grow the stack.
+        while (true) {
+            boolean done;
+            final long attemptStart = start;
+            try {
+                long rangeStart = (mMission.unknownLength || start < 1) ? -1 : start;
 
-            int mId = 1;
-            mConn = mMission.openConnection(false, rangeStart, -1);
+                int mId = 1;
+                mConn = mMission.openConnection(false, rangeStart, -1);
+                mMission.registerConnection(mConn);
 
-            if (mRetryCount == 0 && rangeStart == -1) {
-                // workaround: bypass android connection pool
-                mConn.setRequestProperty("Range", "bytes=0-");
-            }
+                if (mRetryCount == 0 && rangeStart == -1) {
+                    // workaround: bypass android connection pool
+                    mConn.setRequestProperty("Range", "bytes=0-");
+                }
 
-            mMission.establishConnection(mId, mConn);
+                mMission.establishConnection(mId, mConn);
 
-            // check if the download can be resumed
-            if (mConn.getResponseCode() == 416 && start > 0) {
-                mMission.notifyProgress(-start);
-                start = 0;
-                mRetryCount--;
-                throw new DownloadMission.HttpError(416);
-            }
+                // check if the download can be resumed
+                if (mConn.getResponseCode() == 416 && start > 0) {
+                    mMission.notifyProgress(-start);
+                    start = 0;
+                    throw new DownloadMission.HttpError(416,
+                            DownloadMission.parseRetryAfterMs(mConn));
+                }
 
-            // secondary check for the file length
-            if (!mMission.unknownLength)
-                mMission.unknownLength = Utility.getContentLength(mConn) == -1;
+                // secondary check for the file length
+                if (!mMission.unknownLength)
+                    mMission.unknownLength = Utility.getContentLength(mConn) == -1;
 
-            if (mMission.unknownLength || mConn.getResponseCode() == 200) {
-                // restart amount of bytes downloaded
-                mMission.done = mMission.offsets[mMission.current] - mMission.offsets[0];
-            }
+                final int responseCode = mConn.getResponseCode();
+                if (rangeStart > 0 && responseCode == 206
+                        && DownloadMission.parseContentRangeStart(mConn) != start) {
+                    throw new DownloadMission.HttpError(416,
+                            DownloadMission.parseRetryAfterMs(mConn));
+                }
+                if (rangeStart > 0 && responseCode != 206 && responseCode != 200) {
+                    throw new DownloadMission.HttpError(responseCode,
+                            DownloadMission.parseRetryAfterMs(mConn));
+                }
 
-            mF = mMission.storage.getStream();
-            mF.seek(mMission.offsets[mMission.current] + start);
+                if (responseCode == 200 && start > 0) {
+                    // Server ignored the resume range: the body starts at byte 0, so
+                    // the write offset must restart too or the file is corrupted.
+                    start = 0;
+                }
+                if (start == 0 && (mMission.unknownLength || responseCode == 200)) {
+                    // restart amount of bytes downloaded
+                    mMission.done = mMission.offsets[mMission.current] - mMission.offsets[0];
+                }
 
-            mIs = mConn.getInputStream();
+                mF = mMission.storage.getStream();
+                mF.seek(mMission.offsets[mMission.current] + start);
 
-            byte[] buf = new byte[DownloadMission.BUFFER_SIZE];
-            int len = 0;
+                mIs = mConn.getInputStream();
 
-            while (mMission.running && (len = mIs.read(buf, 0, buf.length)) != -1) {
-                mF.write(buf, 0, len);
-                start += len;
-                mMission.notifyProgress(len);
-            }
+                byte[] buf = new byte[DownloadMission.BUFFER_SIZE];
+                int len = 0;
 
-            dispose();
+                while (mMission.running && (len = mIs.read(buf, 0, buf.length)) != -1) {
+                    mF.write(buf, 0, len);
+                    start += len;
+                    mMission.notifyProgress(len);
+                }
 
-            // if thread goes interrupted check if the last part is written. This avoid re-download the whole file
-            done = len == -1;
-        } catch (Exception e) {
-            dispose();
+                if (len == -1 && mMission.running && !mMission.unknownLength
+                        && mMission.length > 0 && start < mMission.length) {
+                    throw new IOException("Early EOF at " + start + "/" + mMission.length);
+                }
 
-            mMission.fallbackResumeOffset = start;
-
-            if (!mMission.running || e instanceof ClosedByInterruptException) return;
-
-            if (e instanceof HttpError && (((HttpError) e).statusCode == ERROR_HTTP_FORBIDDEN
-                    || ((HttpError) e).statusCode == ERROR_HTTP_AUTH)) {
-                // for youtube streams. The url has expired, recover
                 dispose();
-                mMission.doRecover(ERROR_HTTP_FORBIDDEN);
-                return;
+
+                // if thread goes interrupted check if the last part is written. This avoid re-download the whole file
+                done = len == -1;
+            } catch (Exception e) {
+                dispose();
+
+                mMission.fallbackResumeOffset = start;
+
+                if (!mMission.running || e instanceof ClosedByInterruptException) return;
+
+                if (e instanceof HttpError && (((HttpError) e).statusCode == ERROR_HTTP_FORBIDDEN
+                        || ((HttpError) e).statusCode == ERROR_HTTP_AUTH)) {
+                    // for youtube streams. The url has expired, recover
+                    dispose();
+                    mMission.doRecover(ERROR_HTTP_FORBIDDEN);
+                    return;
+                }
+
+                // A 416 that reset us to byte 0 is progress, not a failed attempt.
+                final boolean rangeReset = e instanceof HttpError
+                        && ((HttpError) e).statusCode == 416 && start == 0 && attemptStart > 0;
+                if (!rangeReset) {
+                    if (start - attemptStart >= 64 * 1024) mRetryCount = 0;
+                    if (mRetryCount >= mMission.clampedMaxRetry()) {
+                        mMission.notifyError(e);
+                        return;
+                    }
+                    mRetryCount++;
+                    if (!mMission.sleepBeforeRetry(mRetryCount, e)) {
+                        mMission.fallbackResumeOffset = start;
+                        return;
+                    }
+                }
+
+                if (DEBUG) {
+                    Log.e(TAG, "got exception, retrying...", e);
+                }
+                continue;
             }
 
-            if (mRetryCount++ >= mMission.maxRetry) {
-                mMission.notifyError(e);
-                return;
+            if (done) {
+                mMission.notifyFinished();
+            } else {
+                mMission.fallbackResumeOffset = start;
             }
-
-            if (DEBUG) {
-                Log.e(TAG, "got exception, retrying...", e);
-            }
-
-            run();// try again
             return;
-        }
-
-        if (done) {
-            mMission.notifyFinished();
-        } else {
-            mMission.fallbackResumeOffset = start;
         }
     }
 

@@ -18,6 +18,8 @@ import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.StreamingService;
 import org.schabi.newpipe.extractor.channel.ChannelExtractor;
 import org.schabi.newpipe.extractor.downloader.Downloader;
+import org.schabi.newpipe.extractor.downloader.Response;
+import org.schabi.newpipe.extractor.services.niconico.NiconicoServiceParsingHelper;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
 import org.schabi.newpipe.extractor.exceptions.ParsingException;
 import org.schabi.newpipe.extractor.linkhandler.ChannelTabs;
@@ -58,12 +60,16 @@ public class NiconicoUserExtractor extends ChannelExtractor {
     @Override
     public void onFetchPage(final @Nonnull Downloader downloader)
             throws IOException, ExtractionException {
-        if (getLinkHandler().getUrl().contains(CHANNEL_URL)) {
+        if (getLinkHandler().getUrl() != null
+                && getLinkHandler().getUrl().contains(CHANNEL_URL)) {
             type = 1;
             final String rssUrl = getLinkHandler().getUrl() + "/video?rss=2.0&page=1";
-            rss = Jsoup.parse(getDownloader().get(rssUrl).responseBody());
-            final Document user = Jsoup.parse(getDownloader().get(
-                    getLinkHandler().getUrl()).responseBody());
+            final Response rssResponse = getDownloader().get(rssUrl);
+            NiconicoServiceParsingHelper.throwIfBlocked(rssResponse);
+            rss = Jsoup.parse(rssResponse.responseBody());
+            final Response userResponse = getDownloader().get(getLinkHandler().getUrl());
+            NiconicoServiceParsingHelper.throwIfBlocked(userResponse);
+            final Document user = Jsoup.parse(userResponse.responseBody());
             channel_info = user.select("meta[name=description]").attr("content");
             uploaderName = user.select("meta[property=og:site_name]").attr("content");
             uploaderAvatarUrl = user.select("meta[property=og:image]").attr("content");
@@ -76,28 +82,51 @@ public class NiconicoUserExtractor extends ChannelExtractor {
             return ;
         }
 
-        final Document user = Jsoup.parse(getDownloader().get(
-                getLinkHandler().getUrl()).responseBody());
+        final Response userResponse = getDownloader().get(getLinkHandler().getUrl());
+        NiconicoServiceParsingHelper.throwIfBlocked(userResponse);
+        final Document user = Jsoup.parse(userResponse.responseBody());
 
         try {
+            final Element initialData = user.getElementById("js-initial-userpage-data");
+            if (initialData == null) {
+                throw new ExtractionException("could not parse user information.");
+            }
             info = JsonParser.object()
-                    .from(user.getElementById("js-initial-userpage-data")
-                            .attr("data-initial-data")).getObject("state");
-            final JsonObject infoObj = info.getObject("userDetails").getObject("userDetails")
-                    .getObject("user");
+                    .from(initialData.attr("data-initial-data")).getObject("state");
+            final JsonObject infoObj = getUserObject();
+            if (infoObj == null) {
+                throw new ExtractionException("could not parse user information.");
+            }
             uploaderName = infoObj.getString("nickname");
             uploaderUrl = getLinkHandler().getUrl();
-            uploaderAvatarUrl = infoObj.getObject("icons").getString("large");
+            final JsonObject icons = infoObj.getObject("icons");
+            uploaderAvatarUrl = icons == null ? "" : icons.getString("large", "");
             videoData = fetchUserVideos(getUserVideosUrl(1));
         } catch (final JsonParserException | NullPointerException e) {
-            throw new ExtractionException("could not parse user information.");
+            throw new ExtractionException("could not parse user information.", e);
         }
+    }
+
+    private JsonObject getUserObject() {
+        final JsonObject userDetails = info == null ? null : info.getObject("userDetails");
+        final JsonObject inner = userDetails == null ? null
+                : userDetails.getObject("userDetails");
+        return inner == null ? null : inner.getObject("user");
+    }
+
+    private String getUserId() {
+        final String id = getLinkHandler() == null ? null : getLinkHandler().getId();
+        if (id == null) {
+            return "";
+        }
+        final String[] parts = id.split("user/");
+        return parts.length > 1 ? parts[1] : id;
     }
 
     @Nonnull
     @Override
     public String getName() throws ParsingException {
-        return uploaderName;
+        return uploaderName == null ? "" : uploaderName;
     }
 
     @Nonnull
@@ -109,6 +138,9 @@ public class NiconicoUserExtractor extends ChannelExtractor {
         final String currentPageUrl;
         final Page nextPage;
         if (type == 1) {
+            if (rss == null) {
+                throw new ParsingException("Could not parse channel videos");
+            }
             final Elements items = rss.select("item");
             for (final Element item : items) {
                 streamInfoItemsCollector.commit(new NiconicoTrendRSSExtractor(item, uploaderName,
@@ -142,8 +174,10 @@ public class NiconicoUserExtractor extends ChannelExtractor {
             nextPage = collectUserVideos(fetchUserVideos(page.getUrl()),
                     streamInfoItemsCollector, page.getUrl());
         } else {
-            final Document response = Jsoup.parse(getDownloader().get(page.getUrl(),
-                    NiconicoService.LOCALE).responseBody());
+            final Response rawResponse = getDownloader().get(page.getUrl(),
+                    NiconicoService.LOCALE);
+            NiconicoServiceParsingHelper.throwIfBlocked(rawResponse);
+            final Document response = Jsoup.parse(rawResponse.responseBody());
             final Elements items = response.getElementsByTag("item");
             for (final Element item : items) {
                 streamInfoItemsCollector.commit(new NiconicoTrendRSSExtractor(item, uploaderName,
@@ -159,7 +193,7 @@ public class NiconicoUserExtractor extends ChannelExtractor {
 
     @Override
     public String getAvatarUrl() throws ParsingException {
-        return uploaderAvatarUrl;
+        return uploaderAvatarUrl == null ? "" : uploaderAvatarUrl;
     }
 
     @Override
@@ -173,17 +207,18 @@ public class NiconicoUserExtractor extends ChannelExtractor {
         if(type == 1){
             return -1;
         }
-        return info.getObject("userDetails").getObject("userDetails")
-                .getObject("user").getLong("followerCount");
+        final JsonObject user = getUserObject();
+        return user == null ? -1 : user.getLong("followerCount");
     }
 
     @Override
     public String getDescription() throws ParsingException {
         if(type == 1){
-            return channel_info;
+            return channel_info == null ? "" : channel_info;
         }
-        return Jsoup.parse(info.getObject("userDetails").getObject("userDetails")
-                .getObject("user").getString("description")).wholeText();
+        final JsonObject user = getUserObject();
+        final String description = user == null ? null : user.getString("description");
+        return description == null ? "" : Jsoup.parse(description).wholeText();
     }
 
 
@@ -199,7 +234,7 @@ public class NiconicoUserExtractor extends ChannelExtractor {
     }
 
     private String getUserVideosUrl(final int page) {
-        final String id = getLinkHandler().getId().split("user/")[1];
+        final String id = getUserId();
         return String.format("https://nvapi.nicovideo.jp/v3/users/%s/videos"
                         + "?sortKey=registeredAt&sortOrder=desc&sensitiveContents=mask"
                         + "&pageSize=%d&page=%d",
@@ -208,25 +243,33 @@ public class NiconicoUserExtractor extends ChannelExtractor {
 
     private JsonObject fetchUserVideos(final String url) throws IOException, ExtractionException {
         try {
+            final Response response = getDownloader().get(url, getMylistHeaders());
+            NiconicoServiceParsingHelper.throwIfBlocked(response);
             final JsonObject data = JsonParser.object()
-                    .from(getDownloader().get(url, getMylistHeaders()).responseBody())
+                    .from(response.responseBody())
                     .getObject("data");
             if (data == null) {
                 throw new ExtractionException("user videos response contains no data.");
             }
             return data;
         } catch (final JsonParserException | NullPointerException e) {
-            throw new ExtractionException("could not parse user videos.");
+            throw new ExtractionException("could not parse user videos.", e);
         }
     }
 
     private Page collectUserVideos(final JsonObject data,
                                    final StreamInfoItemsCollector collector,
                                    final String currentPageUrl) throws ParsingException {
-        final JsonArray items = data.getArray("items");
+        final JsonArray items = data == null ? null : data.getArray("items");
+        if (items == null) {
+            throw new ParsingException("Could not parse user videos");
+        }
         for (int i = 0; i < items.size(); i++) {
-            collector.commit(new NiconicoSearchContentItemExtractor(
-                    items.getObject(i).getObject("essential")));
+            final JsonObject entry = items.getObject(i);
+            final JsonObject essential = entry == null ? null : entry.getObject("essential");
+            if (essential != null) {
+                collector.commit(new NiconicoSearchContentItemExtractor(essential));
+            }
         }
 
         final int currentPage = Integer.parseInt(Parser.matchGroup1(
@@ -251,9 +294,15 @@ public class NiconicoUserExtractor extends ChannelExtractor {
                     new ListLinkHandler(lives, lives, getLinkHandler().getId(),
                             Collections.singletonList(new FilterItem(Filter.ITEM_IDENTIFIER_UNKNOWN, ChannelTabs.LIVESTREAMS)), null));
         }
-        String id = getLinkHandler().getId().split("user/")[1];
+        String id = getUserId();
         String mylists = String.format("https://nvapi.nicovideo.jp/v1/users/%s/mylists?sampleItemCount=3",id);
-        String series = String.format("https://nvapi.nicovideo.jp/v1/users/%s/series?page=1&pageSize=100&name=%s",id, uploaderName);
+        String encodedName = "";
+        try {
+            encodedName = java.net.URLEncoder.encode(
+                    uploaderName == null ? "" : uploaderName, "UTF-8");
+        } catch (final java.io.UnsupportedEncodingException ignored) {
+        }
+        String series = String.format("https://nvapi.nicovideo.jp/v1/users/%s/series?page=1&pageSize=100&name=%s",id, encodedName);
         String lives = String.format("https://live.nicovideo.jp/front/api/v2/user-broadcast-history?providerId=%s&providerType=user&isIncludeNonPublic=false&offset=0&limit=10&withTotalCount=true"
         , id);
         return Arrays.asList(

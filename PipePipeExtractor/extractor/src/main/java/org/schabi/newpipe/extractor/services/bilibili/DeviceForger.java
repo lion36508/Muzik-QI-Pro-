@@ -232,7 +232,7 @@ public class DeviceForger {
         return device;
     }
 
-    static private Device currentDevice = null;
+    static private volatile Device currentDevice = null;
 
     @Nonnull
     static public Device requireRandomDevice() {

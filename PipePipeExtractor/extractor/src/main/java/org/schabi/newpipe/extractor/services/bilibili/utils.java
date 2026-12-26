@@ -64,6 +64,11 @@ public class utils {
     }
 
     public static long bv2av(String bvid) {
+        // Malformed ids used to crash (short/null) or silently decode to a wrong
+        // aid (characters outside the table index to -1). 0 is detectable by callers.
+        if (bvid == null || bvid.length() < 12) {
+            return 0;
+        }
         char[] bvidArr = bvid.toCharArray();
         char temp = bvidArr[3];
         bvidArr[3] = bvidArr[9];
@@ -74,13 +79,17 @@ public class utils {
         String subString = new String(bvidArr, 3, bvidArr.length - 3);
         BigInteger tmp = BigInteger.ZERO;
         for (char bvidChar : subString.toCharArray()) {
-            tmp = tmp.multiply(BASE).add(BigInteger.valueOf(table.indexOf(bvidChar)));
+            final int digit = table.indexOf(bvidChar);
+            if (digit < 0) {
+                return 0;
+            }
+            tmp = tmp.multiply(BASE).add(BigInteger.valueOf(digit));
         }
         return tmp.and(MASK_CODE).xor(XOR_CODE).longValue();
     }
 
     public static boolean isFirstP(String url) {
-        if (!url.contains("p=")) {
+        if (url == null || !url.contains("p=")) {
             return true;
         }
         String p = url.split("p=")[1].split("&")[0];
@@ -89,14 +98,14 @@ public class utils {
 
     public static String getUrl(String url, String id) {
         String p = "1";
-        if (url.contains("p=")) {
+        if (url != null && url.contains("p=")) {
             p = url.split("p=")[1].split("&")[0];
         }
         return "https://api.bilibili.com/x/web-interface/view?bvid=" + id + "&p=" + p;
     }
 
     public static String getPureBV(String id) {
-        return id.split("\\?")[0];
+        return id == null ? "" : id.split("\\?")[0];
     }
 
 
@@ -117,9 +126,12 @@ public class utils {
     public static LinkedHashMap<String, String> getDmImgParams() {
         LinkedHashMap<String, String> params = new LinkedHashMap<>();
         params.put("dm_img_list", "[]");
-        params.put("dm_img_str", DeviceForger.requireRandomDevice().getWebGlVersionBase64());
-        params.put("dm_cover_img_str", DeviceForger.requireRandomDevice().getWebGLRendererInfoBase64());
-        int[] wh = getWh(DeviceForger.requireRandomDevice().getInnerWidth(), DeviceForger.requireRandomDevice().getInnerHeight());
+        // One snapshot: four separate lookups could mix fields from two
+        // devices if a regeneration landed in between.
+        final DeviceForger.Device device = DeviceForger.requireRandomDevice();
+        params.put("dm_img_str", device.getWebGlVersionBase64());
+        params.put("dm_cover_img_str", device.getWebGLRendererInfoBase64());
+        int[] wh = getWh(device.getInnerWidth(), device.getInnerHeight());
         int[] of = getOf(0, 0);
         params.put("dm_img_inter", "{\"ds\":[],\"wh\":["
                 + Arrays.stream(wh).mapToObj(String::valueOf).collect(Collectors.joining(","))
@@ -130,33 +142,47 @@ public class utils {
     }
 
     public static String getRecordApiUrl(String url) {
-        String pn = "1", sid, mid;
-        if (url.contains("pn=")) {
+        String pn = "1";
+        if (url != null && url.contains("pn=")) {
             pn = url.split("pn=")[1].split("&")[0];
         }
-        mid = Optional.of(url.split("space.bilibili.com/")[1].split("/")[0]).orElse(url.split("space.bilibili.com/")[1]);
-        sid = url.split("sid=")[1];
+        final String mid = getMidFromRecordUrl(url);
+        final String sid = url != null && url.contains("sid=")
+                ? url.split("sid=")[1].split("&")[0] : "";
         return String.format("https://api.bilibili.com/x/series/archives?mid=%s&series_id=%s&only_normal=true&sort=desc&pn=%s&ps=30", mid, sid, pn);
     }
 
     public static String getMidFromRecordUrl(String url) {
-        return url.split("space.bilibili.com/")[1].split("/")[0];
+        if (url == null || !url.contains("space.bilibili.com/")) {
+            return "";
+        }
+        return url.split("space.bilibili.com/")[1].split("/")[0].split("\\?")[0];
     }
 
     public static String getMidFromRecordApiUrl(String url) {
+        if (url == null || !url.contains("mid=")) {
+            return "";
+        }
         return url.split("mid=")[1].split("&")[0];
     }
 
     public static String bcc2srt(JsonObject bcc) {
-        JsonArray array = bcc.getArray("body");
+        final JsonArray array = bcc == null ? null : bcc.getArray("body");
         StringBuilder result = new StringBuilder();
+        if (array == null) {
+            return "";
+        }
         for (int i = 0; i < array.size(); i++) {
             JsonObject temp = array.getObject(i);
+            if (temp == null) {
+                continue;
+            }
+            final String content = temp.getString("content");
             result.append(i + 1).append("\n")
                     .append(sec2time(temp.getDouble("from")))
                     .append(" --> ")
                     .append(sec2time(temp.getDouble("to"))).append("\n")
-                    .append(temp.getString("content")).append("\n\n");
+                    .append(content == null ? "" : content).append("\n\n");
         }
         return result.toString();
     }
@@ -170,50 +196,56 @@ public class utils {
     }
 
     public static byte[] decompress(byte[] data) throws IOException {
-        byte[] decompressData = null;
-        Inflater decompressor = new Inflater(true);
-        decompressor.reset();
-        decompressor.setInput(data);
-        try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream(data.length)) {
-            byte[] buf = new byte[1024];
-            while (!decompressor.finished()) {
-                int i = decompressor.inflate(buf);
-                outputStream.write(buf, 0, i);
-            }
-            decompressData = outputStream.toByteArray();
-        } catch (Exception ignored) {
+        if (data == null || data.length == 0) {
+            return new byte[0];
         }
-        decompressor.end();
-        return decompressData;
+        Inflater decompressor = new Inflater(true);
+        try {
+            decompressor.setInput(data);
+            try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream(data.length)) {
+                byte[] buf = new byte[1024];
+                while (!decompressor.finished()) {
+                    int i = decompressor.inflate(buf);
+                    if (i == 0) {
+                        // Truncated/corrupt input: inflate() makes no progress and
+                        // finished() never becomes true, so without this the loop
+                        // spins forever. Return what was decoded so far.
+                        break;
+                    }
+                    outputStream.write(buf, 0, i);
+                }
+                return outputStream.toByteArray();
+            }
+        } catch (Exception ignored) {
+            // Never return null: callers do new String(decompress(...)).
+            return new byte[0];
+        } finally {
+            decompressor.end();
+        }
     }
 
     public static byte[] decompressZlib(byte[] data) {
-        byte[] output = new byte[0];
-
+        if (data == null || data.length == 0) {
+            return new byte[0];
+        }
         Inflater decompresser = new Inflater();
-        decompresser.reset();
-        decompresser.setInput(data);
-
-        ByteArrayOutputStream o = new ByteArrayOutputStream(data.length);
         try {
+            decompresser.setInput(data);
+            ByteArrayOutputStream o = new ByteArrayOutputStream(data.length);
             byte[] buf = new byte[1024];
             while (!decompresser.finished()) {
                 int i = decompresser.inflate(buf);
+                if (i == 0) {
+                    break; // truncated input, see decompress()
+                }
                 o.write(buf, 0, i);
             }
-            output = o.toByteArray();
+            return o.toByteArray();
         } catch (Exception e) {
-            output = data;
-            e.printStackTrace();
+            return data;
         } finally {
-            try {
-                o.close();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+            decompresser.end();
         }
-        decompresser.end();
-        return output;
     }
 
     public static String decompressBrotli(byte[] body) throws IOException {
@@ -239,6 +271,9 @@ public class utils {
     public static String getNextPageFromCurrentUrl(String currentUrl, final String varName, final int addCount
             , final boolean shouldTryInit, final String initValue, final String urlType)
             throws ParsingException {
+        if (currentUrl == null || varName == null) {
+            throw new ParsingException("Could not find " + varName + " in url: " + currentUrl);
+        }
         String varString = String.format("&%s=", varName);
         String varStringVariant = String.format("?%s=", varName);
         if (shouldTryInit && !currentUrl.contains(varString) && !currentUrl.contains(varStringVariant)) {
@@ -252,8 +287,13 @@ public class utils {
         }
 
         final String offset = currentUrl.split(Pattern.quote(varString))[1].split(Pattern.quote("&"))[0];
-        return currentUrl.replace(varString + offset, varString
-                + (Integer.parseInt(offset) + addCount));
+        final int nextOffset;
+        try {
+            nextOffset = Integer.parseInt(offset) + addCount;
+        } catch (NumberFormatException e) {
+            throw new ParsingException("Non-numeric " + varName + " in url: " + currentUrl, e);
+        }
+        return currentUrl.replace(varString + offset, varString + nextOffset);
     }
 
     // Default value of getNextPageFromCurrentUrl, shouldTryInit = false, initValue = 1, urlType = &
@@ -263,19 +303,30 @@ public class utils {
     }
 
     public static long getDurationFromString(String duration) {
-        long result = 0;
-        int len = duration.split(":").length;
-        result += Integer.parseInt(duration.split(":")[len - 1]);
-        if (len > 1) {
-            result += Integer.parseInt(duration.split(":")[len - 2]) * 60L;
+        // One malformed item must not crash a whole list; -1 is the unknown
+        // duration convention used by the other Bilibili item extractors.
+        if (duration == null || duration.trim().isEmpty()) {
+            return -1;
         }
-        if (len > 2) {
-            result += (long) Integer.parseInt(duration.split(":")[len - 3]) * 60 * 60;
+        final String[] parts = duration.trim().split(":");
+        if (parts.length > 3) {
+            return -1;
         }
-        return result;
+        try {
+            long result = 0;
+            for (String part : parts) {
+                result = result * 60 + Integer.parseInt(part.trim());
+            }
+            return result;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     public static String formatParamWithPercentSpace(String value) {
+        if (value == null) {
+            return "";
+        }
         try {
             return URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20");
         } catch (UnsupportedEncodingException e) {
@@ -307,11 +358,14 @@ public class utils {
      *                          with HTTP 412 (an HTML page) or an API code of -352/-412
      */
     public static String getRiskCheckedBody(final Response response) throws AntiBotException {
+        if (response == null) {
+            return null;
+        }
         final String body = response.responseBody();
         if (response.responseCode() == 412) {
             throw newRiskControlException("HTTP 412", response.latestUrl());
         }
-        if (body != null && body.startsWith("{")) {
+        if (body != null && startsWithJsonObject(body)) {
             try {
                 final JsonObject json = JsonParser.object().from(body);
                 if (isRiskControlCode(json.getLong("code"))) {
@@ -323,6 +377,20 @@ public class utils {
             }
         }
         return body;
+    }
+
+    /** First non-whitespace char is '{', without copying the body like trim() would. */
+    private static boolean startsWithJsonObject(final String body) {
+        for (int i = 0; i < body.length(); i++) {
+            final char c = body.charAt(i);
+            if (c == '{') {
+                return true;
+            }
+            if (!Character.isWhitespace(c)) {
+                return false;
+            }
+        }
+        return false;
     }
 
     public static AntiBotException newRiskControlException(final String reason, final String url) {
@@ -340,8 +408,8 @@ public class utils {
         return baseUrl + "?" + createQueryString(params);
     }
 
-    private static String wbiMixinKey;
-    private static LocalDate wbiMixinKeyDate;
+    private static volatile String wbiMixinKey;
+    private static volatile LocalDate wbiMixinKeyDate;
 
     private static String getMixinKey(String ae) {
         int[] oe = {46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41,
@@ -352,38 +420,46 @@ public class utils {
         return le.substring(0, 32);
     }
 
+    private static boolean wbiKeyStale(LocalDate currentDate) {
+        final LocalDate keyDate = wbiMixinKeyDate;
+        return wbiMixinKey == null || keyDate == null || keyDate.isBefore(currentDate);
+    }
+
     private static String[] encWbi(Map<String, String> params) {
-        String wbiImgUrl = WBI_IMG_URL;
-        String img_value;
-        String sub_value;
-        String img_url;
-        String sub_url;
         int wts;
         String w_rid;
 
         try {
             LocalDate currentDate = LocalDate.now(ZoneId.of("Asia/Shanghai"));
-            if (wbiMixinKey == null || wbiMixinKeyDate.isBefore(currentDate)) {
-                Response response = NewPipe.getDownloader().get(wbiImgUrl, getHeaders(WWW_REFERER));
-                // the signature is used by url builders that cannot throw checked exceptions,
-                // a block is kept as the cause so that it is still reported as one
-                getRiskCheckedBody(response);
-                if (response.responseCode() != 200) {
-                    throw new RuntimeException("Failed to get wbi_img");
+            // Fast path is lock-free (volatile reads only) while the daily key
+            // is cached; only the once-a-day refresh takes the lock, with a
+            // re-check so concurrent callers don't fetch it twice.
+            if (wbiKeyStale(currentDate)) {
+                synchronized (utils.class) {
+                    if (wbiKeyStale(currentDate)) {
+                        Response response = NewPipe.getDownloader().get(WBI_IMG_URL, getHeaders(WWW_REFERER));
+                        // the signature is used by url builders that cannot throw checked exceptions,
+                        // a block is kept as the cause so that it is still reported as one
+                        getRiskCheckedBody(response);
+                        if (response.responseCode() != 200) {
+                            throw new RuntimeException("Failed to get wbi_img");
+                        }
+                        String responseBody = response.responseBody();
+                        String img_url = responseBody.split("\"img_url\":\"")[1].split("\"")[0];
+                        String sub_url = responseBody.split("\"sub_url\":\"")[1].split("\"")[0];
+                        String img_value = img_url.split("/")[img_url.split("/").length - 1].split("\\.")[0];
+                        String sub_value = sub_url.split("/")[sub_url.split("/").length - 1].split("\\.")[0];
+                        wbiMixinKey = getMixinKey(img_value + sub_value);
+                        wbiMixinKeyDate = currentDate;
+                    }
                 }
-                String responseBody = response.responseBody();
-                img_url = responseBody.split("\"img_url\":\"")[1].split("\"")[0];
-                sub_url = responseBody.split("\"sub_url\":\"")[1].split("\"")[0];
-                img_value = img_url.split("/")[img_url.split("/").length - 1].split("\\.")[0];
-                sub_value = sub_url.split("/")[sub_url.split("/").length - 1].split("\\.")[0];
-                wbiMixinKey = getMixinKey(img_value + sub_value);
-                wbiMixinKeyDate = currentDate;
             }
+            final String mixinKey = wbiMixinKey;
             wts = Math.round(System.currentTimeMillis() / 1000f);
             Map<String, String> sortedParams = new TreeMap<>(params);
             sortedParams.put("wts", String.valueOf(wts));
             String ae = createQueryStringWithPercentSpace(sortedParams);
-            String toHash = ae + wbiMixinKey;
+            String toHash = ae + mixinKey;
             MessageDigest md = MessageDigest.getInstance("MD5");
             byte[] digest = md.digest(toHash.getBytes(StandardCharsets.UTF_8));
             w_rid = bytesToHex(digest);
@@ -434,8 +510,12 @@ public class utils {
     }
 
     public static String encodeToBase64SubString(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
         ByteString byteString = ByteString.encodeUtf8(raw);
         String encodedString = byteString.base64();
-        return encodedString.substring(0, encodedString.length() - 2);
+        return encodedString.length() <= 2 ? encodedString
+                : encodedString.substring(0, encodedString.length() - 2);
     }
 }

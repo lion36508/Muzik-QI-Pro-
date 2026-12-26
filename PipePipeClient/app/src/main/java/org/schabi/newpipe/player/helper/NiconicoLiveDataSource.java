@@ -93,8 +93,8 @@ public final class NiconicoLiveDataSource implements DataSource {
          *     NiconicoLiveDataSource}.
          */
         public Factory(Context context, DataSource.Factory baseDataSourceFactory) {
-            this.context = context.getApplicationContext();
-            this.baseDataSourceFactory = baseDataSourceFactory;
+            this.context = Assertions.checkNotNull(context).getApplicationContext();
+            this.baseDataSourceFactory = Assertions.checkNotNull(baseDataSourceFactory);
         }
 
         /**
@@ -219,7 +219,7 @@ public final class NiconicoLiveDataSource implements DataSource {
      *     content. This {@link DataSource} should normally support at least http(s).
      */
     public NiconicoLiveDataSource(Context context, DataSource baseDataSource) {
-        this.context = context.getApplicationContext();
+        this.context = Assertions.checkNotNull(context).getApplicationContext();
         this.baseDataSource = Assertions.checkNotNull(baseDataSource);
         transferListeners = new ArrayList<>();
     }

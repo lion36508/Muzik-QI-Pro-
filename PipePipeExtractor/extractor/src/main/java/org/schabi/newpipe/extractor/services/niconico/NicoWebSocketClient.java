@@ -18,7 +18,7 @@ import java.util.StringJoiner;
 import javax.annotation.Nonnull;
 
 public class NicoWebSocketClient  {
-    WrappedWebSocketClient webSocketClient;
+    volatile WrappedWebSocketClient webSocketClient;
     private final URI serverUri;
     private final Map<String, String> httpHeaders;
 
@@ -26,7 +26,9 @@ public class NicoWebSocketClient  {
     private String threadId;
     private volatile String url;
     private volatile String streamCookie;
-    private int retryTimes = 0;
+    private volatile int retryTimes = 0;
+    private volatile boolean disconnected = false;
+    private static final int MAX_RECONNECT_ATTEMPTS = 5;
     private Map<String, String> pageIndicators;
 
     private final ArrayList<JsonObject> messages  = new ArrayList<>();
@@ -45,6 +47,9 @@ public class NicoWebSocketClient  {
 
         @Override
         public void onMessage(String message) {
+            if (message == null) {
+                return;
+            }
             if (message.equals("{\"type\":\"ping\"}")){
                 send("{\"type\":\"pong\"}");
                 send("{\"type\":\"keepSeat\"}");
@@ -52,17 +57,25 @@ public class NicoWebSocketClient  {
             else {
                 try {
                     JsonObject data = JsonParser.object().from(message);
-                    if (data.has("chat") && !shouldSkip
-                            && !data.getObject("chat").getString("content").startsWith("/nicoad")
-                            && !data.getObject("chat").getString("content").startsWith("/info")
-                            && ! data.getObject("chat").getString("content").startsWith("/gift")) {
-                        messages.add(data.getObject("chat"));
+                    final JsonObject chat = data.getObject("chat");
+                    final String chatContent = chat == null ? null : chat.getString("content");
+                    if (chat != null && chatContent != null && !shouldSkip
+                            && !chatContent.startsWith("/nicoad")
+                            && !chatContent.startsWith("/info")
+                            && !chatContent.startsWith("/gift")) {
+                        synchronized (messages) {
+                            messages.add(chat);
+                        }
                     }else if(data.has("type")){
-                        if(data.getString("type").equals("stream")){
+                        if("stream".equals(data.getString("type"))){
                             final JsonObject streamData = data.getObject("data");
+                            if (streamData == null) {
+                                return;
+                            }
                             final JsonArray cookies = streamData.getArray("cookies");
                             final StringJoiner cookieHeader = new StringJoiner("; ");
-                            for (final Object cookieObject : cookies) {
+                            for (final Object cookieObject : cookies == null
+                                    ? java.util.Collections.emptyList() : cookies) {
                                 if (cookieObject instanceof JsonObject) {
                                     final JsonObject cookie = (JsonObject) cookieObject;
                                     final String name = cookie.getString("name");
@@ -75,37 +88,46 @@ public class NicoWebSocketClient  {
                             }
                             streamCookie = cookieHeader.toString();
                             url = streamData.getString("uri");
-                        }else if(data.getString("type").equals("messageServer")){
-                            serverUrl = data.getObject("data").getString("viewUri");
+                            if (url != null) {
+                                retryTimes = 0;
+                            }
+                        }else if("messageServer".equals(data.getString("type"))){
+                            final JsonObject serverData = data.getObject("data");
+                            if (serverData != null) {
+                                serverUrl = serverData.getString("viewUri");
+                            }
                         }
                     } else if(data.has("ping")){
-                        String content = data.getObject("ping").getString("content");
-                        if(content.equals("pf:0")){
+                        final JsonObject ping = data.getObject("ping");
+                        String content = ping == null ? null : ping.getString("content");
+                        if("pf:0".equals(content)){
                             shouldSkip = false;
                         }
                     }
-                } catch (JsonParserException ignored) {
-                    ;
+                } catch (JsonParserException | RuntimeException ignored) {
+                    // A malformed server message must not kill the socket thread.
                 }
             }
         }
 
         @Override
         public void onClose(int code, String reason, boolean remote) {
-            if(type != 0 && code != -1){
+            // Bounded reconnect: an unbounded immediate reconnect loop hammers
+            // the server (and the battery) when it keeps dropping us.
+            if(type != 0 && code != -1 && !disconnected
+                    && retryTimes < MAX_RECONNECT_ATTEMPTS){
+                retryTimes++;
                 try {
                     wrappedReconnect();
-                } catch (URISyntaxException e) {
-                    throw new RuntimeException(e);
-                } catch (InterruptedException e) {
-                    throw new RuntimeException(e);
+                } catch (URISyntaxException | InterruptedException | RuntimeException ignored) {
+                    // Give up quietly; the caller times out and can retry.
                 }
             }
         }
 
         @Override
         public void onError(Exception ex) {
-            System.out.println(ex);
+            // onClose follows and handles bounded reconnect.
         }
     }
     public NicoWebSocketClient(URI serverUri, Map<String, String> httpHeaders){
@@ -117,16 +139,25 @@ public class NicoWebSocketClient  {
         return webSocketClient;
     }
     public void wrappedReconnect() throws URISyntaxException, InterruptedException {
+        if (disconnected) {
+            return;
+        }
         webSocketClient = new WrappedWebSocketClient();
         webSocketClient.connect();
     }
     public ArrayList<JsonObject> getMessages() {
-        ArrayList<JsonObject> temp = (ArrayList<JsonObject>) messages.clone();
-        messages.clear();
-        return temp;
+        synchronized (messages) {
+            ArrayList<JsonObject> temp = (ArrayList<JsonObject>) messages.clone();
+            messages.clear();
+            return temp;
+        }
     }
     public void disconnect(){
-        webSocketClient.closeConnection(-1, "Scheduled terminate");
+        disconnected = true;
+        final WrappedWebSocketClient client = webSocketClient;
+        if (client != null) {
+            client.closeConnection(-1, "Scheduled terminate");
+        }
     }
     public boolean hasUrl(){
         return url !=  null;

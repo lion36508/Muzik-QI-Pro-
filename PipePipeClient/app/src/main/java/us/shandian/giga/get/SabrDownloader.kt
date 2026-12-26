@@ -17,6 +17,7 @@ import java.net.ConnectException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.ThreadLocalRandom
 import java.util.function.BooleanSupplier
 
 internal class SabrDownloader(
@@ -429,21 +430,45 @@ internal class SabrDownloader(
                 }
                 return
             } catch (error: IOException) {
-                if (!isRetryableNetworkError(error) || attempts >= MAX_REQUEST_NETWORK_RETRIES) {
+                // Retry budget comes from the mission's (clamped) maxRetry, capped at
+                // 10; 0 keeps its meaning of "no retries". Re-requesting is safe:
+                // SabrSegmentWriter drops segments below nextWriteSequence and guards
+                // the initialization segment, so a partially written batch cannot
+                // duplicate on retry.
+                val maxRetries = mission.clampedMaxRetry().coerceAtMost(10)
+                if (!isRetryableNetworkError(error) || attempts >= maxRetries) {
                     throw error
                 }
                 attempts++
-                Thread.sleep(REQUEST_NETWORK_RETRY_DELAY_MS)
+                ensureRunning()
+                // Exponential backoff (1s, 2s, ... capped 30s) with +/-25% jitter.
+                // Thread.sleep is interruptible; ensureRunning re-checks after it.
+                val baseDelayMs = minOf(
+                    MAX_REQUEST_NETWORK_RETRY_DELAY_MS,
+                    REQUEST_NETWORK_RETRY_DELAY_MS shl (attempts - 1),
+                )
+                val jitterMs = (baseDelayMs * 0.25 *
+                    (ThreadLocalRandom.current().nextDouble() * 2 - 1)).toLong()
+                Thread.sleep(maxOf(0L, baseDelayMs + jitterMs))
                 ensureRunning()
             }
         }
     }
 
     private fun isRetryableNetworkError(error: IOException): Boolean {
-        return error is SocketTimeoutException ||
-            error is ConnectException ||
-            error is UnknownHostException ||
-            error is SocketException
+        // Walk the cause chain: wrappers often hide the real socket failure.
+        var cause: Throwable? = error
+        while (cause != null) {
+            if (cause is SocketTimeoutException ||
+                cause is ConnectException ||
+                cause is UnknownHostException ||
+                cause is SocketException
+            ) {
+                return true
+            }
+            cause = cause.cause
+        }
+        return false
     }
 
     private fun downloadPlayerTimeMs(targets: List<SabrDownloadTarget>): Long {
@@ -516,8 +541,8 @@ internal class SabrDownloader(
         private const val IDLE_POLL_MS = 250L
         private const val MIN_ESTIMATE_SEGMENTS = 3L
         private const val MAX_NO_PROGRESS_RESPONSES = 60
-        private const val MAX_REQUEST_NETWORK_RETRIES = 2
         private const val REQUEST_NETWORK_RETRY_DELAY_MS = 1_000L
+        private const val MAX_REQUEST_NETWORK_RETRY_DELAY_MS = 30_000L
         private const val MAX_INITIALIZATION_BYTES = 16 * 1024 * 1024
 
         @JvmStatic

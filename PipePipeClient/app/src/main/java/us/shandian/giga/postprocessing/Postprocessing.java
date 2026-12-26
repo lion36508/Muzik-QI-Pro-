@@ -185,7 +185,11 @@ public abstract class Postprocessing implements Serializable {
 
                         if (Objects.equals(target.psAlgorithm.name, NICONICO_MUXER)) {
                             result = process(target.storage.source, target.context, out, sources);
-                            ((NicoNicoMuxer)this).download(target.storage.source, target.context, target.urls, mission);
+                            if (result == OK_RESULT) {
+                                // Was discarded: a failed NicoNico download/mux
+                                // was reported as a successful download.
+                                result = ((NicoNicoMuxer)this).download(target.storage.source, target.context, target.urls, mission);
+                            }
                         } else if (Objects.equals(target.psAlgorithm.name, BILIBILI_MUXER)) {
                             result = ((BiliBiliMp4Muxer)this).mux(target.storage, target.context, out, sources);
                         } else {

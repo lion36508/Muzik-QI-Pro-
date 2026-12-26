@@ -29,7 +29,7 @@ public class NiconicoTrendRSSExtractor implements StreamInfoItemExtractor {
                                      final @Nullable String upldUrl,
                                      final @Nullable String upldAvaterUrl) {
         item = e;
-        cdata = Jsoup.parse(e.select("description").text());
+        cdata = Jsoup.parse(e == null ? "" : e.select("description").text());
 
         uploaderName = upldName;
         uploaderUrl = upldUrl;
@@ -81,7 +81,11 @@ public class NiconicoTrendRSSExtractor implements StreamInfoItemExtractor {
         if (count.isEmpty()) {
             return -1;
         }
-        return Long.parseLong(count.replaceAll(",", ""));
+        try {
+            return Long.parseLong(count.replaceAll("[^0-9]", ""));
+        } catch (final NumberFormatException e) {
+            return -1;
+        }
     }
 
     @Nullable

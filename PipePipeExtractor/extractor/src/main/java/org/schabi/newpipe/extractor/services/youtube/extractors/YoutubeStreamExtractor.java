@@ -117,8 +117,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
 
     public YoutubeStreamExtractor(final StreamingService service, final LinkHandler linkHandler, WatchDataCache watchDataCache) {
         super(service, linkHandler);
-        this.watchDataCache = watchDataCache;
-        watchDataCache.init(linkHandler.getUrl());
+        this.watchDataCache = watchDataCache != null ? watchDataCache : new WatchDataCache();
+        this.watchDataCache.init(linkHandler == null ? null : linkHandler.getUrl());
     }
 
     /*//////////////////////////////////////////////////////////////////////////
@@ -2808,8 +2808,12 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     public static boolean isPlayerResponseNotValid(
             @Nonnull final JsonObject additionalPlayerResponse,
             @Nonnull final String videoId) {
-        return !videoId.equals(additionalPlayerResponse.getObject("videoDetails")
-                .getString("videoId", ""));
+        if (additionalPlayerResponse == null || videoId == null) {
+            return true;
+        }
+        final JsonObject videoDetails = additionalPlayerResponse.getObject("videoDetails");
+        return videoDetails == null
+                || !videoId.equals(videoDetails.getString("videoId", ""));
     }
 
 
@@ -2839,11 +2843,20 @@ public class YoutubeStreamExtractor extends StreamExtractor {
 
     @Nonnull
     private JsonObject getVideoInfoRenderer(@Nonnull final String videoRendererName) {
-        return nextResponse.getObject("contents")
-                .getObject("twoColumnWatchNextResults")
-                .getObject("results")
-                .getObject("results")
-                .getArray("contents")
+        // Missing/changed next-response shape: return the empty renderer the
+        // orElse below already intends, instead of NPE-ing every metadata getter.
+        final JsonObject contents = nextResponse == null ? null
+                : nextResponse.getObject("contents");
+        final JsonObject twoColumn = contents == null ? null
+                : contents.getObject("twoColumnWatchNextResults");
+        final JsonObject results = twoColumn == null ? null : twoColumn.getObject("results");
+        final JsonObject innerResults = results == null ? null : results.getObject("results");
+        final JsonArray rendererContents = innerResults == null ? null
+                : innerResults.getArray("contents");
+        if (rendererContents == null) {
+            return new JsonObject();
+        }
+        return rendererContents
                 .stream()
                 .filter(JsonObject.class::isInstance)
                 .map(JsonObject.class::cast)
@@ -2917,7 +2930,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     @Nonnull
     @Override
     public Privacy getPrivacy() {
-        return playerMicroFormatRenderer.getBoolean("isUnlisted")
+        return playerMicroFormatRenderer != null
+                && playerMicroFormatRenderer.getBoolean("isUnlisted")
                 ? Privacy.UNLISTED
                 : Privacy.PUBLIC;
     }
@@ -2925,20 +2939,30 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     @Nonnull
     @Override
     public String getCategory() {
-        return playerMicroFormatRenderer.getString("category", EMPTY_STRING);
+        return playerMicroFormatRenderer == null ? EMPTY_STRING
+                : playerMicroFormatRenderer.getString("category", EMPTY_STRING);
     }
 
     @Nonnull
     @Override
     public String getLicence() throws ParsingException {
-        final JsonObject metadataRowRenderer = getVideoSecondaryInfoRenderer()
-                .getObject("metadataRowContainer")
-                .getObject("metadataRowContainerRenderer")
-                .getArray("rows")
-                .getObject(0)
-                .getObject("metadataRowRenderer");
+        final JsonObject rowContainer = getVideoSecondaryInfoRenderer()
+                .getObject("metadataRowContainer");
+        final JsonObject containerRenderer = rowContainer == null ? null
+                : rowContainer.getObject("metadataRowContainerRenderer");
+        final JsonArray rows = containerRenderer == null ? null
+                : containerRenderer.getArray("rows");
+        final JsonObject metadataRowRenderer = rows == null || rows.isEmpty()
+                || !(rows.get(0) instanceof JsonObject) ? null
+                : ((JsonObject) rows.get(0)).getObject("metadataRowRenderer");
+        if (metadataRowRenderer == null) {
+            return "YouTube license";
+        }
 
         final JsonArray contents = metadataRowRenderer.getArray("contents");
+        if (contents == null || contents.isEmpty()) {
+            return "YouTube license";
+        }
         final String license = getTextFromObject(contents.getObject(0));
         return license != null
                 && "Licence".equals(getTextFromObject(metadataRowRenderer.getObject("title")))
@@ -2954,8 +2978,12 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     @Nonnull
     @Override
     public List<String> getTags() {
-        return JsonUtils.getStringListFromJsonArray(playerResponse.getObject("videoDetails")
-                .getArray("keywords"));
+        final JsonObject videoDetails = playerResponse == null ? null
+                : playerResponse.getObject("videoDetails");
+        final JsonArray keywords = videoDetails == null ? null
+                : videoDetails.getArray("keywords");
+        return keywords == null ? Collections.emptyList()
+                : JsonUtils.getStringListFromJsonArray(keywords);
     }
 
     @Nonnull

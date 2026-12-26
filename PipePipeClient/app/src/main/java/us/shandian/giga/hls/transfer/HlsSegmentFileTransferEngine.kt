@@ -16,12 +16,20 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -33,7 +41,12 @@ class HlsSegmentFileTransferEngine(
 ) {
     private val connectionFactory = HttpTransferConnectionFactory(config, requestHeaders)
     private val manifestResolver = HlsManifestResolver(config, requestHeaders)
-    private val retryPolicy = TransferRetryPolicy(config.maxRetries)
+    private val retryPolicy = TransferRetryPolicy(
+        maxRetries = config.maxRetries,
+        baseRetryDelayMillis = config.baseRetryDelayMillis,
+        maxRetryDelayMillis = config.maxRetryDelayMillis,
+        controller = controller,
+    )
 
     @Throws(IOException::class)
     fun transfer(
@@ -57,10 +70,16 @@ class HlsSegmentFileTransferEngine(
             throw IOException("Cannot create HLS target parent: $parent")
         }
 
+        // Resume also requires the file to actually hold the checkpointed
+        // bytes (Qiume 7.5); otherwise setLength() would zero-fill the gap
+        // and resume would continue on corrupt data. Falling through to
+        // canResume=false restarts from zero and calls onRestart below.
         val canResume = checkpoint != null &&
             checkpoint.playlistFingerprint == fingerprint &&
             checkpoint.tempFilePath == target.absolutePath &&
-            target.exists()
+            checkpoint.bytesWritten >= 0 &&
+            target.exists() &&
+            target.length() >= checkpoint.bytesWritten
 
         val startedAt = System.currentTimeMillis()
         var outputPosition = if (canResume) checkpoint!!.bytesWritten else 0L
@@ -207,7 +226,17 @@ class HlsSegmentFileTransferEngine(
             expectedSegmentBytes[index] = segment.byteRange?.length ?: -1L
         }
         val parallelism = config.parallelism.coerceIn(1, remainingSegments)
-        val executor = Executors.newFixedThreadPool(parallelism)
+        // Daemon threads (Qiume 7.6): segment workers must never keep the
+        // process alive after the transfer returns.
+        val threadCounter = AtomicInteger(0)
+        val executor = Executors.newFixedThreadPool(
+            parallelism,
+            ThreadFactory { runnable ->
+                Thread(runnable, "hls-segment-${threadCounter.incrementAndGet()}").apply {
+                    isDaemon = true
+                }
+            },
+        )
         val completion = ExecutorCompletionService<DownloadedSegment>(executor)
         val downloadedSegments = mutableMapOf<Int, DownloadedSegment>()
         var nextToSubmit = startSegmentIndex
@@ -253,8 +282,20 @@ class HlsSegmentFileTransferEngine(
             return outputPosition + knownBytes + (knownBytes / knownCount) * unknownCount
         }
 
+        // Bounded memory window (Qiume 7.1): never submit more than
+        // 2x parallelism segments ahead of the next one to append, so one
+        // stuck early segment cannot pull the whole file into RAM while
+        // later segments complete and pile up in downloadedSegments.
+        fun canSubmitNextSegment(): Boolean {
+            return nextToSubmit < playlist.segments.size &&
+                nextToSubmit - nextToAppend < parallelism * 2 &&
+                submitted - completed < parallelism
+        }
+
         try {
-            repeat(parallelism) { submitNextSegment() }
+            while (canSubmitNextSegment()) {
+                submitNextSegment()
+            }
 
             while (completed < remainingSegments) {
                 ensureRunning()
@@ -305,12 +346,19 @@ class HlsSegmentFileTransferEngine(
                     )
                 }
 
-                while (nextToSubmit < playlist.segments.size && submitted - completed < parallelism) {
+                while (canSubmitNextSegment()) {
                     submitNextSegment()
                 }
             }
         } finally {
+            // Stop workers and wait briefly (Qiume 7.6) so no segment
+            // thread keeps touching memory/key cache after pause or error.
             executor.shutdownNow()
+            try {
+                executor.awaitTermination(5, TimeUnit.SECONDS)
+            } catch (error: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
         }
 
         return TransferResult(
@@ -415,28 +463,32 @@ class HlsSegmentFileTransferEngine(
     ): TransferResult {
         val rangeStart = byteRange?.offset ?: if (byteRange == null) null else defaultByteRangeStart
         val rangeEnd = byteRange?.let { rangeStart!! + it.length - 1 }
+        checkSegmentSize(byteRange?.length ?: -1)
 
         connectionFactory.open(url, "GET", rangeStart, rangeEnd)
             .useTransferConnection { connection ->
                 val statusCode = connection.responseCode
                 if (statusCode < 200 || statusCode > 299) {
-                    throw TransferHttpException(statusCode)
+                    throw TransferHttpException(statusCode, parseRetryAfterMillis(connection))
                 }
-                if (byteRange != null && statusCode != java.net.HttpURLConnection.HTTP_PARTIAL) {
-                    throw TransferHttpException(statusCode)
+                if (byteRange != null && statusCode != HttpURLConnection.HTTP_PARTIAL) {
+                    throw TransferHttpException(statusCode, parseRetryAfterMillis(connection))
                 }
 
                 val expectedBytes = expectedBytes(byteRange, connection.contentLengthLong)
+                checkSegmentSize(connection.contentLengthLong)
                 val bytesWritten = connection.inputStream.use { input ->
                     copyPart(
                         input = input,
                         output = output,
                         outputPosition = outputPosition,
                         expectedOutputBytes = expectedBytes.takeIf { it > 0 }?.let { outputPosition + it } ?: -1,
+                        expectedBytes = expectedBytes,
                         listener = listener,
                         resourceUrl = url,
                     )
                 }
+                checkSegmentComplete(expectedBytes, bytesWritten)
 
                 return TransferResult(
                     bytesWritten = bytesWritten,
@@ -455,23 +507,31 @@ class HlsSegmentFileTransferEngine(
     ): MemoryTransferResult {
         val rangeStart = byteRange?.offset ?: if (byteRange == null) null else defaultByteRangeStart
         val rangeEnd = byteRange?.let { rangeStart!! + it.length - 1 }
+        checkSegmentSize(byteRange?.length ?: -1)
         connectionFactory.open(url, "GET", rangeStart, rangeEnd)
             .useTransferConnection { connection ->
                 val statusCode = connection.responseCode
                 if (statusCode < 200 || statusCode > 299) {
-                    throw TransferHttpException(statusCode)
+                    throw TransferHttpException(statusCode, parseRetryAfterMillis(connection))
                 }
-                if (byteRange != null && statusCode != java.net.HttpURLConnection.HTTP_PARTIAL) {
-                    throw TransferHttpException(statusCode)
+                if (byteRange != null && statusCode != HttpURLConnection.HTTP_PARTIAL) {
+                    throw TransferHttpException(statusCode, parseRetryAfterMillis(connection))
                 }
 
+                val expectedBytes = expectedBytes(byteRange, connection.contentLengthLong)
+                checkSegmentSize(connection.contentLengthLong)
                 val bytes = connection.inputStream.use { input ->
-                    copyPartToMemory(input, initialMemoryBufferCapacity(connection.contentLengthLong))
+                    copyPartToMemory(
+                        input,
+                        initialMemoryBufferCapacity(connection.contentLengthLong),
+                        expectedBytes,
+                    )
                 }
+                checkSegmentComplete(expectedBytes, bytes.size.toLong())
 
                 return MemoryTransferResult(
                     bytes = bytes,
-                    expectedBytes = expectedBytes(byteRange, connection.contentLengthLong),
+                    expectedBytes = expectedBytes,
                     statusCode = statusCode,
                     finalUrl = connection.url.toString(),
                 )
@@ -484,10 +544,12 @@ class HlsSegmentFileTransferEngine(
         output: RandomAccessFile,
         outputPosition: Long,
         expectedOutputBytes: Long,
+        expectedBytes: Long,
         listener: TransferProgressListener?,
         resourceUrl: String,
     ): Long {
         val buffer = ByteArray(config.bufferSize)
+        val startedAtNanos = System.nanoTime()
         var total = 0L
 
         while (true) {
@@ -497,9 +559,10 @@ class HlsSegmentFileTransferEngine(
                 return total
             }
 
-            output.seek(outputPosition + total)
-            output.write(buffer, 0, read)
             total += read
+            checkSegmentProgress(expectedBytes, total, startedAtNanos)
+            output.seek(outputPosition + total - read)
+            output.write(buffer, 0, read)
             listener?.onProgress(
                     TransferProgress(
                         bytesWritten = outputPosition + total,
@@ -511,9 +574,15 @@ class HlsSegmentFileTransferEngine(
     }
 
     @Throws(IOException::class)
-    private fun copyPartToMemory(input: InputStream, initialCapacity: Int = config.bufferSize): ByteArray {
+    private fun copyPartToMemory(
+        input: InputStream,
+        initialCapacity: Int = config.bufferSize,
+        expectedBytes: Long = -1,
+    ): ByteArray {
         val buffer = ByteArray(config.bufferSize)
         val output = ByteArrayOutputStream(initialCapacity)
+        val startedAtNanos = System.nanoTime()
+        var total = 0L
 
         while (true) {
             ensureRunning()
@@ -522,8 +591,96 @@ class HlsSegmentFileTransferEngine(
                 return output.toByteArray()
             }
 
+            total += read
+            checkSegmentProgress(expectedBytes, total, startedAtNanos)
             output.write(buffer, 0, read)
         }
+    }
+
+    /** Reject a segment whose declared size exceeds the in-memory cap
+     * before downloading it (Qiume 7.1). Oversize will not heal on retry. */
+    @Throws(IOException::class)
+    private fun checkSegmentSize(declaredBytes: Long) {
+        if (declaredBytes > config.maxSegmentBytes) {
+            throw TransferNonRetryableException(
+                "HLS segment too large: $declaredBytes bytes exceeds " +
+                    "maxSegmentBytes=${config.maxSegmentBytes}"
+            )
+        }
+    }
+
+    /**
+     * Per-read guards (Qiume 7.1/7.2/7.3): copy total must stay within the
+     * segment cap and the expected length, and the segment deadline
+     * (base 120 s, scaled by size at a floor throughput so a big segment
+     * on a slow network is not cut wrongly) must not pass. A trickling
+     * segment makes little progress, so its allowance stays near the base.
+     */
+    @Throws(IOException::class)
+    private fun checkSegmentProgress(expectedBytes: Long, totalBytes: Long, startedAtNanos: Long) {
+        if (totalBytes > config.maxSegmentBytes) {
+            throw TransferNonRetryableException(
+                "HLS segment too large: received $totalBytes bytes exceeds " +
+                    "maxSegmentBytes=${config.maxSegmentBytes}"
+            )
+        }
+        if (expectedBytes > 0 && totalBytes > expectedBytes) {
+            throw IOException(
+                "HLS segment longer than expected: expected $expectedBytes bytes, " +
+                    "already received $totalBytes"
+            )
+        }
+        val scaledBytes = maxOf(expectedBytes, totalBytes)
+        val allowedMillis = minOf(
+            config.segmentDeadlineMillis +
+                scaledBytes * 1_000L / SEGMENT_DEADLINE_FLOOR_BYTES_PER_SECOND,
+            MAX_SEGMENT_DEADLINE_MILLIS,
+        )
+        val elapsedMillis = (System.nanoTime() - startedAtNanos) / 1_000_000L
+        if (elapsedMillis > allowedMillis) {
+            throw SocketTimeoutException(
+                "HLS segment deadline exceeded: ${elapsedMillis}ms > ${allowedMillis}ms " +
+                    "after $totalBytes bytes"
+            )
+        }
+    }
+
+    /** A cleanly closed truncated stream must retry, never append a
+     * partial segment and advance the checkpoint (Qiume 7.2). Byte-range
+     * segments always have a known expected length, so they are always
+     * enforced here. */
+    @Throws(IOException::class)
+    private fun checkSegmentComplete(expectedBytes: Long, receivedBytes: Long) {
+        if (expectedBytes > 0 && receivedBytes != expectedBytes) {
+            throw IOException(
+                "Truncated HLS segment: expected $expectedBytes bytes, " +
+                    "received $receivedBytes"
+            )
+        }
+    }
+
+    /** Parse `Retry-After` in seconds or HTTP-date form (Qiume 8.2).
+     * Returns null when absent or unparseable. */
+    private fun parseRetryAfterMillis(connection: HttpURLConnection): Long? {
+        val header = connection.getHeaderField("Retry-After")?.trim()
+        if (header.isNullOrEmpty()) {
+            return null
+        }
+        header.toLongOrNull()?.let { seconds ->
+            return if (seconds >= 0) seconds * 1_000L else null
+        }
+        for (pattern in HTTP_DATE_PATTERNS) {
+            try {
+                val format = SimpleDateFormat(pattern, Locale.US)
+                format.timeZone = TimeZone.getTimeZone("GMT")
+                format.isLenient = false
+                val date = format.parse(header) ?: continue
+                return maxOf(0L, date.time - System.currentTimeMillis())
+            } catch (error: ParseException) {
+                // Try the next HTTP-date form.
+            }
+        }
+        return null
     }
 
     private fun initialMemoryBufferCapacity(contentLength: Long): Int {
@@ -598,7 +755,8 @@ class HlsSegmentFileTransferEngine(
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
             cipher.doFinal(encrypted)
         } catch (error: Exception) {
-            throw IOException("HLS AES-128 decrypt failed", error)
+            // Same bytes + same key will fail the same way (Qiume 8.4).
+            throw TransferNonRetryableException("HLS AES-128 decrypt failed", error)
         }
     }
 
@@ -608,11 +766,11 @@ class HlsSegmentFileTransferEngine(
             connectionFactory.open(rawKeyUrl, "GET", null, null).useTransferConnection { connection ->
                 val statusCode = connection.responseCode
                 if (statusCode < 200 || statusCode > 299) {
-                    throw TransferHttpException(statusCode)
+                    throw TransferHttpException(statusCode, parseRetryAfterMillis(connection))
                 }
                 val key = connection.inputStream.use { input -> copyPartToMemory(input, AES_128_KEY_BYTES) }
                 if (key.size != AES_128_KEY_BYTES) {
-                    throw IOException("Invalid HLS AES-128 key size: ${key.size}")
+                    throw TransferNonRetryableException("Invalid HLS AES-128 key size: ${key.size}")
                 }
                 key
             }
@@ -623,7 +781,7 @@ class HlsSegmentFileTransferEngine(
     private fun parseIv(value: String): ByteArray {
         val hex = value.removePrefix("0x").removePrefix("0X")
         if (hex.length > AES_128_IV_BYTES * 2) {
-            throw IOException("HLS IV is too large")
+            throw TransferNonRetryableException("HLS IV is too large")
         }
         val padded = hex.padStart(AES_128_IV_BYTES * 2, '0')
         return try {
@@ -631,7 +789,7 @@ class HlsSegmentFileTransferEngine(
                 padded.substring(index * 2, index * 2 + 2).toInt(16).toByte()
             }
         } catch (error: NumberFormatException) {
-            throw IOException("Invalid HLS IV", error)
+            throw TransferNonRetryableException("Invalid HLS IV", error)
         }
     }
 
@@ -829,6 +987,18 @@ class HlsSegmentFileTransferEngine(
     private companion object {
         const val TAG = "HlsSegmentTransfer"
         const val MAX_INITIAL_MEMORY_BUFFER_BYTES = 16L * 1024L * 1024L
+
+        // Segment deadline scaling (Qiume 7.3): base deadline plus one
+        // second per 256 KiB of segment size, capped at 30 minutes.
+        const val SEGMENT_DEADLINE_FLOOR_BYTES_PER_SECOND = 256L * 1024L
+        const val MAX_SEGMENT_DEADLINE_MILLIS = 30L * 60L * 1_000L
+
+        // HTTP-date forms for Retry-After (Qiume 8.2): RFC 1123 first.
+        val HTTP_DATE_PATTERNS = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            "EEEE, dd-MMM-yy HH:mm:ss zzz",
+            "EEE MMM d HH:mm:ss yyyy",
+        )
         const val AES_128_KEY_BYTES = 16
         const val AES_128_IV_BYTES = 16
         const val LONG_BYTES = 8

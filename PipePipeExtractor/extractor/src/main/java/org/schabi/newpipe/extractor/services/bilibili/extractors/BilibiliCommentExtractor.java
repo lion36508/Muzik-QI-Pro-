@@ -49,10 +49,13 @@ public class BilibiliCommentExtractor extends CommentsExtractor {
             String response = utils.getRiskCheckedBody(isRepliesOfComment(url)
                     ? getDownloader().get(url, getUserAgentHeaders(getLinkHandler().getOriginalUrl()))
                     : getDownloader().get(url));
-            data = JsonParser.object().from(response);
-            data = data.getObject("data");
+            final JsonObject parsed = JsonParser.object().from(response);
+            data = parsed.getObject("data");
+            if (data == null) {
+                throw new ExtractionException("Bilibili comments response missing data");
+            }
         } catch (JsonParserException e) {
-            e.printStackTrace();
+            throw new ExtractionException("Could not parse Bilibili comments", e);
         }
     }
 
@@ -67,14 +70,23 @@ public class BilibiliCommentExtractor extends CommentsExtractor {
         String pageUrl = page.getUrl();
         String initialUrl = getUrl();
 
+        if (data == null) {
+            data = new JsonObject();
+        }
         JsonArray results;
         if (pageUrl.equals(initialUrl)) { // first page with top comments
-            results = data.getArray("top_replies");
-            if (results == null) {
-                results = new JsonArray();
-            }
-            for (int i = 0; i < results.size(); i++) {
-                results.getObject(i).put("isTop", true);
+            // Copy instead of mutating the cached top_replies array: calling
+            // getInitialPage() again used to append replies a second time.
+            results = new JsonArray();
+            final JsonArray topReplies = data.getArray("top_replies");
+            if (topReplies != null) {
+                for (int i = 0; i < topReplies.size(); i++) {
+                    final JsonObject topReply = topReplies.getObject(i);
+                    if (topReply != null) {
+                        topReply.put("isTop", true);
+                        results.add(topReply);
+                    }
+                }
             }
             final JsonArray replies = data.getArray("replies");
             if (replies != null) {
@@ -86,9 +98,15 @@ public class BilibiliCommentExtractor extends CommentsExtractor {
                         isRepliesOfComment(pageUrl)
                                 ? getDownloader().get(pageUrl, getUserAgentHeaders(WWW_REFERER))
                                 : getDownloader().get(pageUrl));
-                data = JsonParser.object().from(responseJson).getObject("data");
+                final JsonObject parsedData = JsonParser.object().from(responseJson).getObject("data");
+                if (parsedData == null) {
+                    throw new ExtractionException("Bilibili comments response missing data");
+                }
+                data = parsedData;
             } catch (JsonParserException e) {
-                e.printStackTrace();
+                // Reusing the previous page's data here duplicated comments
+                // and could paginate forever on the same offset.
+                throw new ExtractionException("Could not parse Bilibili comments page", e);
             }
             results = data.getArray("replies");
         }
@@ -99,15 +117,24 @@ public class BilibiliCommentExtractor extends CommentsExtractor {
 
         final CommentsInfoItemsCollector collector = new CommentsInfoItemsCollector(getServiceId());
         for (int i = 0; i < results.size(); i++) {
-            collector.commit(new BilibiliCommentsInfoItemExtractor(results.getObject(i)));
+            final JsonObject result = results.getObject(i);
+            if (result != null) {
+                collector.commit(new BilibiliCommentsInfoItemExtractor(result));
+            }
         }
 
         if (!isRepliesOfComment(pageUrl)) { //comments
-            if (data.getObject("cursor").getBoolean("is_end")) {
+            final JsonObject cursor = data.getObject("cursor");
+            if (cursor == null || cursor.getBoolean("is_end")) {
                 return new InfoItemsPage<>(collector, null);
             }
             //data.cursor.pagination_reply.next_offset
-            String offset = data.getObject("cursor").getObject("pagination_reply").getString("next_offset");
+            final JsonObject paginationReply = cursor.getObject("pagination_reply");
+            final String offset = paginationReply == null ? null
+                    : paginationReply.getString("next_offset");
+            if (offset == null || offset.isEmpty()) {
+                return new InfoItemsPage<>(collector, null);
+            }
             return new InfoItemsPage<>(collector, new Page(buildFetchUrl(initialUrl, sortOrder, offset), getDefaultCookies()));
         } else { //replies
             if (9 > results.size() && pageUrl.contains("pn=1")) {
@@ -119,19 +146,21 @@ public class BilibiliCommentExtractor extends CommentsExtractor {
 
     @Override
     public boolean isCommentsDisabled() throws ExtractionException {
-        return getId().equals("LIVE");
+        return "LIVE".equals(getId());
     }
 
     private static boolean isRepliesOfComment(String requestUrl) {
-        return !requestUrl.contains(FETCH_COMMENTS_URL);
+        return requestUrl == null || !requestUrl.contains(FETCH_COMMENTS_URL);
     }
 
     private static String buildFetchUrl(String url, int sortOrder, String offset) {
         final LinkedHashMap<String, String> params = new LinkedHashMap<>();
-        params.put("oid", url.split("oid=")[1].split("&")[0]);
+        params.put("oid", url != null && url.contains("oid=")
+                ? url.split("oid=")[1].split("&")[0] : "");
         params.put("type", "1");
         params.put("mode", sortOrder == 1 ? "2" : "3");
-        params.put("pagination_str", "{\"offset\":\"" + StringEscapeUtils.escapeJson(offset) + "\"}");
+        params.put("pagination_str", "{\"offset\":\""
+                + StringEscapeUtils.escapeJson(offset == null ? "" : offset) + "\"}");
         params.put("plat", "1");
         params.put("web_location", "1315875");
         return utils.getWbiResult(FETCH_COMMENTS_URL, params);

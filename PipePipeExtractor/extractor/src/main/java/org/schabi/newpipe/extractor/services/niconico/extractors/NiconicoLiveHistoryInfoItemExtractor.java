@@ -22,27 +22,35 @@ public class NiconicoLiveHistoryInfoItemExtractor implements StreamInfoItemExtra
 
     @Override
     public String getName() throws ParsingException {
-        return data.getObject("program").getString("title", "");
+        final JsonObject program = data == null ? null : data.getObject("program");
+        return program == null ? "" : program.getString("title", "");
     }
 
     @Override
     public String getUrl() throws ParsingException {
-        return NiconicoService.LIVE_URL + data.getObject("id").getString("value", "");
+        final JsonObject id = data == null ? null : data.getObject("id");
+        return NiconicoService.LIVE_URL + (id == null ? "" : id.getString("value", ""));
     }
 
     @Override
     public String getThumbnailUrl() throws ParsingException {
-        final JsonObject thumbnail = data.getObject("thumbnail");
-        final String listing = thumbnail.getObject("listing").getString("middle");
+        final JsonObject thumbnail = data == null ? null : data.getObject("thumbnail");
+        if (thumbnail == null) {
+            return "";
+        }
+        final JsonObject listingObj = thumbnail.getObject("listing");
+        final String listing = listingObj == null ? null : listingObj.getString("middle");
         if (listing != null && !listing.isEmpty()) {
             return listing;
         }
-        return thumbnail.getObject("screenshot").getString("middle", "");
+        final JsonObject screenshot = thumbnail.getObject("screenshot");
+        return screenshot == null ? "" : screenshot.getString("middle", "");
     }
 
     @Override
     public StreamType getStreamType() throws ParsingException {
-        return "ON_AIR".equals(getSchedule().getString("status"))
+        final JsonObject schedule = getSchedule();
+        return schedule != null && "ON_AIR".equals(schedule.getString("status"))
                 ? StreamType.LIVE_STREAM : StreamType.VIDEO_STREAM;
     }
 
@@ -52,21 +60,34 @@ public class NiconicoLiveHistoryInfoItemExtractor implements StreamInfoItemExtra
             return -1;
         }
         final JsonObject schedule = getSchedule();
-        return schedule.getObject("endTime").getLong("seconds")
-                - schedule.getObject("beginTime").getLong("seconds");
+        if (schedule == null) {
+            return -1;
+        }
+        final JsonObject endTime = schedule.getObject("endTime");
+        final JsonObject beginTime = schedule.getObject("beginTime");
+        if (endTime == null || beginTime == null) {
+            return -1;
+        }
+        return endTime.getLong("seconds") - beginTime.getLong("seconds");
     }
 
     @Override
     public long getViewCount() throws ParsingException {
-        return data.getObject("statistics").getObject("viewers").getLong("value");
+        final JsonObject statistics = data == null ? null : data.getObject("statistics");
+        final JsonObject viewers = statistics == null ? null : statistics.getObject("viewers");
+        return viewers == null ? -1 : viewers.getLong("value");
     }
 
     @Nullable
     @Override
     public String getUploaderId() throws ParsingException {
-        final JsonObject programProvider = data.getObject("programProvider");
-        final String providerId = programProvider.getObject("programProviderId")
-                .getString("value", "");
+        final JsonObject programProvider = data == null ? null : data.getObject("programProvider");
+        if (programProvider == null) {
+            return null;
+        }
+        final JsonObject providerIdObj = programProvider.getObject("programProviderId");
+        final String providerId = providerIdObj == null ? ""
+                : providerIdObj.getString("value", "");
         if (!providerId.isEmpty()) {
             return providerId;
         }
@@ -79,18 +100,22 @@ public class NiconicoLiveHistoryInfoItemExtractor implements StreamInfoItemExtra
 
     @Override
     public String getUploaderName() throws ParsingException {
-        return data.getObject("programProvider").getString("name", "");
+        final JsonObject programProvider = data == null ? null : data.getObject("programProvider");
+        return programProvider == null ? "" : programProvider.getString("name", "");
     }
 
     @Override
     public String getUploaderUrl() throws ParsingException {
-        return data.getObject("programProvider").getString("profileUrl", "");
+        final JsonObject programProvider = data == null ? null : data.getObject("programProvider");
+        return programProvider == null ? "" : programProvider.getString("profileUrl", "");
     }
 
     @Nullable
     @Override
     public String getUploaderAvatarUrl() throws ParsingException {
-        return data.getObject("programProvider").getObject("icons").getString("uri150x150");
+        final JsonObject programProvider = data == null ? null : data.getObject("programProvider");
+        final JsonObject icons = programProvider == null ? null : programProvider.getObject("icons");
+        return icons == null ? null : icons.getString("uri150x150");
     }
 
     @Override
@@ -120,10 +145,13 @@ public class NiconicoLiveHistoryInfoItemExtractor implements StreamInfoItemExtra
     }
 
     private JsonObject getSchedule() {
-        return data.getObject("program").getObject("schedule");
+        final JsonObject program = data == null ? null : data.getObject("program");
+        return program == null ? null : program.getObject("schedule");
     }
 
     private long getBeginTimeSeconds() {
-        return getSchedule().getObject("beginTime").getLong("seconds");
+        final JsonObject schedule = getSchedule();
+        final JsonObject beginTime = schedule == null ? null : schedule.getObject("beginTime");
+        return beginTime == null ? 0 : beginTime.getLong("seconds");
     }
 }

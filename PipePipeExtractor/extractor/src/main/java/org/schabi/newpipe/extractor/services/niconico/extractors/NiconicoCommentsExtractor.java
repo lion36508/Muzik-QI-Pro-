@@ -53,6 +53,6 @@ public class NiconicoCommentsExtractor extends CommentsExtractor {
     @Override
     public InfoItemsPage<CommentsInfoItem> getPage(final Page page)
             throws IOException, ExtractionException {
-        return null;
+        return InfoItemsPage.emptyPage();
     }
 }

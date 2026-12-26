@@ -359,6 +359,9 @@ YoutubeParsingHelper {
 
     @Nonnull
     public static String getFeedUrlFrom(@Nonnull final String channelIdOrUser) {
+        if (channelIdOrUser == null || channelIdOrUser.isEmpty()) {
+            throw new IllegalArgumentException("channelIdOrUser must not be empty");
+        }
         if (channelIdOrUser.startsWith("user/")) {
             return FEED_BASE_USER + channelIdOrUser.replace("user/", "");
         } else if (channelIdOrUser.startsWith("channel/")) {
@@ -373,6 +376,9 @@ YoutubeParsingHelper {
 
     public static OffsetDateTime parseDateFrom(final String textualUploadDate)
             throws ParsingException {
+        if (textualUploadDate == null || textualUploadDate.isEmpty()) {
+            throw new ParsingException("Could not parse date: \"" + textualUploadDate + "\"");
+        }
         try {
             return OffsetDateTime.parse(textualUploadDate);
         } catch (final DateTimeParseException e) {
@@ -405,7 +411,7 @@ YoutubeParsingHelper {
      * @return Whether given id belongs to a YouTube Mix
      */
     public static boolean isYoutubeMixId(@Nonnull final String playlistId) {
-        return playlistId.startsWith("RD");
+        return playlistId != null && playlistId.startsWith("RD");
     }
 
     /**
@@ -416,7 +422,7 @@ YoutubeParsingHelper {
      * @return Whether given id belongs to a YouTube My Mix
      */
     public static boolean isYoutubeMyMixId(@Nonnull final String playlistId) {
-        return playlistId.startsWith("RDMM");
+        return playlistId != null && playlistId.startsWith("RDMM");
     }
 
     /**
@@ -1027,14 +1033,21 @@ YoutubeParsingHelper {
             return textObject.getString("simpleText");
         }
 
-        if (textObject.getArray("runs").isEmpty()) {
+        final JsonArray runs = textObject.getArray("runs");
+        if (runs == null || runs.isEmpty()) {
             return null;
         }
 
         final StringBuilder textBuilder = new StringBuilder();
-        for (final Object o : textObject.getArray("runs")) {
+        for (final Object o : runs) {
+            if (!(o instanceof JsonObject)) {
+                continue;
+            }
             final JsonObject run = (JsonObject) o;
             String text = run.getString("text");
+            if (text == null) {
+                continue;
+            }
 
             if (html) {
                 text = Entities.escape(text);
@@ -1097,6 +1110,9 @@ YoutubeParsingHelper {
     @Nullable
     public static String getTextAtKey(@Nonnull final JsonObject jsonObject, final String theKey)
             throws ParsingException {
+        if (jsonObject == null) {
+            return null;
+        }
         if (jsonObject.isString(theKey)) {
             return jsonObject.getString(theKey);
         } else {
@@ -1105,6 +1121,9 @@ YoutubeParsingHelper {
     }
 
     public static String fixThumbnailUrl(@Nonnull final String thumbnailUrl) {
+        if (thumbnailUrl == null || thumbnailUrl.isEmpty()) {
+            return "";
+        }
         String result = thumbnailUrl;
         if (result.startsWith("//")) {
             result = result.substring(2);
@@ -1121,12 +1140,20 @@ YoutubeParsingHelper {
 
     public static String getThumbnailUrlFromInfoItem(final JsonObject infoItem)
             throws ParsingException {
+        if (infoItem == null) {
+            throw new ParsingException("Could not get thumbnail url");
+        }
         // TODO: Don't simply get the first item, but look at all thumbnails and their resolution
 
         // Regular videos and most playlists use a "thumbnail" object
         try {
             JsonArray thumbnails = infoItem.getObject("thumbnail").getArray("thumbnails");
-            return fixThumbnailUrl(thumbnails.getObject(thumbnails.size() - 1).getString("url"));
+            final String thumbnailUrl = thumbnails.getObject(thumbnails.size() - 1)
+                    .getString("url");
+            if (isNullOrEmpty(thumbnailUrl)) {
+                throw new ParsingException("Could not get thumbnail url");
+            }
+            return fixThumbnailUrl(thumbnailUrl);
         } catch (final Exception e) {
             // Fall through to the other known formats
         }
@@ -1137,7 +1164,12 @@ YoutubeParsingHelper {
                     .getObject("thumbnailViewModel")
                     .getObject("image")
                     .getArray("sources");
-            return fixThumbnailUrl(thumbnails.getObject(thumbnails.size() - 1).getString("url"));
+            final String thumbnailUrl = thumbnails.getObject(thumbnails.size() - 1)
+                    .getString("url");
+            if (isNullOrEmpty(thumbnailUrl)) {
+                throw new ParsingException("Could not get thumbnail url");
+            }
+            return fixThumbnailUrl(thumbnailUrl);
         } catch (final Exception e) {
             // Fall through to the other known formats
         }
@@ -1145,12 +1177,20 @@ YoutubeParsingHelper {
         // Albums and playlists of channel tabs expose their cover in a thumbnail renderer
         // instead of a "thumbnail" object: a custom cover, or the first video for courses
         final JsonObject thumbnailRenderer = infoItem.getObject("thumbnailRenderer");
+        if (thumbnailRenderer == null) {
+            throw new ParsingException("Could not get thumbnail url");
+        }
         final JsonObject cover = thumbnailRenderer.has("playlistCustomThumbnailRenderer")
                 ? thumbnailRenderer.getObject("playlistCustomThumbnailRenderer")
                 : thumbnailRenderer.getObject("playlistVideoThumbnailRenderer");
         try {
             JsonArray thumbnails = cover.getObject("thumbnail").getArray("thumbnails");
-            return fixThumbnailUrl(thumbnails.getObject(thumbnails.size() - 1).getString("url"));
+            final String thumbnailUrl = thumbnails.getObject(thumbnails.size() - 1)
+                    .getString("url");
+            if (isNullOrEmpty(thumbnailUrl)) {
+                throw new ParsingException("Could not get thumbnail url");
+            }
+            return fixThumbnailUrl(thumbnailUrl);
         } catch (final Exception e) {
             throw new ParsingException("Could not get thumbnail url", e);
         }
@@ -1170,6 +1210,9 @@ YoutubeParsingHelper {
     @Nonnull
     public static List<Image> getImagesFromThumbnailsArray(
             @Nonnull final JsonArray thumbnails) {
+        if (thumbnails == null || thumbnails.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
         return thumbnails.stream()
                 .filter(JsonObject.class::isInstance)
                 .map(JsonObject.class::cast)
@@ -1192,14 +1235,22 @@ YoutubeParsingHelper {
             throw new ExtractionException("YouTube API returned HTTP 404: " + response.responseMessage());
         }
 
+        if (response.responseCode() >= 500) {
+            // A 5xx error body is never usable JSON for callers; fail here with the
+            // status instead of letting every caller NPE on the missing fields.
+            throw new ExtractionException("YouTube API returned HTTP "
+                    + response.responseCode() + ": " + response.responseMessage());
+        }
+
         final String responseBody = response.responseBody();
-        if (responseBody.length() < 50) { // Ensure to have a valid response
+        if (responseBody == null || responseBody.length() < 50) { // Ensure a valid response
             throw new ParsingException("JSON response is too short");
         }
 
         // Check if the request was redirected to the error page.
-        final URL latestUrl = new URL(response.latestUrl());
-        if (latestUrl.getHost().equalsIgnoreCase("www.youtube.com")) {
+        final URL latestUrl = response.latestUrl() == null ? null
+                : new URL(response.latestUrl());
+        if (latestUrl != null && "www.youtube.com".equalsIgnoreCase(latestUrl.getHost())) {
             final String path = latestUrl.getPath();
             if (path.equalsIgnoreCase("/oops") || path.equalsIgnoreCase("/error")) {
                 throw new ExtractionException("YouTube redirected the API request to " + path);
@@ -1241,7 +1292,7 @@ YoutubeParsingHelper {
      * Addresses and query strings are left out because block pages print the user's IP.
      */
     private static String describeHtmlResponse(@Nonnull final Response response) {
-        final String body = response.responseBody();
+        final String body = response.responseBody() == null ? "" : response.responseBody();
         final String lowerBody = body.toLowerCase();
         final Matcher title = Pattern.compile("<title>([^<]*)</title>",
                 Pattern.CASE_INSENSITIVE).matcher(body);
@@ -1251,11 +1302,16 @@ YoutubeParsingHelper {
         text = IPV6_PATTERN.matcher(IPV4_PATTERN.matcher(text).replaceAll("<ip>"))
                 .replaceAll("<ip>").replaceAll("\\?\\S*", "");
         final List<String> cookieNames = new ArrayList<>();
-        for (final Map.Entry<String, List<String>> header
-                : response.responseHeaders().entrySet()) {
-            if ("Set-Cookie".equalsIgnoreCase(header.getKey())) {
-                for (final String cookie : header.getValue()) {
-                    cookieNames.add(cookie.split("=", 2)[0]);
+        if (response.responseHeaders() != null) {
+            for (final Map.Entry<String, List<String>> header
+                    : response.responseHeaders().entrySet()) {
+                if ("Set-Cookie".equalsIgnoreCase(header.getKey())
+                        && header.getValue() != null) {
+                    for (final String cookie : header.getValue()) {
+                        if (cookie != null) {
+                            cookieNames.add(cookie.split("=", 2)[0]);
+                        }
+                    }
                 }
             }
         }
@@ -2100,12 +2156,22 @@ YoutubeParsingHelper {
     public static List<MetaInfo> getMetaInfo(@Nonnull final JsonArray contents)
             throws ParsingException {
         final List<MetaInfo> metaInfo = new ArrayList<>();
+        if (contents == null) {
+            return metaInfo;
+        }
         for (final Object content : contents) {
+            if (!(content instanceof JsonObject)) {
+                continue;
+            }
             final JsonObject resultObject = (JsonObject) content;
-            if (resultObject.has("itemSectionRenderer")) {
-                for (final Object sectionContentObject
-                        : resultObject.getObject("itemSectionRenderer").getArray("contents")) {
-
+            final JsonObject itemSection = resultObject.getObject("itemSectionRenderer");
+            final JsonArray sectionContents = itemSection == null ? null
+                    : itemSection.getArray("contents");
+            if (sectionContents != null) {
+                for (final Object sectionContentObject : sectionContents) {
+                    if (!(sectionContentObject instanceof JsonObject)) {
+                        continue;
+                    }
                     final JsonObject sectionContent = (JsonObject) sectionContentObject;
                     if (sectionContent.has("infoPanelContentRenderer")) {
                         metaInfo.add(getInfoPanelContent(sectionContent
@@ -2226,7 +2292,8 @@ YoutubeParsingHelper {
             return null;
         }
         if (url.contains("webcache.googleusercontent.com")) {
-            return url.split("cache:")[1];
+            final String[] parts = url.split("cache:", 2);
+            return parts.length > 1 ? parts[1] : url;
         }
         return url;
     }

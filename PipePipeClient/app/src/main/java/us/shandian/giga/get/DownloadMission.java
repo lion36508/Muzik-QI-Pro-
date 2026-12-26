@@ -19,9 +19,13 @@ import javax.net.ssl.SSLException;
 import java.io.*;
 import java.net.*;
 import java.nio.channels.ClosedByInterruptException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static org.schabi.newpipe.BuildConfig.DEBUG;
 import static us.shandian.giga.postprocessing.Postprocessing.NICONICO_MUXER;
@@ -32,6 +36,14 @@ public class DownloadMission extends Mission {
 
     static final int BUFFER_SIZE = 64 * 1024;
     static final int BLOCK_SIZE = 512 * 1024;
+    static final int CONNECT_TIMEOUT_MS = 15_000;
+    static final int READ_TIMEOUT_MS = 30_000;
+    static final int PROBE_TIMEOUT_MS = 15_000;
+    public static final int MAX_RETRY_LIMIT = 15;
+    static final int MAX_THREAD_COUNT = 8;
+    private static final long STALL_TIMEOUT_MS = 90_000;
+    private static final long STALL_CHECK_MS = 15_000;
+    private static final int MAX_STALL_RESTARTS = 3;
 
     private static final String TAG = "DownloadMission";
 
@@ -172,10 +184,16 @@ public class DownloadMission extends Mission {
 
     private transient int finishCount;
     public transient volatile boolean running;
+    /** True while start() is joining old threads; prevents a concurrent double-start. */
+    private transient volatile boolean starting;
     public boolean enqueued;
 
     public int errCode = ERROR_NOTHING;
     public Exception errObject = null;
+    private transient boolean errorNotified;
+    private transient volatile long lastProgressAt;
+    private transient int stallRestarts;
+    private transient Set<HttpURLConnection> activeConnections;
 
     public transient Handler mHandler;
     private transient boolean[] blockAcquired;
@@ -281,15 +299,18 @@ public class DownloadMission extends Mission {
         if (cookie != null) conn.setRequestProperty("Cookie", cookie);
 
         conn.setRequestProperty("Accept", "*/*");
-        conn.setRequestProperty("Accept-Encoding", "*");
         Utility.setStreamRequestHeaders(conn, headers);
+        // Range offsets are byte offsets in the identity representation; a compressed
+        // body would corrupt block placement, so this must win over stream headers.
+        conn.setRequestProperty("Accept-Encoding", "identity");
 
         if (headRequest && !headEmulation) conn.setRequestMethod("HEAD");
 
         // Bound both connection establishment and stalled reads. A read timeout is reset
         // whenever data arrives, so long downloads can continue while the network is active.
-        conn.setConnectTimeout(30000);
-        conn.setReadTimeout(30000);
+        // Probes (HEAD / length checks) get the shorter budget on both phases.
+        conn.setConnectTimeout(headRequest ? PROBE_TIMEOUT_MS : CONNECT_TIMEOUT_MS);
+        conn.setReadTimeout(headRequest ? PROBE_TIMEOUT_MS : READ_TIMEOUT_MS);
 
         if (headEmulation) {
             final long probe = Math.max(rangeStart, 0);
@@ -325,23 +346,184 @@ public class DownloadMission extends Mission {
             case 204:
             case 205:
             case 207:
-                throw new HttpError(statusCode);
+                throw new HttpError(statusCode, parseRetryAfterMs(conn));
             case 416:
                 return;// let the download thread handle this error
             default:
                 if (statusCode < 200 || statusCode > 299) {
-                    throw new HttpError(statusCode);
+                    throw new HttpError(statusCode, parseRetryAfterMs(conn));
                 }
         }
 
     }
 
+    /**
+     * Retry-After in delta-seconds or HTTP-date form, capped at five minutes;
+     * 0 if absent/invalid or already in the past.
+     */
+    static long parseRetryAfterMs(HttpURLConnection conn) {
+        if (conn == null) return 0;
+        try {
+            String value = conn.getHeaderField("Retry-After");
+            if (value == null) return 0;
+            value = value.trim();
+            try {
+                long seconds = Long.parseLong(value);
+                return seconds <= 0 ? 0 : Math.min(seconds, 300) * 1000L;
+            } catch (NumberFormatException notSeconds) {
+                // HTTP-date form, e.g. "Wed, 21 Oct 2015 07:28:00 GMT" (IMF-fixdate,
+                // the form servers are required to generate; the two obsolete forms
+                // are accepted as fallbacks).
+                for (String pattern : new String[]{
+                        "EEE, dd MMM yyyy HH:mm:ss zzz",
+                        "EEEE, dd-MMM-yy HH:mm:ss zzz",
+                        "EEE MMM d HH:mm:ss yyyy"}) {
+                    try {
+                        java.text.SimpleDateFormat format = new java.text.SimpleDateFormat(
+                                pattern, java.util.Locale.US);
+                        format.setTimeZone(java.util.TimeZone.getTimeZone("GMT"));
+                        format.setLenient(false);
+                        long delayMs = format.parse(value).getTime()
+                                - System.currentTimeMillis();
+                        return delayMs <= 0 ? 0 : Math.min(delayMs, 300_000L);
+                    } catch (Exception ignored) {
+                        // Try the next HTTP-date form.
+                    }
+                }
+                return 0;
+            }
+        } catch (Exception e) {
+            return 0; // Caller falls back to exponential backoff.
+        }
+    }
+
+    /** Start offset from a {@code Content-Range: bytes <start>-<end>/<total>} header, or -1. */
+    static long parseContentRangeStart(HttpURLConnection conn) {
+        if (conn == null) return -1;
+        try {
+            String value = conn.getHeaderField("Content-Range");
+            if (value == null) return -1;
+            value = value.trim();
+            if (!value.startsWith("bytes ")) return -1;
+            int dash = value.indexOf('-', 6);
+            if (dash <= 6) return -1;
+            return Long.parseLong(value.substring(6, dash).trim());
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    int clampedMaxRetry() {
+        return Math.max(0, Math.min(MAX_RETRY_LIMIT, maxRetry));
+    }
+
+    /** 1s/2s/4s/8s... capped at 30s, +/-25% jitter, honouring Retry-After (cap 5min). */
+    static long retryBackoffMs(int retryCount, Exception err) {
+        int shift = Math.max(0, Math.min(5, retryCount - 1));
+        long base = Math.min(30_000L, 1000L << shift);
+        long jitter = (long) (base * 0.25 * (ThreadLocalRandom.current().nextDouble() * 2 - 1));
+        long delay = Math.max(0, base + jitter);
+        if (err instanceof HttpError) {
+            delay = Math.max(delay, ((HttpError) err).retryAfterMs);
+        }
+        return delay;
+    }
+
+    /**
+     * Interruptible backoff sleep. Returns false if paused/interrupted while waiting,
+     * in which case the caller must not retry.
+     */
+    boolean sleepBeforeRetry(int retryCount, Exception err) {
+        long remaining = retryBackoffMs(retryCount, err);
+        while (remaining > 0) {
+            // Intentional backoff (incl. long Retry-After) is not a stall.
+            lastProgressAt = System.currentTimeMillis();
+            if (!running || Thread.currentThread().isInterrupted()) return false;
+            long chunk = Math.min(remaining, 250L);
+            try {
+                Thread.sleep(chunk);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            remaining -= chunk;
+        }
+        return running;
+    }
+
+    void registerConnection(HttpURLConnection conn) {
+        if (conn == null) return;
+        synchronized (LOCK) {
+            if (activeConnections == null) {
+                activeConnections = Collections.newSetFromMap(new ConcurrentHashMap<>());
+            }
+            activeConnections.add(conn);
+        }
+    }
+
+    void unregisterConnection(HttpURLConnection conn) {
+        if (conn == null) return;
+        synchronized (LOCK) {
+            if (activeConnections != null) activeConnections.remove(conn);
+        }
+    }
+
+    /**
+     * Stall watchdog for the direct (block/fallback) downloaders, which have no other
+     * stall detection: if no bytes arrive for 90s, disconnect the active connections so
+     * the workers' normal retry path restarts their ranges. At most 3 such restarts,
+     * then the mission fails with ERROR_TIMEOUT. HLS/SABR keep their own stall logic.
+     * Runs on its own daemon thread; exits when paused, finished, or superseded by a
+     * newer start() (threads array identity change). Disconnecting (not interrupting)
+     * avoids leaving the interrupt flag set on a worker that is about to retry.
+     */
+    private void startStallWatchdog(final Thread[] watched) {
+        lastProgressAt = System.currentTimeMillis();
+        stallRestarts = 0;
+        Thread watchdog = new Thread(() -> {
+            while (running && threads == watched && errCode == ERROR_NOTHING && !isPsRunning()) {
+                try {
+                    Thread.sleep(STALL_CHECK_MS);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                if (!running || threads != watched || errCode != ERROR_NOTHING) return;
+                if (System.currentTimeMillis() - lastProgressAt < STALL_TIMEOUT_MS) continue;
+                if (stallRestarts >= MAX_STALL_RESTARTS) {
+                    notifyError(ERROR_TIMEOUT, null);
+                    return;
+                }
+                stallRestarts++;
+                lastProgressAt = System.currentTimeMillis();
+                Log.w(TAG, "download stalled, restarting connections (" + stallRestarts + ")");
+                Set<HttpURLConnection> snapshot;
+                synchronized (LOCK) {
+                    snapshot = activeConnections == null
+                            ? Collections.emptySet()
+                            : Collections.newSetFromMap(new ConcurrentHashMap<>());
+                    if (activeConnections != null) snapshot.addAll(activeConnections);
+                }
+                for (HttpURLConnection conn : snapshot) {
+                    try {
+                        conn.disconnect();
+                    } catch (Exception ignored) {
+                        // worker retry path handles the resulting error/EOF
+                    }
+                }
+            }
+        }, TAG + "-stall-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
+    }
+
 
     private void notify(int what) {
-        mHandler.obtainMessage(what, this).sendToTarget();
+        Handler handler = mHandler;
+        if (handler != null) handler.obtainMessage(what, this).sendToTarget();
     }
 
     synchronized void notifyProgress(long deltaLen) {
+        if (deltaLen > 0) lastProgressAt = System.currentTimeMillis();
         if (unknownLength) {
             length += deltaLen;// Update length before proceeding
         }
@@ -359,6 +541,10 @@ public class DownloadMission extends Mission {
 
     synchronized void notifyError(Exception err) {
         Log.e(TAG, "notifyError()", err);
+        if (err == null) {
+            notifyError(ERROR_UNKNOWN_EXCEPTION, null);
+            return;
+        }
 
         if (err instanceof FileNotFoundException) {
             notifyError(ERROR_FILE_CREATION, null);
@@ -381,6 +567,10 @@ public class DownloadMission extends Mission {
 
     public synchronized void notifyError(int code, Exception err) {
         Log.e(TAG, "notifyError() code = " + code, err);
+        // First error wins: concurrent workers must not overwrite each other (or
+        // re-notify / re-pause). Reset by start()/resetState()/post-processing.
+        if (errorNotified) return;
+        errorNotified = true;
         if (err != null && err.getCause() instanceof ErrnoException) {
             int errno = ((ErrnoException) err.getCause()).errno;
             if (errno == OsConstants.ENOSPC) {
@@ -393,13 +583,14 @@ public class DownloadMission extends Mission {
         }
 
         if (err instanceof IOException) {
-            if (err.getMessage().contains("Permission denied")) {
+            String message = err.getMessage();
+            if (message != null && message.contains("Permission denied")) {
                 code = ERROR_PERMISSION_DENIED;
                 err = null;
-            } else if (err.getMessage().contains("ENOSPC")) {
+            } else if (message != null && message.contains("ENOSPC")) {
                 code = ERROR_INSUFFICIENT_STORAGE;
                 err = null;
-            } else if (!storage.canWrite()) {
+            } else if (storage == null || !storage.canWrite()) {
                 code = ERROR_FILE_CREATION;
                 err = null;
             }
@@ -507,6 +698,21 @@ public class DownloadMission extends Mission {
      * Start downloading with multiple threads.
      */
     public void start() {
+        // Claim the start atomically: running is only set after joinForThreads(), so
+        // without this two concurrent start() calls (e.g. resume + connectivity) could
+        // both pass the running check and spawn duplicate workers for one mission.
+        synchronized (LOCK) {
+            if (starting || running || isFinished() || urls.length < 1) return;
+            starting = true;
+        }
+        try {
+            startInternal();
+        } finally {
+            starting = false;
+        }
+    }
+
+    private void startInternal() {
         if (running || isFinished() || urls.length < 1) return;
 
         // ensure that the previous state is completely paused.
@@ -514,6 +720,10 @@ public class DownloadMission extends Mission {
 
         running = true;
         errCode = ERROR_NOTHING;
+        errObject = null;
+        errorNotified = false;
+        threadCount = Math.max(1, Math.min(MAX_THREAD_COUNT, threadCount));
+        maxRetry = clampedMaxRetry();
 
         if (hasInvalidStorage()) {
             notifyError(ERROR_FILE_CREATION, null);
@@ -568,6 +778,7 @@ public class DownloadMission extends Mission {
                 threads[i] = runAsync(i + 1, new DownloadRunnable(this, i));
             }
         }
+        startStallWatchdog(threads);
     }
 
     /**
@@ -643,6 +854,7 @@ public class DownloadMission extends Mission {
         length = 0;
         errCode = errorCode;
         errObject = null;
+        errorNotified = errorCode != ERROR_NOTHING;
         unknownLength = false;
         threads = new Thread[0];
         fallbackResumeOffset = 0;
@@ -774,6 +986,7 @@ public class DownloadMission extends Mission {
     public void psContinue(boolean recover) {
         psState = 1;
         errCode = recover ? ERROR_NOTHING : ERROR_POSTPROCESSING;
+        if (recover) errorNotified = false;
         threads[0].interrupt();
     }
 
@@ -809,6 +1022,7 @@ public class DownloadMission extends Mission {
     private void doPostprocessing() {
         errCode = ERROR_NOTHING;
         errObject = null;
+        errorNotified = false;
         Thread thread = Thread.currentThread();
 
         notifyPostProcessing(1);
@@ -920,13 +1134,15 @@ public class DownloadMission extends Mission {
      */
     private void joinForThreads(int millis) {
         final Thread currentThread = Thread.currentThread();
+        // millis is a total budget across init + all workers, not per-thread.
+        final long deadline = millis > 0 ? System.currentTimeMillis() + millis : 0;
 
         if (init != null && init != currentThread && init.isAlive()) {
             init.interrupt();
 
             if (millis > 0) {
                 try {
-                    init.join(millis);
+                    init.join(Math.max(1, deadline - System.currentTimeMillis()));
                 } catch (InterruptedException e) {
                     Log.w(TAG, "Initializer thread is still running", e);
                     return;
@@ -950,7 +1166,11 @@ public class DownloadMission extends Mission {
                 if (DEBUG) {
                     Log.w(TAG, "thread alive: " + thread.getName());
                 }
-                if (millis > 0) thread.join(millis);
+                if (millis > 0) {
+                    long remaining = deadline - System.currentTimeMillis();
+                    if (remaining <= 0) break;
+                    thread.join(remaining);
+                }
             }
         } catch (InterruptedException e) {
             throw new RuntimeException("A download thread is still running", e);
@@ -960,9 +1180,16 @@ public class DownloadMission extends Mission {
 
     static class HttpError extends Exception {
         final int statusCode;
+        /** Server-provided Retry-After, capped at 5 minutes; 0 when absent. */
+        final long retryAfterMs;
 
         HttpError(int statusCode) {
+            this(statusCode, 0);
+        }
+
+        HttpError(int statusCode, long retryAfterMs) {
             this.statusCode = statusCode;
+            this.retryAfterMs = Math.max(0, Math.min(5 * 60_000L, retryAfterMs));
         }
 
         @Override

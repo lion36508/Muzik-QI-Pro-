@@ -97,9 +97,9 @@ public class NiconicoSearchContentItemExtractor implements StreamInfoItemExtract
         if (owner != null) {
             String ownerType = owner.getString("ownerType");
             String id = owner.getString("id");
-            if (ownerType.equals("user")) {
+            if ("user".equals(ownerType)) {
                 return NiconicoService.BASE_URL + "/user/" + id;
-            } else if (ownerType.equals("channel")) {
+            } else if ("channel".equals(ownerType)) {
                 return NiconicoService.BASE_URL + "/channel/" + id;
             }
         }
@@ -125,23 +125,27 @@ public class NiconicoSearchContentItemExtractor implements StreamInfoItemExtract
     @Override
     public String getTextualUploadDate() throws ParsingException {
         String registeredAt = item.getString("registeredAt");
-        if (registeredAt != null) {
+        if (registeredAt != null && registeredAt.length() >= 16) {
             // Format: "2025-08-23T00:10:05+09:00"
             return registeredAt.substring(0, 10).replace("-", "/") +
                     " " + registeredAt.substring(11, 16);
         }
-        return null;
+        return registeredAt;
     }
 
     @Nullable
     @Override
     public DateWrapper getUploadDate() throws ParsingException {
         String registeredAt = item.getString("registeredAt");
-        if (registeredAt != null) {
-            return new DateWrapper(LocalDateTime.parse(
-                            registeredAt.substring(0, 19),
-                            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"))
-                    .atOffset(ZoneOffset.ofHours(9)));
+        if (registeredAt != null && registeredAt.length() >= 19) {
+            try {
+                return new DateWrapper(LocalDateTime.parse(
+                                registeredAt.substring(0, 19),
+                                DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss"))
+                        .atOffset(ZoneOffset.ofHours(9)));
+            } catch (final RuntimeException e) {
+                return null;
+            }
         }
         return null;
     }

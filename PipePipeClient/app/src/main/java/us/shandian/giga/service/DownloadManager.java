@@ -248,7 +248,7 @@ public class DownloadManager {
             }
 
             mis.metadata = sub;
-            mis.maxRetry = mPrefMaxRetry;
+            mis.maxRetry = clampMaxRetry(mPrefMaxRetry);
             mis.mHandler = mHandler;
             mis.context = ctx;
 
@@ -279,8 +279,9 @@ public class DownloadManager {
             }
 
             mission.timestamp = System.currentTimeMillis();
+            mission.threadCount = Math.max(1, Math.min(8, mission.threadCount));
             mission.mHandler = mHandler;
-            mission.maxRetry = mPrefMaxRetry;
+            mission.maxRetry = clampMaxRetry(mPrefMaxRetry);
 
             // create metadata file
             while (true) {
@@ -673,9 +674,13 @@ public class DownloadManager {
         }
     }
 
+    static int clampMaxRetry(int value) {
+        return Math.max(0, Math.min(DownloadMission.MAX_RETRY_LIMIT, value));
+    }
+
     void updateMaximumAttempts() {
         synchronized (this) {
-            for (DownloadMission mission : mMissionsPending) mission.maxRetry = mPrefMaxRetry;
+            for (DownloadMission mission : mMissionsPending) mission.maxRetry = clampMaxRetry(mPrefMaxRetry);
         }
     }
 

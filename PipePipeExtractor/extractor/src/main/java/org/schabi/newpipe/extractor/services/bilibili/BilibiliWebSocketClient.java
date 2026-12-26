@@ -15,6 +15,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -29,7 +30,9 @@ public class BilibiliWebSocketClient {
     long id;
     private final AtomicBoolean shouldStop = new AtomicBoolean(false);
 
-    private final ArrayList<JsonObject> messages  = new ArrayList<>();
+    // Written on the socket thread, drained on the caller's thread; a plain
+    // ArrayList here could corrupt/lose messages or throw on clone+clear.
+    private final ConcurrentLinkedQueue<JsonObject> messages = new ConcurrentLinkedQueue<>();
 
     public class WrappedWebSocketClient extends WebSocketClient {
         private ScheduledExecutorService executor;
@@ -52,8 +55,8 @@ public class BilibiliWebSocketClient {
         }
         public int readInt(byte[] bytes, int start, int len){
             int result = 0;
-            for(int i=len - 1;i >= 0;i--){
-                result += Math.pow(256,len - i - 1) * bytes[start + i];
+            for(int i=0;i < len;i++){
+                result = (result << 8) | (bytes[start + i] & 0xff);
             }
             return result;
         }
@@ -69,11 +72,15 @@ public class BilibiliWebSocketClient {
                 throw new RuntimeException(e);
             }
             executor = Executors.newSingleThreadScheduledExecutor();
+            // One heartbeat per scheduled run. The previous while loop sent
+            // heartbeats back-to-back with no pause, flooding the socket and
+            // pinning a CPU core for the whole live session.
             executor.scheduleAtFixedRate(() -> {
+                if (shouldStop.get()) {
+                    return;
+                }
                 try {
-                    while (!shouldStop.get()) {
-                        send(encode("",2));
-                    }
+                    send(encode("",2));
                 } catch (IOException e) {
                     e.printStackTrace();
                 }
@@ -88,6 +95,9 @@ public class BilibiliWebSocketClient {
         @Override
         public void onMessage(ByteBuffer byteBuffer) {
             byte[] data = byteBuffer.array();
+            if (data.length < 16) {
+                return;
+            }
             int op = readInt(data,8,4);
             if(op != 5){
                 return ;
@@ -96,15 +106,18 @@ public class BilibiliWebSocketClient {
             byte[] body = Arrays.copyOfRange(data, 16, data.length);
             String rawJson = null;
             if(type == 0){
-                rawJson = new String(body);
+                rawJson = new String(body, StandardCharsets.UTF_8);
             } else if (type == 2) {
-                rawJson = new String(utils.decompressZlib(body));
+                rawJson = new String(utils.decompressZlib(body), StandardCharsets.UTF_8);
             } else if (type == 3) {
                 try {
                     rawJson = utils.decompressBrotli(body);
                 } catch (IOException e) {
-                    throw new RuntimeException(e);
+                    return;
                 }
+            }
+            if (rawJson == null || rawJson.isEmpty()) {
+                return;
             }
             final String regex = "[\\x00-\\x1f]+";
 
@@ -122,7 +135,7 @@ public class BilibiliWebSocketClient {
 
         @Override
         public void onClose(int code, String reason, boolean remote) {
-            System.out.println(code);
+            stopTimer();
             if(code != -1 && !shouldStop.get()){
                 try {
                     wrappedReconnect();
@@ -167,13 +180,18 @@ public class BilibiliWebSocketClient {
         webSocketClient.connectBlocking();
     }
     public ArrayList<JsonObject> getMessages() {
-        ArrayList<JsonObject> temp = (ArrayList<JsonObject>) messages.clone();
-        messages.clear();
+        ArrayList<JsonObject> temp = new ArrayList<>();
+        JsonObject message;
+        while ((message = messages.poll()) != null) {
+            temp.add(message);
+        }
         return temp;
     }
     public void disconnect(){
         shouldStop.set(true);
-        webSocketClient.closeConnection(-1, "Scheduled terminate");
-        webSocketClient.stopTimer();
+        if (webSocketClient != null) {
+            webSocketClient.closeConnection(-1, "Scheduled terminate");
+            webSocketClient.stopTimer();
+        }
     }
 }

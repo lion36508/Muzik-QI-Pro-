@@ -19,11 +19,13 @@ public class NiconicoPlaylistContentItemExtractor implements StreamInfoItemExtra
     protected final JsonObject item;
 
     public NiconicoPlaylistContentItemExtractor(JsonObject item) {
-        this.item = item.getObject("video");
+        this.item = item == null ? null : item.getObject("video");
     }
 
     public NiconicoPlaylistContentItemExtractor(JsonObject item, boolean isFromRelated){
-        if(isFromRelated){
+        if (item == null) {
+            this.item = null;
+        } else if(isFromRelated){
             this.item = item.getObject("content");
         }else{
             this.item = item.getObject("video");
@@ -32,6 +34,11 @@ public class NiconicoPlaylistContentItemExtractor implements StreamInfoItemExtra
 
     @Override
     public String getName() throws ParsingException {
+        if (item == null) {
+            // ParsingException lets the collector skip this item; an NPE here
+            // used to fail the whole page.
+            throw new ParsingException("Missing video data");
+        }
         return item.getString("title");
     }
 
@@ -42,7 +49,8 @@ public class NiconicoPlaylistContentItemExtractor implements StreamInfoItemExtra
 
     @Override
     public String getThumbnailUrl() throws ParsingException {
-        return item.getObject("thumbnail").getString("nHdUrl");
+        final JsonObject thumbnail = item == null ? null : item.getObject("thumbnail");
+        return thumbnail == null ? "" : thumbnail.getString("nHdUrl", "");
     }
 
     @Override
@@ -57,7 +65,8 @@ public class NiconicoPlaylistContentItemExtractor implements StreamInfoItemExtra
 
     @Override
     public long getViewCount() throws ParsingException {
-        return item.getObject("count").getLong("view");
+        final JsonObject count = item == null ? null : item.getObject("count");
+        return count == null ? -1 : count.getLong("view");
     }
 
     @Nullable
@@ -69,18 +78,21 @@ public class NiconicoPlaylistContentItemExtractor implements StreamInfoItemExtra
 
     @Override
     public String getUploaderName() throws ParsingException {
-        return item.getObject("owner").getString("name");
+        final JsonObject owner = item == null ? null : item.getObject("owner");
+        return owner == null ? "" : owner.getString("name", "");
     }
 
     @Override
     public String getUploaderUrl() throws ParsingException {
-        return NiconicoService.USER_URL + item.getObject("owner").getString("id");
+        final JsonObject owner = item == null ? null : item.getObject("owner");
+        return owner == null ? "" : NiconicoService.USER_URL + owner.getString("id", "");
     }
 
     @Nullable
     @Override
     public String getUploaderAvatarUrl() throws ParsingException {
-        return item.getObject("owner").getString("iconUrl");
+        final JsonObject owner = item == null ? null : item.getObject("owner");
+        return owner == null ? null : owner.getString("iconUrl");
     }
 
     @Override
@@ -91,20 +103,25 @@ public class NiconicoPlaylistContentItemExtractor implements StreamInfoItemExtra
     @Nullable
     @Override
     public String getTextualUploadDate() throws ParsingException {
-        String date = StringUtils.defaultIfEmpty(item.getString("createdAt"), item.getString("registeredAt"));
-        try {
-            return date.replace("T", " ").split("\\+")[0];
-        } catch (Exception e) {
-            throw new ParsingException("Could not parse date", e);
-        }
+        String date = item == null ? null : StringUtils.defaultIfEmpty(
+                item.getString("createdAt"), item.getString("registeredAt"));
+        return date == null ? null : date.replace("T", " ").split("\\+")[0];
 
     }
 
     @Nullable
     @Override
     public DateWrapper getUploadDate() throws ParsingException {
-        return new DateWrapper(LocalDateTime.parse(
-                getTextualUploadDate(), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).atOffset(ZoneOffset.ofHours(+9)));
+        final String textual = getTextualUploadDate();
+        if (textual == null || textual.isEmpty()) {
+            return null;
+        }
+        try {
+            return new DateWrapper(LocalDateTime.parse(
+                    textual, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")).atOffset(ZoneOffset.ofHours(+9)));
+        } catch (final RuntimeException e) {
+            return null;
+        }
     }
 
 }

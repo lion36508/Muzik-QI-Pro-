@@ -25,6 +25,7 @@ import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper;
 import org.schabi.newpipe.extractor.utils.JsonUtils;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
 
 import javax.annotation.Nonnull;
@@ -66,24 +67,63 @@ public class YoutubeSearchExtractor extends YoutubeBaseSearchExtractor {
         return super.getUrl() + "&gl=" + getExtractorContentCountry().getCountryCode();
     }
 
+    /**
+     * The {@code sectionListRenderer.contents} array, or {@code null} when YouTube
+     * returned an error/empty/changed-shape response without it. Callers must not
+     * assume the full contents chain exists: nanojson getters return null for
+     * missing keys, so the old chained dereferences threw NPE/IndexOutOfBounds
+     * instead of a recoverable empty result or {@link ParsingException}.
+     */
+    private JsonArray getSearchSections() {
+        if (initialData == null) {
+            return null;
+        }
+        final JsonObject contents = initialData.getObject("contents");
+        final JsonObject twoColumn = contents == null ? null
+                : contents.getObject("twoColumnSearchResultsRenderer");
+        final JsonObject primary = twoColumn == null ? null
+                : twoColumn.getObject("primaryContents");
+        final JsonObject sectionList = primary == null ? null
+                : primary.getObject("sectionListRenderer");
+        return sectionList == null ? null : sectionList.getArray("contents");
+    }
+
+    /** First {@code itemSectionRenderer.contents} entry, or {@code null} if absent. */
+    private JsonObject getFirstSearchItem() {
+        final JsonArray sections = getSearchSections();
+        if (sections == null || sections.isEmpty()
+                || !(sections.get(0) instanceof JsonObject)) {
+            return null;
+        }
+        final JsonObject itemSectionRenderer =
+                ((JsonObject) sections.get(0)).getObject("itemSectionRenderer");
+        final JsonArray contents = itemSectionRenderer == null ? null
+                : itemSectionRenderer.getArray("contents");
+        if (contents == null || contents.isEmpty()
+                || !(contents.get(0) instanceof JsonObject)) {
+            return null;
+        }
+        return (JsonObject) contents.get(0);
+    }
+
     @Nonnull
     @Override
     public String getSearchSuggestion() throws ParsingException {
-        final JsonObject itemSectionRenderer = initialData.getObject("contents")
-                .getObject("twoColumnSearchResultsRenderer").getObject("primaryContents")
-                .getObject("sectionListRenderer").getArray("contents").getObject(0)
-                .getObject("itemSectionRenderer");
-        final JsonObject didYouMeanRenderer = itemSectionRenderer.getArray("contents").getObject(0)
-                .getObject("didYouMeanRenderer");
-        final JsonObject showingResultsForRenderer = itemSectionRenderer.getArray("contents")
-                .getObject(0)
-                .getObject("showingResultsForRenderer");
+        final JsonObject firstItem = getFirstSearchItem();
+        if (firstItem == null) {
+            return "";
+        }
+        final JsonObject didYouMeanRenderer = firstItem.getObject("didYouMeanRenderer");
+        final JsonObject showingResultsForRenderer =
+                firstItem.getObject("showingResultsForRenderer");
 
-        if (!didYouMeanRenderer.isEmpty()) {
+        if (!isNullOrEmpty(didYouMeanRenderer)) {
             return JsonUtils.getString(didYouMeanRenderer,
                     "correctedQueryEndpoint.searchEndpoint.query");
-        } else if (showingResultsForRenderer != null) {
-            return getTextFromObject(showingResultsForRenderer.getObject("correctedQuery"));
+        } else if (!isNullOrEmpty(showingResultsForRenderer)) {
+            final String suggestion =
+                    getTextFromObject(showingResultsForRenderer.getObject("correctedQuery"));
+            return suggestion == null ? "" : suggestion;
         } else {
             return "";
         }
@@ -91,21 +131,18 @@ public class YoutubeSearchExtractor extends YoutubeBaseSearchExtractor {
 
     @Override
     public boolean isCorrectedSearch() {
-        final JsonObject showingResultsForRenderer = initialData.getObject("contents")
-                .getObject("twoColumnSearchResultsRenderer").getObject("primaryContents")
-                .getObject("sectionListRenderer").getArray("contents").getObject(0)
-                .getObject("itemSectionRenderer").getArray("contents").getObject(0)
-                .getObject("showingResultsForRenderer");
-        return !showingResultsForRenderer.isEmpty();
+        final JsonObject firstItem = getFirstSearchItem();
+        return firstItem != null
+                && !isNullOrEmpty(firstItem.getObject("showingResultsForRenderer"));
     }
 
     @Nonnull
     @Override
     public List<MetaInfo> getMetaInfo() throws ParsingException {
-        return YoutubeParsingHelper.getMetaInfo(
-                initialData.getObject("contents").getObject("twoColumnSearchResultsRenderer")
-                        .getObject("primaryContents").getObject("sectionListRenderer")
-                        .getArray("contents"));
+        final JsonArray sections = getSearchSections();
+        // Meta info is optional decoration; its absence must not fail the search.
+        return sections == null ? Collections.emptyList()
+                : YoutubeParsingHelper.getMetaInfo(sections);
     }
 
     @Nonnull
@@ -113,18 +150,25 @@ public class YoutubeSearchExtractor extends YoutubeBaseSearchExtractor {
     public InfoItemsPage<InfoItem> getInitialPageInternal() throws IOException, ExtractionException {
         final MultiInfoItemsCollector collector = new MultiInfoItemsCollector(getServiceId());
 
-        final JsonArray sections = initialData.getObject("contents")
-                .getObject("twoColumnSearchResultsRenderer").getObject("primaryContents")
-                .getObject("sectionListRenderer").getArray("contents");
+        final JsonArray sections = getSearchSections();
+        if (sections == null) {
+            throw new ParsingException(
+                    "YouTube search response did not contain any result sections");
+        }
 
         Page nextPage = null;
 
         for (final Object section : sections) {
+            if (!(section instanceof JsonObject)) {
+                continue;
+            }
             if (((JsonObject) section).has("itemSectionRenderer")) {
                 final JsonObject itemSectionRenderer = ((JsonObject) section)
                         .getObject("itemSectionRenderer");
 
-                collectStreamsFrom(collector, itemSectionRenderer.getArray("contents"));
+                if (itemSectionRenderer != null) {
+                    collectStreamsFrom(collector, itemSectionRenderer.getArray("contents"));
+                }
             } else if (((JsonObject) section).has("continuationItemRenderer")) {
                 nextPage = getNextPageFrom(((JsonObject) section)
                         .getObject("continuationItemRenderer"));
@@ -155,22 +199,50 @@ public class YoutubeSearchExtractor extends YoutubeBaseSearchExtractor {
         // continuation request with a 400 Precondition check failed response.
         final JsonObject ajaxJson = getJsonPostResponse("search", json, localization);
 
-        final JsonArray continuationItems = ajaxJson.getArray("onResponseReceivedCommands")
-                .getObject(0).getObject("appendContinuationItemsAction")
-                .getArray("continuationItems");
+        final JsonArray commands = ajaxJson == null ? null
+                : ajaxJson.getArray("onResponseReceivedCommands");
+        final JsonObject appendAction = commands == null || commands.isEmpty()
+                || !(commands.get(0) instanceof JsonObject) ? null
+                : ((JsonObject) commands.get(0)).getObject("appendContinuationItemsAction");
+        final JsonArray continuationItems = appendAction == null ? null
+                : appendAction.getArray("continuationItems");
+        if (continuationItems == null || continuationItems.isEmpty()) {
+            throw new ParsingException(
+                    "YouTube search continuation response did not contain any items");
+        }
 
-        final JsonArray contents = continuationItems.getObject(0)
-                .getObject("itemSectionRenderer").getArray("contents");
-        collectStreamsFrom(collector, contents);
-        return new InfoItemsPage<>(collector, getNextPageFrom(continuationItems.getObject(1)
-                .getObject("continuationItemRenderer")));
+        // Do not assume [0] is the item section and [1] the continuation: the last
+        // page has no continuation item, and shelves can add extra entries. The old
+        // fixed indexes threw IndexOutOfBounds on exactly those pages.
+        Page nextPage = null;
+        for (final Object continuationItem : continuationItems) {
+            if (!(continuationItem instanceof JsonObject)) {
+                continue;
+            }
+            final JsonObject item = (JsonObject) continuationItem;
+            if (item.has("itemSectionRenderer")) {
+                final JsonObject itemSectionRenderer = item.getObject("itemSectionRenderer");
+                if (itemSectionRenderer != null) {
+                    collectStreamsFrom(collector, itemSectionRenderer.getArray("contents"));
+                }
+            } else if (item.has("continuationItemRenderer")) {
+                nextPage = getNextPageFrom(item.getObject("continuationItemRenderer"));
+            }
+        }
+        return new InfoItemsPage<>(collector, nextPage);
     }
 
     private void collectStreamsFrom(final MultiInfoItemsCollector collector,
                                     final JsonArray contents) throws ParsingException {
+        if (contents == null) {
+            return;
+        }
         final TimeAgoParser timeAgoParser = getTimeAgoParser();
 
         for (final Object content : contents) {
+            if (!(content instanceof JsonObject)) {
+                continue;
+            }
             final JsonObject item = (JsonObject) content;
             if (item.has("videoRenderer")) {
                 collector.commit(new YoutubeStreamInfoItemExtractor(item
@@ -183,7 +255,8 @@ public class YoutubeSearchExtractor extends YoutubeBaseSearchExtractor {
                         .getObject("playlistRenderer")));
             } else if (item.has("lockupViewModel")) {
                 final JsonObject lockupViewModel = item.getObject("lockupViewModel");
-                final String contentType = lockupViewModel.getString("contentType");
+                final String contentType = lockupViewModel == null ? null
+                        : lockupViewModel.getString("contentType");
                 if ("LOCKUP_CONTENT_TYPE_PLAYLIST".equals(contentType)
                         || "LOCKUP_CONTENT_TYPE_PODCAST".equals(contentType)) {
                     collector.commit(
@@ -201,8 +274,9 @@ public class YoutubeSearchExtractor extends YoutubeBaseSearchExtractor {
                     }
                 });
             } else if (item.has("gridShelfViewModel")) {
-                final JsonArray shelfContents = item.getObject("gridShelfViewModel")
-                        .getArray("contents");
+                final JsonObject gridShelf = item.getObject("gridShelfViewModel");
+                final JsonArray shelfContents = gridShelf == null ? null
+                        : gridShelf.getArray("contents");
                 if (shelfContents != null) {
                     collectStreamsFrom(collector, shelfContents);
                 }
@@ -216,8 +290,15 @@ public class YoutubeSearchExtractor extends YoutubeBaseSearchExtractor {
             return null;
         }
 
-        final String token = continuationItemRenderer.getObject("continuationEndpoint")
-                .getObject("continuationCommand").getString("token");
+        final JsonObject endpoint = continuationItemRenderer.getObject("continuationEndpoint");
+        final JsonObject command = endpoint == null ? null
+                : endpoint.getObject("continuationCommand");
+        final String token = command == null ? null : command.getString("token");
+        if (isNullOrEmpty(token)) {
+            // A continuation renderer without a token is the end of the results,
+            // not a page the caller can retry.
+            return null;
+        }
 
         final String url = YOUTUBEI_V1_URL + "search?"
                 + DISABLE_PRETTY_PRINT_PARAMETER;

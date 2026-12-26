@@ -34,12 +34,25 @@ public class YoutubeFeedExtractor extends FeedExtractor {
     @Override
     public void onFetchPage(@Nonnull final Downloader downloader)
             throws IOException, ExtractionException {
-        final String channelIdOrUser = getLinkHandler().getId();
+        final String channelIdOrUser = getLinkHandler() == null ? null
+                : getLinkHandler().getId();
+        if (channelIdOrUser == null || channelIdOrUser.trim().isEmpty()) {
+            throw new ExtractionException("Could not get feed: no channel id");
+        }
         final String feedUrl = YoutubeParsingHelper.getFeedUrlFrom(channelIdOrUser);
 
         final Response response = downloader.get(feedUrl);
+        if (response == null || response.responseBody() == null) {
+            throw new ExtractionException("Could not get feed: empty response");
+        }
         if (response.responseCode() == 404) {
             throw new ContentNotAvailableException("Could not get feed: 404 - not found");
+        }
+        if (response.responseCode() >= 400) {
+            // 403/429/5xx used to be parsed as an (empty) feed, hiding the failure
+            // from callers that would otherwise retry or report it.
+            throw new ExtractionException(
+                    "Could not get feed: HTTP " + response.responseCode());
         }
         document = Jsoup.parse(response.responseBody());
     }
@@ -47,6 +60,9 @@ public class YoutubeFeedExtractor extends FeedExtractor {
     @Nonnull
     @Override
     public ListExtractor.InfoItemsPage<StreamInfoItem> getInitialPage() {
+        if (document == null) {
+            return InfoItemsPage.emptyPage();
+        }
         final Elements entries = document.select("feed > entry");
         final StreamInfoItemsCollector collector = new StreamInfoItemsCollector(getServiceId());
 
@@ -66,6 +82,9 @@ public class YoutubeFeedExtractor extends FeedExtractor {
     @Nonnull
     @Override
     public String getUrl() {
+        if (document == null) {
+            return "";
+        }
         final Element authorUriElement = document.select("feed > author > uri")
                 .first();
         if (authorUriElement != null) {
@@ -87,6 +106,9 @@ public class YoutubeFeedExtractor extends FeedExtractor {
     @Nonnull
     @Override
     public String getName() {
+        if (document == null) {
+            return "";
+        }
         final Element nameElement = document.select("feed > author > name")
                 .first();
         if (nameElement == null) {

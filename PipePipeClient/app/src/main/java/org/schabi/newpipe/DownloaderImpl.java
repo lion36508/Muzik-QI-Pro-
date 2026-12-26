@@ -30,6 +30,7 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -45,6 +46,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.schabi.newpipe.MainActivity.DEBUG;
@@ -140,7 +142,34 @@ public final class DownloaderImpl extends Downloader {
 
     private static DownloaderImpl instance;
     private final Map<String, String> mCookies;
+    /**
+     * Per-host rate-limit cooldowns (host -> state). Only a plain 429, or a 403 carrying
+     * {@code Retry-After}, puts a host here; normal requests pay one map lookup and are
+     * never delayed. While a host cools down, requests to it fail fast locally instead
+     * of hitting the server again and deepening the limit.
+     */
+    private final Map<String, HostCooldown> hostCooldowns = new ConcurrentHashMap<>();
+
+    private static final class HostCooldown {
+        final long untilNanos;
+        final long lastRateLimitNanos;
+        final int consecutiveRateLimits;
+
+        HostCooldown(final long untilNanos, final long lastRateLimitNanos,
+                     final int consecutiveRateLimits) {
+            this.untilNanos = untilNanos;
+            this.lastRateLimitNanos = lastRateLimitNanos;
+            this.consecutiveRateLimits = consecutiveRateLimits;
+        }
+    }
+
     private final OkHttpClient client;
+    /**
+     * For unbounded streaming bodies (e.g. SABR media batches): no overall call timeout, so a
+     * long stream is not killed mid-body, but connect/read stalls still fail in bounded time.
+     * Shares the connection pool and dispatcher with {@link #client}.
+     */
+    private final OkHttpClient streamingClient;
     private final OkHttpClient dohClient;
     private volatile Integer customTimeout;
     @Nullable
@@ -150,6 +179,11 @@ public final class DownloaderImpl extends Downloader {
         final OkHttpClient baseClient = builder
                 .addNetworkInterceptor(BOT_CHECK_INTERCEPTOR)
                 .addNetworkInterceptor(NETWORK_INFO_INTERCEPTOR)
+                // One explicit pool shared by every derived client below (API, streaming,
+                // DoH): a few more idle sockets than OkHttp's default of 5 so alternating
+                // between service/media hosts reuses connections instead of re-handshaking.
+                // Idle sockets only; this never queues or delays a request.
+                .connectionPool(new ConnectionPool(8, 5, TimeUnit.MINUTES))
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
@@ -158,8 +192,15 @@ public final class DownloaderImpl extends Downloader {
         // DNS-over-HTTPS is restricted to Bilibili-owned service and media domains.
         // YouTube and every other extractor continue to use the original resolver.
         final Dns originalDns = baseClient.dns();
+        // DoH must fail fast: each resolver attempt is capped at 5s so the Cloudflare ->
+        // Google -> device-DNS fallback chain (see BilibiliScopedDns) stays short instead
+        // of stalling a request for the full 15s/30s API timeouts.
         this.dohClient = baseClient.newBuilder()
                 .dns(Dns.SYSTEM)
+                .callTimeout(5, TimeUnit.SECONDS)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .writeTimeout(5, TimeUnit.SECONDS)
                 .build();
         final Dns cloudflareBilibiliDoh = new DnsOverHttps.Builder()
                 .client(this.dohClient)
@@ -189,6 +230,11 @@ public final class DownloaderImpl extends Downloader {
 
         this.client = baseClient.newBuilder()
                 .dns(new BilibiliScopedDns(originalDns, bilibiliDohWithFailover))
+                .build();
+        this.streamingClient = this.client.newBuilder()
+                .callTimeout(0, TimeUnit.MILLISECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
                 .build();
         this.mCookies = new ConcurrentHashMap<>();
     }
@@ -266,7 +312,9 @@ public final class DownloaderImpl extends Downloader {
     }
 
     public DownloaderImpl setCustomTimeout(final Integer value) {
-        this.customTimeout = value;
+        // Non-positive values are meaningless as a read timeout (OkHttp would throw);
+        // treat them as "no custom timeout" instead of storing a crash.
+        this.customTimeout = value != null && value > 0 ? value : null;
         return this;
     }
 
@@ -371,20 +419,128 @@ public final class DownloaderImpl extends Downloader {
 
 
     /**
-     * Reports the real outcome to network recovery and returns any anti-bot
-     * block. A 403/429/5xx or bot-check response must count as a failure,
-     * otherwise recovery never triggers for server-side intermittent errors.
+     * Returns any anti-bot block and reports a server-side (5xx) outcome to network
+     * recovery. A plain 403/429 (including bot-check and challenge responses) is neither
+     * a success nor a recovery failure: it says nothing about connection health, and
+     * counting it would evict healthy connections during a rate-limit block. Success is
+     * deliberately not reported here, at header time; callers report it only after the
+     * body has been fully read (see {@link #reportSuccessAfterBodyRead(int)}), because a
+     * connection that dies mid-body is not a healthy one.
      */
     @Nullable
-    private static AntiBotException reportHttpOutcome(
+    private AntiBotException reportHttpOutcome(
             @NonNull final okhttp3.Response response, @NonNull final String url) {
-        final AntiBotException block = getBlock(response, url);
-        if (block != null || response.code() == 429 || response.code() >= 500) {
+        if (response.code() >= 500) {
             QPlayNetworkRecovery.reportRequestFailure();
-        } else if (response.code() < 400) {
+        }
+        recordRateLimitCooldown(response, url);
+        return getBlock(response, url);
+    }
+
+    /**
+     * Starts a per-host cooldown after a plain 429, or a 403 that explicitly carries
+     * {@code Retry-After}. Challenge responses (bot check / Cloudflare) are excluded:
+     * once the user solves the challenge, the retry must go through immediately. A plain
+     * 403 without {@code Retry-After} is also excluded, as it is often endpoint-specific
+     * (private/geo/expired) and must not block the whole host.
+     */
+    private void recordRateLimitCooldown(@NonNull final okhttp3.Response response,
+                                         @NonNull final String url) {
+        final int code = response.code();
+        final String retryAfter = response.header("Retry-After");
+        final boolean plainRateLimit = code == 429
+                && response.header(CHALLENGE_URL_HEADER) == null
+                && !"challenge".equalsIgnoreCase(response.header("cf-mitigated"));
+        final boolean forbiddenWithRetryAfter = code == 403 && retryAfter != null
+                && NetworkRetryPolicy.parseRetryAfterMs(retryAfter,
+                        System.currentTimeMillis()) >= 0L;
+        if (!plainRateLimit && !forbiddenWithRetryAfter) {
+            return;
+        }
+        final HttpUrl httpUrl = HttpUrl.parse(url);
+        if (httpUrl == null) {
+            return;
+        }
+        final String host = httpUrl.host();
+        final long nowNanos = System.nanoTime();
+        // Escalation only builds on a recent rate limit; an old one starts fresh.
+        final HostCooldown previous = hostCooldowns.get(host);
+        final int consecutive = previous != null
+                && nowNanos - previous.lastRateLimitNanos
+                        < TimeUnit.MINUTES.toNanos(10L)
+                ? previous.consecutiveRateLimits + 1 : 1;
+        final long cooldownMs = NetworkRetryPolicy.rateLimitCooldownMs(
+                retryAfter, System.currentTimeMillis(), consecutive);
+        hostCooldowns.put(host, new HostCooldown(
+                nowNanos + TimeUnit.MILLISECONDS.toNanos(cooldownMs), nowNanos, consecutive));
+        if (hostCooldowns.size() > 64) {
+            hostCooldowns.values().removeIf(cooldown -> cooldown.untilNanos <= nowNanos);
+        }
+        Log.w("DownloaderImpl", "HTTP " + code + " from " + host + "; backing off that host for "
+                + (cooldownMs / 1_000L) + "s (rate limit #" + consecutive + ")");
+    }
+
+    /**
+     * Fails fast, without any network traffic, while {@code url}'s host is in a 429/403
+     * cooldown. One map lookup on the normal path; never sleeps or queues.
+     */
+    private void checkHostCooldown(@NonNull final String url) throws AntiBotException {
+        final HttpUrl httpUrl = HttpUrl.parse(url);
+        if (httpUrl == null) {
+            return;
+        }
+        final HostCooldown cooldown = hostCooldowns.get(httpUrl.host());
+        if (cooldown == null) {
+            return;
+        }
+        final long remainingMs = TimeUnit.NANOSECONDS.toMillis(
+                cooldown.untilNanos - System.nanoTime());
+        if (remainingMs <= 0L) {
+            hostCooldowns.remove(httpUrl.host(), cooldown);
+            return;
+        }
+        throw new AntiBotException(-1, "Rate limited; backing off from " + httpUrl.host()
+                + " for another " + ((remainingMs + 999L) / 1_000L) + "s", url, null);
+    }
+
+    /** Reports recovery success once a response body has been read to the end. */
+    private static void reportSuccessAfterBodyRead(final int responseCode) {
+        if (responseCode < 400) {
             QPlayNetworkRecovery.reportRequestSuccess();
         }
-        return block;
+    }
+
+    /** Milliseconds left until {@code deadlineNanos} (monotonic), never negative. */
+    private static long remainingMs(final long deadlineNanos) {
+        return Math.max(0L, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()));
+    }
+
+    private static void sleepBeforeRetry(final long delayMs, final String what)
+            throws IOException {
+        try {
+            Thread.sleep(delayMs);
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            final java.io.InterruptedIOException cancelled =
+                    new java.io.InterruptedIOException(
+                            "Interrupted while waiting to retry " + what);
+            cancelled.initCause(interrupted);
+            throw cancelled;
+        }
+    }
+
+    /**
+     * Client for a streaming call with a caller-supplied overall deadline: the call timeout
+     * is the full deadline, while connect/read stalls are capped at 15s/30s (or the
+     * deadline itself when that is shorter), instead of inheriting the full deadline.
+     */
+    private OkHttpClient boundedStreamingClient(final long timeoutMs) {
+        final long boundedTimeoutMs = Math.max(1L, timeoutMs);
+        return streamingClient.newBuilder()
+                .callTimeout(boundedTimeoutMs, TimeUnit.MILLISECONDS)
+                .connectTimeout(Math.min(boundedTimeoutMs, 15_000L), TimeUnit.MILLISECONDS)
+                .readTimeout(Math.min(boundedTimeoutMs, 30_000L), TimeUnit.MILLISECONDS)
+                .build();
     }
 
     /**
@@ -523,6 +679,7 @@ public final class DownloaderImpl extends Downloader {
     @Override
     public Response execute(@NonNull final Request request)
             throws IOException, AntiBotException {
+        checkHostCooldown(request.url());
         final String httpMethod = request.httpMethod();
         final String url = request.url();
         final Map<String, List<String>> headers = request.headers();
@@ -539,38 +696,72 @@ public final class DownloaderImpl extends Downloader {
                 .method(httpMethod, requestBody).url(url);
         applyHeaders(requestBuilder, url, headers);
 
-        okhttp3.Response response = null;
-        final OkHttpClient.Builder requestClientBuilder = client.newBuilder()
-                .callTimeout(API_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                .followRedirects(request.followRedirects())
-                .followSslRedirects(request.followRedirects());
-        if (customTimeout != null) {
-            requestClientBuilder.readTimeout(customTimeout, TimeUnit.SECONDS);
-        }
-        final OkHttpClient tmpClient = requestClientBuilder.build();
+        // Read once: a concurrent setCustomTimeout must not change this request halfway,
+        // and a non-positive value is ignored instead of reaching OkHttp.
+        final Integer customTimeoutSnapshot = customTimeout;
+        // One overall extraction deadline for the whole request. Retries share it: each
+        // attempt only gets the time still remaining, so retrying can never stretch a
+        // 90s request into several consecutive 90s attempts.
+        final long deadlineNanos = System.nanoTime()
+                + TimeUnit.SECONDS.toNanos(API_CALL_TIMEOUT_SECONDS);
 
+        okhttp3.Response response = null;
         int retryCount = 0;
+        int statusRetryCount = 0;
         while (response == null) {
+            final long remainingMs = remainingMs(deadlineNanos);
+            if (remainingMs <= 0L) {
+                QPlayNetworkRecovery.reportRequestFailure();
+                throw new java.io.InterruptedIOException(
+                        "Extraction deadline of " + API_CALL_TIMEOUT_SECONDS
+                                + "s exceeded for " + safeHost(url));
+            }
+            final OkHttpClient.Builder requestClientBuilder = client.newBuilder()
+                    .callTimeout(remainingMs, TimeUnit.MILLISECONDS)
+                    .followRedirects(request.followRedirects())
+                    .followSslRedirects(request.followRedirects());
+            if (customTimeoutSnapshot != null && customTimeoutSnapshot > 0) {
+                requestClientBuilder.readTimeout(customTimeoutSnapshot, TimeUnit.SECONDS);
+            }
             try {
-                response = tmpClient.newCall(requestBuilder.build()).execute();
+                response = requestClientBuilder.build()
+                        .newCall(requestBuilder.build()).execute();
             } catch (final IOException failure) {
                 if (!NetworkRetryPolicy.shouldRetry(httpMethod, failure, retryCount)) {
                     QPlayNetworkRecovery.reportRequestFailure();
                     throw failure;
                 }
+                final long delayMs = NetworkRetryPolicy.retryDelayMs(retryCount + 1);
+                if (remainingMs(deadlineNanos) <= delayMs) {
+                    // No room for another attempt inside the overall deadline.
+                    QPlayNetworkRecovery.reportRequestFailure();
+                    throw failure;
+                }
                 retryCount++;
-                final long delayMs = NetworkRetryPolicy.retryDelayMs(retryCount);
                 Log.w("DownloaderImpl", "Transient " + httpMethod + " network failure; retry "
                         + retryCount + "/" + NetworkRetryPolicy.MAX_RETRIES
                         + " in " + delayMs + "ms for " + safeHost(url), failure);
-                try {
-                    Thread.sleep(delayMs);
-                } catch (final InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    final java.io.InterruptedIOException cancelled =
-                            new java.io.InterruptedIOException("Interrupted while waiting to retry network request");
-                    cancelled.initCause(interrupted);
-                    throw cancelled;
+                sleepBeforeRetry(delayMs, "network request");
+                continue;
+            }
+            if (NetworkRetryPolicy.shouldRetryStatus(
+                    httpMethod, response.code(), statusRetryCount)) {
+                // -1: Retry-After asks for a long wait; stop and deliver this response.
+                final long delayMs = NetworkRetryPolicy.statusRetryDelayMs(
+                        statusRetryCount + 1, response.header("Retry-After"),
+                        System.currentTimeMillis());
+                if (delayMs >= 0L && remainingMs(deadlineNanos) > delayMs) {
+                    // Intermediate 502/503/504 attempts are not reported to recovery;
+                    // only the final outcome counts, so one request cannot by itself
+                    // build a whole failure streak.
+                    Log.w("DownloaderImpl", "Transient HTTP " + response.code() + " for "
+                            + httpMethod + "; retry " + (statusRetryCount + 1) + "/"
+                            + NetworkRetryPolicy.MAX_STATUS_RETRIES + " in " + delayMs
+                            + "ms for " + safeHost(url));
+                    statusRetryCount++;
+                    response.close();
+                    response = null;
+                    sleepBeforeRetry(delayMs, "network request");
                 }
             }
         }
@@ -593,13 +784,18 @@ public final class DownloaderImpl extends Downloader {
                 // The body is closed after body.bytes() is called.
             }
         } catch (final IOException bodyFailure) {
-            QPlayNetworkRecovery.reportRequestFailure();
+            // A 5xx already reported its failure at header time; do not count it twice.
+            if (response.code() < 500) {
+                QPlayNetworkRecovery.reportRequestFailure();
+            }
             throw bodyFailure;
         } finally {
             if (body != null) {
                 body.close(); // Ensure the body is closed even if bytes() throws an IOException
             }
         }
+        // Only now, with the body fully read, is this a recovery success.
+        reportSuccessAfterBodyRead(response.code());
 
         final String latestUrl = response.request().url().toString();
         return new Response(response.code(), response.message(), response.headers().toMultimap(),
@@ -626,14 +822,11 @@ public final class DownloaderImpl extends Downloader {
                                           @Nullable final Localization localization,
                                           final long timeoutMs)
             throws IOException, AntiBotException {
-        final long boundedTimeoutMs = Math.max(1, timeoutMs);
-        final OkHttpClient boundedClient = client.newBuilder()
-                .callTimeout(boundedTimeoutMs, TimeUnit.MILLISECONDS)
-                .connectTimeout(boundedTimeoutMs, TimeUnit.MILLISECONDS)
-                .readTimeout(boundedTimeoutMs, TimeUnit.MILLISECONDS)
-                .build();
+        final long boundedTimeoutMs = Math.max(1L, timeoutMs);
         return executeStreaming(Request.newBuilder().get(url).headers(headers)
-                .localization(localization).build(), boundedClient);
+                        .localization(localization).build(),
+                boundedStreamingClient(boundedTimeoutMs),
+                System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(boundedTimeoutMs));
     }
 
     @Override
@@ -646,14 +839,38 @@ public final class DownloaderImpl extends Downloader {
                 .localization(localization).build());
     }
 
-    private StreamingResponse executeStreaming(@NonNull final Request request)
+    @Override
+    public StreamingResponse postStreaming(final String url,
+                                           @Nullable final Map<String, List<String>> headers,
+                                           @Nullable final byte[] dataToSend,
+                                           @Nullable final Localization localization,
+                                           final long timeoutMs)
             throws IOException, AntiBotException {
-        return executeStreaming(request, client);
+        final long boundedTimeoutMs = Math.max(1L, timeoutMs);
+        return executeStreaming(Request.newBuilder().post(url, dataToSend).headers(headers)
+                        .localization(localization).build(),
+                boundedStreamingClient(boundedTimeoutMs),
+                System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(boundedTimeoutMs));
     }
 
-    private StreamingResponse executeStreaming(@NonNull final Request request,
-                                                @NonNull final OkHttpClient requestClient)
+    private StreamingResponse executeStreaming(@NonNull final Request request)
             throws IOException, AntiBotException {
+        // Unbounded variant: separate streaming client (call timeout off, connect 15s,
+        // read 30s) and no overall deadline; retries are still count-bounded.
+        return executeStreaming(request, streamingClient, 0L);
+    }
+
+    /**
+     * @param deadlineNanos overall deadline shared by all attempts, or 0 for none. When set,
+     *                      each attempt's call timeout is only the time remaining, so a
+     *                      retry never resets the caller's deadline. Note the call timeout
+     *                      also covers the caller reading the returned stream.
+     */
+    private StreamingResponse executeStreaming(@NonNull final Request request,
+                                                @NonNull final OkHttpClient requestClient,
+                                                final long deadlineNanos)
+            throws IOException, AntiBotException {
+        checkHostCooldown(request.url());
         final String url = request.url();
         final Map<String, List<String>> headers = request.headers();
         final byte[] data = request.dataToSend();
@@ -665,23 +882,53 @@ public final class DownloaderImpl extends Downloader {
         applyHeaders(requestBuilder, url, headers);
         okhttp3.Response response = null;
         int retryCount = 0;
+        int statusRetryCount = 0;
         while (response == null) {
+            OkHttpClient attemptClient = requestClient;
+            if (deadlineNanos != 0L) {
+                final long remainingMs = remainingMs(deadlineNanos);
+                if (remainingMs <= 0L) {
+                    QPlayNetworkRecovery.reportRequestFailure();
+                    throw new java.io.InterruptedIOException(
+                            "Streaming deadline exceeded for " + safeHost(url));
+                }
+                attemptClient = requestClient.newBuilder()
+                        .callTimeout(remainingMs, TimeUnit.MILLISECONDS)
+                        .build();
+            }
             try {
-                response = requestClient.newCall(requestBuilder.build()).execute();
+                response = attemptClient.newCall(requestBuilder.build()).execute();
             } catch (final IOException failure) {
                 if (!NetworkRetryPolicy.shouldRetry(request.httpMethod(), failure, retryCount)) {
                     QPlayNetworkRecovery.reportRequestFailure();
                     throw failure;
                 }
+                final long delayMs = NetworkRetryPolicy.retryDelayMs(retryCount + 1);
+                if (deadlineNanos != 0L && remainingMs(deadlineNanos) <= delayMs) {
+                    QPlayNetworkRecovery.reportRequestFailure();
+                    throw failure;
+                }
                 retryCount++;
-                try {
-                    Thread.sleep(NetworkRetryPolicy.retryDelayMs(retryCount));
-                } catch (final InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    final java.io.InterruptedIOException cancelled =
-                            new java.io.InterruptedIOException("Interrupted while waiting to retry streaming request");
-                    cancelled.initCause(interrupted);
-                    throw cancelled;
+                sleepBeforeRetry(delayMs, "streaming request");
+                continue;
+            }
+            if (NetworkRetryPolicy.shouldRetryStatus(
+                    request.httpMethod(), response.code(), statusRetryCount)) {
+                // -1: Retry-After asks for a long wait; stop and deliver this response.
+                final long delayMs = NetworkRetryPolicy.statusRetryDelayMs(
+                        statusRetryCount + 1, response.header("Retry-After"),
+                        System.currentTimeMillis());
+                if (delayMs >= 0L
+                        && (deadlineNanos == 0L || remainingMs(deadlineNanos) > delayMs)) {
+                    Log.w("DownloaderImpl", "Transient HTTP " + response.code() + " for "
+                            + request.httpMethod() + " streaming; retry "
+                            + (statusRetryCount + 1) + "/"
+                            + NetworkRetryPolicy.MAX_STATUS_RETRIES + " in " + delayMs
+                            + "ms for " + safeHost(url));
+                    statusRetryCount++;
+                    response.close();
+                    response = null;
+                    sleepBeforeRetry(delayMs, "streaming request");
                 }
             }
         }
@@ -691,10 +938,70 @@ public final class DownloaderImpl extends Downloader {
             throw block;
         }
         final ResponseBody body = response.body();
-        final InputStream stream = body == null
+        final InputStream rawStream = body == null
                 ? new ByteArrayInputStream(new byte[0]) : body.byteStream();
+        // Success is reported only when the caller reads the stream to EOF; a stream
+        // abandoned or dying mid-body reports nothing or a failure respectively.
         // StreamingResponse.close() closes this stream -> closes the okhttp body + connection.
+        final InputStream stream = new RecoveryReportingInputStream(rawStream, response.code());
         return new StreamingResponse(response.code(), response.headers().toMultimap(), stream);
+    }
+
+    /**
+     * Reports the streaming outcome to network recovery exactly once: success on EOF for
+     * a &lt;400 response, failure on a read error (unless the 5xx status already reported
+     * one at header time). Closing early reports neither.
+     */
+    private static final class RecoveryReportingInputStream extends FilterInputStream {
+        private final int responseCode;
+        private final AtomicBoolean reported = new AtomicBoolean(false);
+
+        RecoveryReportingInputStream(@NonNull final InputStream in, final int responseCode) {
+            super(in);
+            this.responseCode = responseCode;
+        }
+
+        private int track(final int readResult) {
+            if (readResult == -1 && reported.compareAndSet(false, true)) {
+                reportSuccessAfterBodyRead(responseCode);
+            }
+            return readResult;
+        }
+
+        private IOException trackFailure(final IOException failure) {
+            if (responseCode < 500 && reported.compareAndSet(false, true)) {
+                QPlayNetworkRecovery.reportRequestFailure();
+            }
+            return failure;
+        }
+
+        @Override
+        public int read() throws IOException {
+            try {
+                return track(super.read());
+            } catch (final IOException failure) {
+                throw trackFailure(failure);
+            }
+        }
+
+        @Override
+        public int read(@NonNull final byte[] buffer) throws IOException {
+            try {
+                return track(super.read(buffer));
+            } catch (final IOException failure) {
+                throw trackFailure(failure);
+            }
+        }
+
+        @Override
+        public int read(@NonNull final byte[] buffer, final int offset, final int length)
+                throws IOException {
+            try {
+                return track(super.read(buffer, offset, length));
+            } catch (final IOException failure) {
+                throw trackFailure(failure);
+            }
+        }
     }
 
     public CancellableCall executeAsync(@NonNull final Request request, @NonNull final Downloader.AsyncCallback callback) {
@@ -714,12 +1021,18 @@ public final class DownloaderImpl extends Downloader {
                 .method(httpMethod, requestBody).url(url);
         applyHeaders(requestBuilder, url, headers);
 
+        // Read once and ignore non-positive values, as in execute().
+        final Integer customTimeoutSnapshot = customTimeout;
+        // One overall deadline shared by the first attempt and every scheduled retry;
+        // a retry only gets the time still remaining (see onFailure below).
+        final long deadlineNanos = System.nanoTime()
+                + TimeUnit.SECONDS.toNanos(API_CALL_TIMEOUT_SECONDS);
         final OkHttpClient.Builder requestClientBuilder = client.newBuilder()
                 .callTimeout(API_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .followRedirects(request.followRedirects())
                 .followSslRedirects(request.followRedirects());
-        if (customTimeout != null) {
-            requestClientBuilder.readTimeout(customTimeout, TimeUnit.SECONDS);
+        if (customTimeoutSnapshot != null && customTimeoutSnapshot > 0) {
+            requestClientBuilder.readTimeout(customTimeoutSnapshot, TimeUnit.SECONDS);
         }
         final OkHttpClient tmpClient = requestClientBuilder.build();
 
@@ -727,6 +1040,10 @@ public final class DownloaderImpl extends Downloader {
         // A DNS retry replaces the okhttp call, so cancel() must reach the current one.
         final AtomicReference<Call> currentCall = new AtomicReference<>(call);
         final AtomicReference<ScheduledFuture<?>> pendingRetry = new AtomicReference<>();
+        // Callback-once guard: the deadline task, a late onFailure/onResponse and a
+        // cancellation can all race to terminate this request; exactly one may deliver.
+        final AtomicBoolean callbackDelivered = new AtomicBoolean(false);
+        final AtomicReference<ScheduledFuture<?>> deadlineTask = new AtomicReference<>();
         final CancellableCall cancellableCall = new CancellableCall(call) {
             private volatile boolean cancelled = false;
 
@@ -735,6 +1052,8 @@ public final class DownloaderImpl extends Downloader {
                 cancelled = true;
                 final ScheduledFuture<?> scheduled = pendingRetry.getAndSet(null);
                 if (scheduled != null) scheduled.cancel(false);
+                final ScheduledFuture<?> deadline = deadlineTask.getAndSet(null);
+                if (deadline != null) deadline.cancel(false);
                 currentCall.get().cancel();
             }
 
@@ -748,36 +1067,120 @@ public final class DownloaderImpl extends Downloader {
             final byte[] cachedBody = responseCache.read(url, headers, dataToSend);
             if (cachedBody != null) {
                 try {
-                    callback.onSuccess(new Response(200, "OK", Collections.emptyMap(),
-                            new String(cachedBody, StandardCharsets.UTF_8), cachedBody, url));
+                    if (callbackDelivered.compareAndSet(false, true)) {
+                        callback.onSuccess(new Response(200, "OK", Collections.emptyMap(),
+                                new String(cachedBody, StandardCharsets.UTF_8), cachedBody, url));
+                    }
                 } catch (final Exception e) {
-                    callback.onError(e);
+                    // Callback-once: a throwing success callback must not also get onError.
+                    Log.e("DownloaderImpl", "Async success callback failed for " + safeHost(url), e);
                 } finally {
                     cancellableCall.setFinished();
                 }
                 return cancellableCall;
             }
         }
+        // Fail fast during a 429/403 host cooldown (after the cache check above, so a
+        // cached response is still served instantly). No network traffic is sent.
+        try {
+            checkHostCooldown(url);
+        } catch (final AntiBotException rateLimited) {
+            try {
+                if (callbackDelivered.compareAndSet(false, true)) {
+                    callback.onError(rateLimited);
+                }
+            } catch (final Exception e) {
+                Log.e("DownloaderImpl", "Async rate-limit callback failed for "
+                        + safeHost(url), e);
+            } finally {
+                cancellableCall.setFinished();
+            }
+            return cancellableCall;
+        }
+        // Overall deadline task: per-attempt call timeouts already bound each try, but a
+        // request sitting in retry backoff (or a call whose timeout was extended by a
+        // retry) must still terminate at the one logical deadline. On expiry it cancels
+        // any pending retry and the in-flight call, then delivers the error exactly once
+        // (callbackDelivered); a late onFailure/onResponse then delivers nothing.
+        try {
+            deadlineTask.set(RETRY_SCHEDULER.schedule(() -> {
+                if (cancellableCall.isCancelled()
+                        || !callbackDelivered.compareAndSet(false, true)) {
+                    return;
+                }
+                final ScheduledFuture<?> scheduled = pendingRetry.getAndSet(null);
+                if (scheduled != null) scheduled.cancel(false);
+                currentCall.get().cancel();
+                QPlayNetworkRecovery.reportRequestFailure();
+                try {
+                    callback.onError(new java.io.InterruptedIOException(
+                            "Extraction deadline of " + API_CALL_TIMEOUT_SECONDS
+                                    + "s exceeded for " + safeHost(url)));
+                } catch (final Exception callbackError) {
+                    Log.e("DownloaderImpl",
+                            "Async deadline error callback failed for " + safeHost(url),
+                            callbackError);
+                } finally {
+                    cancellableCall.setFinished();
+                }
+            }, API_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        } catch (final java.util.concurrent.RejectedExecutionException rejected) {
+            // Per-attempt call timeouts still bound the request; only the hard
+            // backoff-spanning deadline is lost.
+            Log.w("DownloaderImpl", "Could not schedule async deadline task", rejected);
+        }
         call.enqueue(new Callback() {
             private int retryCount = 0;
+            private int statusRetryCount = 0;
+
+            private void cancelDeadlineTask() {
+                final ScheduledFuture<?> deadline = deadlineTask.getAndSet(null);
+                if (deadline != null) deadline.cancel(false);
+            }
 
             @Override
             public void onFailure(final Call failedCall, final IOException failure) {
-                if (cancellableCall.isCancelled()) {
+                if (cancellableCall.isCancelled() || callbackDelivered.get()) {
+                    // Cancelled, or the deadline task already delivered the error.
                     cancellableCall.setFinished();
                     return;
                 }
-                if (NetworkRetryPolicy.shouldRetry(httpMethod, failure, retryCount)) {
+                final long delayMs = NetworkRetryPolicy.retryDelayMs(retryCount + 1);
+                if (NetworkRetryPolicy.shouldRetry(httpMethod, failure, retryCount)
+                        && remainingMs(deadlineNanos) > delayMs) {
                     retryCount++;
-                    final long delayMs = NetworkRetryPolicy.retryDelayMs(retryCount);
                     try {
                         final ScheduledFuture<?> scheduled = RETRY_SCHEDULER.schedule(() -> {
                             pendingRetry.set(null);
-                            if (cancellableCall.isCancelled()) {
+                            if (cancellableCall.isCancelled() || callbackDelivered.get()) {
                                 cancellableCall.setFinished();
                                 return;
                             }
-                            final Call retry = failedCall.clone();
+                            final long retryRemainingMs = remainingMs(deadlineNanos);
+                            if (retryRemainingMs <= 0L) {
+                                if (callbackDelivered.compareAndSet(false, true)) {
+                                    cancelDeadlineTask();
+                                    QPlayNetworkRecovery.reportRequestFailure();
+                                    try {
+                                        callback.onError(new java.io.InterruptedIOException(
+                                                "Extraction deadline of "
+                                                        + API_CALL_TIMEOUT_SECONDS
+                                                        + "s exceeded for " + safeHost(url)));
+                                    } catch (final Exception callbackError) {
+                                        Log.e("DownloaderImpl",
+                                                "Async network error callback failed for "
+                                                        + safeHost(url), callbackError);
+                                    }
+                                }
+                                cancellableCall.setFinished();
+                                return;
+                            }
+                            // Not failedCall.clone(): that would reuse the full 90s call
+                            // timeout and reset the overall deadline on every retry.
+                            final Call retry = tmpClient.newBuilder()
+                                    .callTimeout(retryRemainingMs, TimeUnit.MILLISECONDS)
+                                    .build()
+                                    .newCall(failedCall.request());
                             currentCall.set(retry);
                             if (cancellableCall.isCancelled()) {
                                 retry.cancel();
@@ -802,8 +1205,11 @@ public final class DownloaderImpl extends Downloader {
                     }
                 }
                 try {
-                    QPlayNetworkRecovery.reportRequestFailure();
-                    callback.onError(failure);
+                    if (callbackDelivered.compareAndSet(false, true)) {
+                        cancelDeadlineTask();
+                        QPlayNetworkRecovery.reportRequestFailure();
+                        callback.onError(failure);
+                    }
                 } catch (final Exception callbackError) {
                     Log.e("DownloaderImpl", "Async network error callback failed for " + safeHost(url),
                             callbackError);
@@ -815,11 +1221,84 @@ public final class DownloaderImpl extends Downloader {
             @Override
             public void onResponse(Call call, okhttp3.Response response) throws IOException {
                 boolean callbackInvoked = false;
+                // False only while a status retry is pending: the request is not finished.
+                boolean terminal = true;
                 try {
+                    // Status retry (502/503/504 on GET/HEAD, max two) via the retry
+                    // scheduler, never blocking this dispatcher thread. Checked before
+                    // reportHttpOutcome so intermediate attempts are not reported to
+                    // recovery; only the final outcome counts.
+                    // -1: Retry-After asks for a long wait; stop, deliver this response.
+                    final long statusDelayMs = NetworkRetryPolicy.statusRetryDelayMs(
+                            statusRetryCount + 1, response.header("Retry-After"),
+                            System.currentTimeMillis());
+                    if (!cancellableCall.isCancelled() && !callbackDelivered.get()
+                            && statusDelayMs >= 0L
+                            && NetworkRetryPolicy.shouldRetryStatus(
+                                    httpMethod, response.code(), statusRetryCount)
+                            && remainingMs(deadlineNanos) > statusDelayMs) {
+                        try {
+                            final ScheduledFuture<?> scheduled = RETRY_SCHEDULER.schedule(() -> {
+                                pendingRetry.set(null);
+                                if (cancellableCall.isCancelled() || callbackDelivered.get()) {
+                                    cancellableCall.setFinished();
+                                    return;
+                                }
+                                final long retryRemainingMs = remainingMs(deadlineNanos);
+                                if (retryRemainingMs <= 0L) {
+                                    if (callbackDelivered.compareAndSet(false, true)) {
+                                        cancelDeadlineTask();
+                                        QPlayNetworkRecovery.reportRequestFailure();
+                                        try {
+                                            callback.onError(
+                                                    new java.io.InterruptedIOException(
+                                                            "Extraction deadline of "
+                                                                    + API_CALL_TIMEOUT_SECONDS
+                                                                    + "s exceeded for "
+                                                                    + safeHost(url)));
+                                        } catch (final Exception callbackError) {
+                                            Log.e("DownloaderImpl",
+                                                    "Async network error callback failed for "
+                                                            + safeHost(url), callbackError);
+                                        }
+                                    }
+                                    cancellableCall.setFinished();
+                                    return;
+                                }
+                                final Call retry = tmpClient.newBuilder()
+                                        .callTimeout(retryRemainingMs, TimeUnit.MILLISECONDS)
+                                        .build()
+                                        .newCall(call.request());
+                                currentCall.set(retry);
+                                if (cancellableCall.isCancelled()) {
+                                    retry.cancel();
+                                    cancellableCall.setFinished();
+                                    return;
+                                }
+                                retry.enqueue(this);
+                            }, statusDelayMs, TimeUnit.MILLISECONDS);
+                            pendingRetry.set(scheduled);
+                            statusRetryCount++;
+                            terminal = false;
+                            Log.w("DownloaderImpl", "Transient HTTP " + response.code()
+                                    + " for " + httpMethod + "; retry " + statusRetryCount
+                                    + "/" + NetworkRetryPolicy.MAX_STATUS_RETRIES + " in "
+                                    + statusDelayMs + "ms for " + safeHost(url));
+                            return;
+                        } catch (final java.util.concurrent.RejectedExecutionException rejected) {
+                            Log.w("DownloaderImpl", "Could not schedule a status retry",
+                                    rejected);
+                            // Fall through and deliver this response as final.
+                        }
+                    }
+
                     final AntiBotException block = reportHttpOutcome(response, url);
                     if (block != null) {
-                        callbackInvoked = true;
-                        callback.onError(block);
+                        if (callbackDelivered.compareAndSet(false, true)) {
+                            cancelDeadlineTask();
+                            callbackInvoked = true;
+                            callback.onError(block);
+                        }
                         return;
                     }
 
@@ -833,6 +1312,8 @@ public final class DownloaderImpl extends Downloader {
                         rawBodyBytes = body.bytes();
                         responseBodyToReturn = new String(rawBodyBytes, StandardCharsets.UTF_8);
                     }
+                    // Only now, with the body fully read, is this a recovery success.
+                    reportSuccessAfterBodyRead(response.code());
 
                     if (responseCache != null && responseCache.handles(url)
                             && response.isSuccessful() && rawBodyBytes != null) {
@@ -843,14 +1324,23 @@ public final class DownloaderImpl extends Downloader {
                     final Response newPipeResponse = new Response(response.code(), response.message(),
                             response.headers().toMultimap(), responseBodyToReturn, rawBodyBytes, latestUrl);
 
-                    callbackInvoked = true;
-                    callback.onSuccess(newPipeResponse);
+                    if (callbackDelivered.compareAndSet(false, true)) {
+                        cancelDeadlineTask();
+                        callbackInvoked = true;
+                        callback.onSuccess(newPipeResponse);
+                    }
                 } catch (final Exception e) {
-                    if (e instanceof IOException) {
+                    // A body-read failure counts (unless a 5xx already reported at header
+                    // time, or the deadline task already delivered); an exception thrown
+                    // by the success callback itself must not also report a failure.
+                    if (e instanceof IOException && !callbackInvoked
+                            && response.code() < 500 && !callbackDelivered.get()) {
                         QPlayNetworkRecovery.reportRequestFailure();
                     }
                     Log.e("DownloaderImpl", "Failed while processing HTTP response for " + url, e);
-                    if (!callbackInvoked) {
+                    if (!callbackInvoked
+                            && callbackDelivered.compareAndSet(false, true)) {
+                        cancelDeadlineTask();
                         callbackInvoked = true;
                         try {
                             callback.onError(e);
@@ -861,7 +1351,9 @@ public final class DownloaderImpl extends Downloader {
                     }
                 } finally {
                     response.close();
-                    cancellableCall.setFinished();
+                    if (terminal) {
+                        cancellableCall.setFinished();
+                    }
                 }
             }
         });

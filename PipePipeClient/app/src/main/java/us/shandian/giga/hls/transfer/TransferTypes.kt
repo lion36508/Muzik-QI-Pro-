@@ -27,4 +27,17 @@ class TransferInterruptedException : IOException("Transfer interrupted")
 
 class TransferHttpException(
     val statusCode: Int,
+    /** Parsed `Retry-After` wait in milliseconds, if the server sent one
+     * (Qiume 8.2). Null when absent or unparseable. */
+    val retryAfterMillis: Long? = null,
 ) : IOException("HTTP $statusCode")
+
+/**
+ * Permanent failure marker (Qiume 8.4): disk full, invalid key size,
+ * unsupported playlist/segment shape and similar errors that retrying can
+ * never heal. [TransferRetryPolicy] never retries this type.
+ */
+class TransferNonRetryableException(
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)

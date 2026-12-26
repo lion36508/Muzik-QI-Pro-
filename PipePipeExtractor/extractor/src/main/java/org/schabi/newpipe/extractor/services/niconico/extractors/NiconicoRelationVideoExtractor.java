@@ -37,12 +37,20 @@ public class NiconicoRelationVideoExtractor implements StreamInfoItemExtractor {
 
     @Override
     public long getDuration() throws ParsingException {
-        return Long.parseLong(video.select("length").text());
+        return parseLongOrMinusOne(video == null ? "" : video.select("length").text());
     }
 
     @Override
     public long getViewCount() throws ParsingException {
-        return Long.parseLong(video.select("view").text());
+        return parseLongOrMinusOne(video == null ? "" : video.select("view").text());
+    }
+
+    private static long parseLongOrMinusOne(final String text) {
+        try {
+            return Long.parseLong(text.trim());
+        } catch (final RuntimeException e) {
+            return -1;
+        }
     }
 
     @Override

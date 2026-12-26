@@ -187,6 +187,21 @@
                 android:value="long_running_download" />
         </service>
 
+        <!-- QPlay VPN: app-only WireGuard tunnel (bring-your-own config).
+             exported + BIND_VPN_SERVICE is how Android binds a VpnService. -->
+        <service
+            android:name=".vpn.QPlayVpnService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="user_initiated_vpn_tunnel" />
+        </service>
+
         <activity
                 android:name=".util.FilePickerActivityHelper"
                 android:label="@string/app_name"

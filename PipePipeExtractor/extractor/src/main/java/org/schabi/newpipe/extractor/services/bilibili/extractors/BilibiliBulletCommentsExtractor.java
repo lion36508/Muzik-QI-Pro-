@@ -47,30 +47,46 @@ public class BilibiliBulletCommentsExtractor extends BulletCommentsExtractor {
         if (getUrl().contains(LIVE_BASE_URL)) {
             try {
                 roomId = watchDataCache.getRoomId();
+                if (roomId <= 0) {
+                    throw new ExtractionException("Bilibili live room id unknown");
+                }
                 startTime = watchDataCache.getStartTime();
                 String token = new JSONObject(downloader.get(QUERY_DANMU_INFO_URL + roomId).responseBody()).getJSONObject("data").getString("token");
                 webSocketClient = new BilibiliWebSocketClient(roomId, token);
                 webSocketClient.getWebSocketClient().connectBlocking();
                 isLive = true;
-            } catch (URISyntaxException | InterruptedException e) {
-                throw new RuntimeException(e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ExtractionException("Interrupted connecting to live chat", e);
+            } catch (URISyntaxException e) {
+                throw new ParsingException("Failed to connect to live chat", e);
             } catch (JSONException e) {
                 throw new ParsingException("Failed to connect to live chat", e);
             }
             return;
         }
         cid = watchDataCache.getCid(getId());
+        if (cid <= 0) {
+            throw new ExtractionException("Bilibili danmaku cid unknown for " + getId());
+        }
         result = Jsoup.parse(new String(utils.decompress(downloader.get(
-                QUERY_VIDEO_BULLET_COMMENTS_URL + cid).rawResponseBody())));
+                QUERY_VIDEO_BULLET_COMMENTS_URL + cid).rawResponseBody()),
+                java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @Override
     public List<BulletCommentsInfoItem> getLiveMessages() {
         final BulletCommentsInfoItemsCollector collector =
                 new BulletCommentsInfoItemsCollector(getServiceId());
+        if (webSocketClient == null) {
+            return new InfoItemsPage<>(collector, null).getItems();
+        }
         ArrayList<JsonObject> messages = webSocketClient.getMessages();
         for (final JsonObject message : messages) {
-            String cmd = message.getString("cmd");
+            String cmd = message == null ? null : message.getString("cmd");
+            if (cmd == null) {
+                continue;
+            }
             try {
                 if (cmd.equals("DANMU_MSG")) {
                     collector.commit(new BilibiliLiveBulletCommentsInfoItemExtractor(message, startTime));
@@ -90,7 +106,7 @@ public class BilibiliBulletCommentsExtractor extends BulletCommentsExtractor {
     public InfoItemsPage<BulletCommentsInfoItem> getInitialPage() throws IOException, ExtractionException {
         final BulletCommentsInfoItemsCollector collector =
                 new BulletCommentsInfoItemsCollector(getServiceId());
-        if (getUrl().contains(LIVE_BASE_URL)) {
+        if (getUrl().contains(LIVE_BASE_URL) || result == null) {
             return new InfoItemsPage<>(collector, null);
         } else {
             if (result.select("state").text().equals("1")) {
@@ -98,7 +114,15 @@ public class BilibiliBulletCommentsExtractor extends BulletCommentsExtractor {
             } else {
                 Elements elements = result.select("d");
                 for (final Element element : elements) {
-                    if (Integer.parseInt(element.attr("p").split(",")[5]) == 3) { // voting
+                    final String[] attrs = element.attr("p").split(",");
+                    if (attrs.length <= 5) {
+                        continue; // one malformed entry must not lose all danmaku
+                    }
+                    try {
+                        if (Integer.parseInt(attrs[5].trim()) == 3) { // voting
+                            continue;
+                        }
+                    } catch (NumberFormatException ignored) {
                         continue;
                     }
                     collector.commit(new BilibiliBulletCommentsInfoItemExtractor(element));
@@ -115,16 +139,21 @@ public class BilibiliBulletCommentsExtractor extends BulletCommentsExtractor {
 
     @Override
     public void disconnect() {
-        webSocketClient.disconnect();
+        if (webSocketClient != null) {
+            webSocketClient.disconnect();
+        }
     }
 
     @Override
     public void reconnect() {
-        if (webSocketClient != null && webSocketClient.getWebSocketClient().isClosed()) {
+        if (webSocketClient != null && webSocketClient.getWebSocketClient() != null
+                && webSocketClient.getWebSocketClient().isClosed()) {
             try {
                 webSocketClient.wrappedReconnect();
-            } catch (URISyntaxException | InterruptedException e) {
-                throw new RuntimeException(e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (URISyntaxException ignored) {
+                // keep the closed client; a later reconnect can retry
             }
         }
     }

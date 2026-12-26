@@ -12,6 +12,8 @@ import org.schabi.newpipe.extractor.Page;
 import org.schabi.newpipe.extractor.ServiceList;
 import org.schabi.newpipe.extractor.StreamingService;
 import org.schabi.newpipe.extractor.downloader.Downloader;
+import org.schabi.newpipe.extractor.downloader.Response;
+import org.schabi.newpipe.extractor.services.niconico.NiconicoServiceParsingHelper;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
 import org.schabi.newpipe.extractor.exceptions.ParsingException;
 import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler;
@@ -38,17 +40,34 @@ public class NiconicoSeriesExtractor extends PlaylistExtractor {
 
     @Override
     public void onFetchPage(@Nonnull Downloader downloader) throws IOException, ExtractionException {
-        Document response = Jsoup.parse(getDownloader().get(getLinkHandler().getUrl(), Localization.DEFAULT).responseBody());
+        final Response rawResponse = getDownloader().get(
+                getLinkHandler().getUrl(), Localization.DEFAULT);
+        NiconicoServiceParsingHelper.throwIfBlocked(rawResponse);
+        Document response = Jsoup.parse(rawResponse.responseBody());
         type = 1;
         uploaderName = response.select("meta[property=profile:username]").attr("content");
         uploaderUrl = response.select("meta[property=og:url]").attr("content").split("/series/")[0];
         avatar = response.select("meta[property=og:image]").attr("content");
-        count = Integer.parseInt(response.select("meta[property=og:title]").attr("content").split("（全")[1].split("件）")[0]);
-        name = response.select("meta[property=og:description]").attr("content").split("の「")[1].split("（全")[0];
+        // og:title/description format is not guaranteed; a missing marker used
+        // to crash with ArrayIndexOutOfBounds/NumberFormat instead of parsing.
+        count = 0;
+        final String[] countParts = response.select("meta[property=og:title]")
+                .attr("content").split("（全");
+        if (countParts.length > 1) {
+            try {
+                count = Integer.parseInt(countParts[1].split("件）")[0].trim());
+            } catch (final NumberFormatException ignored) {
+                count = 0;
+            }
+        }
+        final String description = response.select("meta[property=og:description]")
+                .attr("content");
+        final String[] nameParts = description.split("の「");
+        name = nameParts.length > 1 ? nameParts[1].split("（全")[0] : description;
         try {
             data = JsonParser.object().from(response.select("div#js-initial-userpage-data").attr("data-initial-data"));
         } catch (JsonParserException e) {
-            throw new RuntimeException(e);
+            throw new ParsingException("Could not parse series data", e);
         }
     }
 
@@ -63,13 +82,20 @@ public class NiconicoSeriesExtractor extends PlaylistExtractor {
     public InfoItemsPage<StreamInfoItem> getInitialPage() throws IOException, ExtractionException {
         final StreamInfoItemsCollector collector = new StreamInfoItemsCollector(getServiceId());
 
-        try {
-            JsonArray array = data.getArray("nvapi").getObject(0).getObject("body").getObject("data").getArray("items");
-            for (int i = 0; i < array.size(); i++) {
+        final JsonArray nvapi = data == null ? null : data.getArray("nvapi");
+        final JsonObject first = nvapi == null || nvapi.isEmpty() ? null : nvapi.getObject(0);
+        final JsonObject body = first == null ? null : first.getObject("body");
+        final JsonObject bodyData = body == null ? null : body.getObject("data");
+        final JsonArray array = bodyData == null ? null : bodyData.getArray("items");
+        if (array == null) {
+            // Surface the failure instead of silently returning an empty
+            // playlist that looks like a successful (unretryable) load.
+            throw new ParsingException("Could not parse series items");
+        }
+        for (int i = 0; i < array.size(); i++) {
+            if (array.getObject(i) != null) {
                 collector.commit(new NiconicoPlaylistContentItemExtractor(array.getObject(i)));
             }
-        } catch (Exception e) {
-            e.printStackTrace();
         }
 
         if (ServiceList.NicoNico.getFilterTypes().contains("playlists")) {
@@ -81,7 +107,7 @@ public class NiconicoSeriesExtractor extends PlaylistExtractor {
 
     @Override
     public InfoItemsPage<StreamInfoItem> getPage(Page page) throws IOException, ExtractionException {
-        return null;
+        return InfoItemsPage.emptyPage();
     }
 
     @Override

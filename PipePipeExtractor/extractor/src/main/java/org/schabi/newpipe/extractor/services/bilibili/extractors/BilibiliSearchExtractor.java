@@ -41,20 +41,30 @@ public class BilibiliSearchExtractor extends SearchExtractor{
         JsonArray result = searchCollection.getObject("data").getArray("result");
         final MultiInfoItemsCollector collector = new MultiInfoItemsCollector(getServiceId());
         for (int i = 0; i< result.size(); i++) {
-            String type = result.getObject(i).getString("type");
+            final JsonObject item = result.getObject(i);
+            if (item == null) {
+                continue;
+            }
+            String type = item.getString("type");
+            if (type == null) {
+                continue;
+            }
             switch (type){
                 case "video":
-                    collector.commit(new BilibiliStreamInfoItemExtractor(result.getObject(i)));
+                    collector.commit(new BilibiliStreamInfoItemExtractor(item));
                     break;
                 case "live_room":
-                    collector.commit(new BilibiliLiveInfoItemExtractor(result.getObject(i), 0));
+                    collector.commit(new BilibiliLiveInfoItemExtractor(item, 0));
                     break;
                 case "bili_user":
-                    collector.commit(new BilibiliSearchResultChannelInfoItemExtractor(result.getObject(i)));
+                    collector.commit(new BilibiliSearchResultChannelInfoItemExtractor(item));
                     break;
                 case "media_bangumi":
                 case "media_ft":
-                    collector.commit(new BilibiliPremiumContentInfoItemExtractor(result.getObject(i)));
+                    collector.commit(new BilibiliPremiumContentInfoItemExtractor(item));
+                    break;
+                default:
+                    break;
             }
         }
         return collector;
@@ -76,8 +86,17 @@ public class BilibiliSearchExtractor extends SearchExtractor{
             return new InfoItemsPage<>(new MultiInfoItemsCollector(getServiceId()), null);
         }
 
-        String currentPageString = page.getUrl().split("page=")[page.getUrl().split("page=").length-1];
-        int currentPage = Integer.parseInt(currentPageString);
+        if (page == null || page.getUrl() == null || !page.getUrl().contains("page=")) {
+            throw new ExtractionException("Bilibili search page url missing page number");
+        }
+        String currentPageString = page.getUrl().split("page=")[page.getUrl().split("page=").length-1]
+                .split("&")[0];
+        final int currentPage;
+        try {
+            currentPage = Integer.parseInt(currentPageString);
+        } catch (NumberFormatException e) {
+            throw new ExtractionException("Bilibili search page number invalid: " + currentPageString, e);
+        }
         String nextPage = page.getUrl().replace(String.format("page=%s", currentPageString), String.format("page=%s", String.valueOf(currentPage + 1)));
         return new InfoItemsPage<>(getCommittedCollector(), new Page(nextPage, getDefaultCookies()));
     }

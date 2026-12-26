@@ -55,6 +55,7 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
             this.watch = watchDataCache.refreshAndGetWatchData(downloader, getId());
             return;
         }
+        disconnect();
         executor = Executors.newSingleThreadScheduledExecutor();
         future = executor.scheduleAtFixedRate(this::fetchMessage, 1000, 10000, TimeUnit.MILLISECONDS);
     }
@@ -65,6 +66,9 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
         }
         try {
             byte[] response = getDownloader().get(watchDataCache.getThreadServer() + "?at=" + (System.currentTimeMillis() / 1000)).rawResponseBody();
+            if (response == null) {
+                return;
+            }
             try {
 //                List<String> segments = BulletComment.ADAPTER.decode(response).segments;
                 String urls = new String(response, StandardCharsets.UTF_8);
@@ -76,9 +80,12 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
                     if(url.contains("/segment/")) {
                         new Thread(() -> {
                             try {
-                                messages.addAll(decodeString(getDownloader().get(url).rawResponseBody()));
-                            } catch (IOException | AntiBotException e) {
-                                throw new RuntimeException(e);
+                                final byte[] segment = getDownloader().get(url).rawResponseBody();
+                                if (segment != null) {
+                                    messages.addAll(decodeString(segment));
+                                }
+                            } catch (IOException | AntiBotException | RuntimeException ignored) {
+                                // Next scheduled fetch retries the segment list.
                             }
                         }).start();
                     }
@@ -88,11 +95,12 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
 //                    response = getDownloader().get(segment).rawResponseBody();
 //                    messages.add(response);
 //                }
-            } catch (Exception e) {
-                e.printStackTrace();
+            } catch (Exception ignored) {
             }
-        } catch (IOException | AntiBotException e) {
-            throw new RuntimeException(e);
+        } catch (IOException | AntiBotException | RuntimeException ignored) {
+            // Must not escape: an exception kills scheduleAtFixedRate for good,
+            // so one transient network error stopped live comments forever.
+            // Swallowing lets the next 10s tick retry.
         }
     }
 
@@ -114,6 +122,9 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
 //            }
 //        }
         for (final byte[] s: messages) {
+            if (s == null) {
+                continue;
+            }
             int id = decodeVarInt(s, (byte) 0x40);
             if(id == -1) {
                 continue;
@@ -133,7 +144,7 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
             throws IOException, ExtractionException {
         final BulletCommentsInfoItemsCollector collector =
                 new BulletCommentsInfoItemsCollector(getServiceId());
-        if(getId().contains("live.nicovideo.jp")){
+        if(getId() == null || getId().contains("live.nicovideo.jp") || watch == null){
             return new InfoItemsPage<>(collector, null);
         }
         for (final JsonObject comment : commentsCache
@@ -146,7 +157,7 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
     @Override
     public InfoItemsPage<BulletCommentsInfoItem> getPage(final Page page)
             throws IOException, ExtractionException {
-        return null;
+        return InfoItemsPage.emptyPage();
     }
     @Override
     public boolean isLive() {
@@ -158,10 +169,19 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
         if(future != null && !future.isCancelled()){
             future.cancel(true);
         }
+        future = null;
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
+        }
     }
     @Override
     public void reconnect() {
-        if(!isDisabled() && future != null && future.isCancelled()){
+        if(!isDisabled() && isLive && watchDataCache.getThreadServer() != null
+                && (future == null || future.isCancelled())){
+            if (executor == null || executor.isShutdown()) {
+                executor = Executors.newSingleThreadScheduledExecutor();
+            }
             future = executor.scheduleAtFixedRate(this::fetchMessage, 1000, 10000, TimeUnit.MILLISECONDS);
         }
     }
@@ -171,6 +191,9 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
      */
 
     public static int decodeVarInt(byte[] data, byte startByte) {
+        if (data == null) {
+            return -1;
+        }
         int start = -1;
         for (int i = 0; i < data.length; i++) {
             if (data[i] == startByte) {
@@ -190,6 +213,9 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
             }
             position++;
         }
+        if (position >= data.length || position - start > 4) {
+            return -1; // unterminated or overlong varint
+        }
 
         int result = 0;
         for (int i = 0; i < position + 1 - start; i++) {
@@ -202,6 +228,9 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
 
     public static List<byte[]> splitByByte(byte[] array, byte delimiter) {
         List<byte[]> byteArrays = new ArrayList<>();
+        if (array == null) {
+            return byteArrays;
+        }
         int start = 0;
 
         for (int i = 0; i < array.length; i++) {
@@ -221,6 +250,9 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
     }
 
     public static boolean contains(byte[] array, byte[] sequence) {
+        if (array == null || sequence == null) {
+            return false;
+        }
         if (sequence.length == 0) {
             return true;
         }
@@ -256,8 +288,7 @@ public class NiconicoBulletCommentsExtractor extends BulletCommentsExtractor {
                     result.add(line);
                 }
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (Exception ignored) {
         }
 
         return result;

@@ -98,10 +98,17 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
         userLiveData = requestUserSpaceResponse(downloader, QUERY_LIVEROOM_STATUS_URL + id, headers);
     }
 
+    private JsonObject userCard() {
+        final JsonObject data = userInfoData == null ? null : userInfoData.getObject("data");
+        return data == null ? null : data.getObject("card");
+    }
+
     @Nonnull
     @Override
     public String getName() throws ParsingException {
-        return userInfoData.getObject("data").getObject("card").getString("name");
+        final JsonObject card = userCard();
+        final String name = card == null ? null : card.getString("name");
+        return name == null ? "" : name;
     }
 
     @Nonnull
@@ -109,8 +116,10 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
     public InfoItemsPage<StreamInfoItem> getInitialPage() throws IOException, ExtractionException {
 
         final StreamInfoItemsCollector collector = new StreamInfoItemsCollector(getServiceId());
-        if (userLiveData.getObject("data").getObject(getId()).getInt("live_status") != 0) {
-            collector.commit(new BilibiliLiveInfoItemExtractor(userLiveData.getObject("data").getObject(getId()), 1));
+        final JsonObject liveData = userLiveData == null ? null : userLiveData.getObject("data");
+        final JsonObject liveRoom = liveData == null ? null : liveData.getObject(getId());
+        if (liveRoom != null && liveRoom.getInt("live_status") != 0) {
+            collector.commit(new BilibiliLiveInfoItemExtractor(liveRoom, 1));
         }
         UserVideoImpl videoImpl = fetchedVideoImpl != null ? fetchedVideoImpl : getVideoImpl();
         boolean hasVideos = videoImpl.getInitialPage(collector, this);
@@ -150,22 +159,30 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
 
     @Override
     public String getAvatarUrl() throws ParsingException {
-        return userInfoData.getObject("data").getObject("card").getString("face").replace("http:", "https:");
+        final JsonObject card = userCard();
+        final String face = card == null ? null : card.getString("face");
+        return face == null ? "" : face.replace("http:", "https:");
     }
 
     @Override
     public String getBannerUrl() throws ParsingException {
-        return userInfoData.getObject("data").getObject("space").getString("l_img").replace("http:", "https:");
+        final JsonObject data = userInfoData == null ? null : userInfoData.getObject("data");
+        final JsonObject space = data == null ? null : data.getObject("space");
+        final String banner = space == null ? null : space.getString("l_img");
+        return banner == null ? "" : banner.replace("http:", "https:");
     }
 
     @Override
     public long getSubscriberCount() throws ParsingException {
-        return userInfoData.getObject("data").getObject("card").getLong("fans");
+        final JsonObject card = userCard();
+        return card == null ? -1 : card.getLong("fans");
     }
 
     @Override
     public String getDescription() throws ParsingException {
-        return userInfoData.getObject("data").getObject("card").getString("sign");
+        final JsonObject card = userCard();
+        final String sign = card == null ? null : card.getString("sign");
+        return sign == null ? "" : sign;
     }
 
     @Nonnull
@@ -245,7 +262,9 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
         public JsonObject userVideoData = new JsonObject();
 
         private JsonArray getVideosArray() {
-            return userVideoData.getObject("data").getArray("item");
+            final JsonObject data = userVideoData == null ? null : userVideoData.getObject("data");
+            final JsonArray item = data == null ? null : data.getArray("item");
+            return item == null ? new JsonArray() : item;
         }
 
         private void fetchViaAPI(Downloader downloader, String id, long lastVideoAid, String order)
@@ -276,8 +295,13 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
                 ChannelExtractor extractor,
                 JsonArray results
         ) throws ParsingException {
+            final String name = extractor.getName();
+            final String avatarUrl = extractor.getAvatarUrl();
             for (int i = 0; i < results.size(); i++) {
-                collector.commit(new BilibiliChannelInfoItemClientAPIExtractor(results.getObject(i), extractor.getName(), extractor.getAvatarUrl()));
+                final JsonObject item = results.getObject(i);
+                if (item != null) {
+                    collector.commit(new BilibiliChannelInfoItemClientAPIExtractor(item, name, avatarUrl));
+                }
             }
         }
 
@@ -312,7 +336,13 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
                 String order
         ) throws IOException, ExtractionException {
 
-            fetchViaAPI(downloader, id, Long.parseLong(page.getId()), order);
+            long lastVideoAid = 0;
+            try {
+                lastVideoAid = page.getId() == null ? 0 : Long.parseLong(page.getId());
+            } catch (NumberFormatException ignored) {
+                // fall back to the first page cursor
+            }
+            fetchViaAPI(downloader, id, lastVideoAid, order);
 
             JsonArray videosArray = getVideosArray();
 
@@ -329,10 +359,17 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
             JsonArray videosArray = getVideosArray();
             if (!videosArray.isEmpty()) {
                 JsonObject last = videosArray.getObject(videosArray.size() - 1);
+                if (last == null) {
+                    return 0;
+                }
                 String type = last.getString("goto");
                 String num = last.getString("param");
                 if ("av".equals(type) && num != null) {
-                    return Long.parseLong(num);
+                    try {
+                        return Long.parseLong(num);
+                    } catch (NumberFormatException e) {
+                        return 0;
+                    }
                 } else {
                     String bv = last.getString("bvid");
                     return utils.bv2av(bv);
@@ -350,7 +387,9 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
         JsonObject userVideoData = new JsonObject();
 
         private JsonArray getVideosArray() {
-            return userVideoData.getObject("data").getArray("archives");
+            final JsonObject data = userVideoData == null ? null : userVideoData.getObject("data");
+            final JsonArray archives = data == null ? null : data.getArray("archives");
+            return archives == null ? new JsonArray() : archives;
         }
 
         private void fetchViaAPI(Downloader downloader, String id, String currentUrl, String order)
@@ -385,8 +424,13 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
                 ChannelExtractor extractor,
                 JsonArray results
         ) throws ParsingException {
+            final String name = extractor.getName();
+            final String avatarUrl = extractor.getAvatarUrl();
             for (int i = 0; i < results.size(); i++) {
-                collector.commit(new BilibiliChannelInfoItemWebAPIExtractor(results.getObject(i), extractor.getName(), extractor.getAvatarUrl()));
+                final JsonObject item = results.getObject(i);
+                if (item != null) {
+                    collector.commit(new BilibiliChannelInfoItemWebAPIExtractor(item, name, avatarUrl));
+                }
             }
         }
 
@@ -438,6 +482,9 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
             JsonArray videos = getVideosArray();
             if (!videos.isEmpty()) {
                 JsonObject last = videos.getObject(videos.size() - 1);
+                if (last == null) {
+                    return 0;
+                }
                 long aid = last.getLong("aid", 0);
                 String bvid = last.getString("bvid");
                 if (aid > 0) {
@@ -458,7 +505,10 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
         JsonObject userVideoData = new JsonObject();
 
         private JsonArray getVideosArray() {
-            return userVideoData.getObject("data").getObject("list").getArray("vlist");
+            final JsonObject data = userVideoData == null ? null : userVideoData.getObject("data");
+            final JsonObject list = data == null ? null : data.getObject("list");
+            final JsonArray vlist = list == null ? null : list.getArray("vlist");
+            return vlist == null ? new JsonArray() : vlist;
         }
 
         private void fetchViaAPI(Downloader downloader, String id, String currentUrl, String order)
@@ -498,7 +548,10 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
                 JsonArray results
         ) throws ParsingException {
             for (int i = 0; i < results.size(); i++) {
-                collector.commit(new BilibiliChannelInfoItemWebAPIExtractor(results.getObject(i), null, null));
+                final JsonObject item = results.getObject(i);
+                if (item != null) {
+                    collector.commit(new BilibiliChannelInfoItemWebAPIExtractor(item, null, null));
+                }
             }
         }
 
@@ -550,6 +603,9 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
             JsonArray videos = getVideosArray();
             if (!videos.isEmpty()) {
                 JsonObject last = videos.getObject(videos.size() - 1);
+                if (last == null) {
+                    return 0;
+                }
                 long aid = last.getLong("aid", 0);
                 String bvid = last.getString("bvid");
                 if (aid > 0) {
@@ -576,7 +632,7 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
 
         while (currentTry > 0) {
             final Response response = downloader.get(url, headers);
-            responseBody = response.responseBody();
+            responseBody = response.responseBody() == null ? "" : response.responseBody();
             if (response.responseCode() == 412 || responseBody.startsWith("<!DOCTYPE html>")) {
                 // returns HTML, due to risk control
                 blocked = true;
@@ -586,20 +642,24 @@ public class BilibiliChannelExtractor extends ChannelExtractor {
             }
             try {
                 JsonObject responseJson = JsonParser.object().from(responseBody);
+                if (!responseJson.isNumber("code")) {
+                    throw new ParsingException("Bilibili response missing code: " + url);
+                }
                 long code = responseJson.getLong("code");
-                if (code != 0) {
-                    blocked = utils.isRiskControlCode(code);
-                    if (blocked) {
-                        // blocked risk control
-                        DeviceForger.regenerateRandomDevice(); // try to regenerate a new one
-                    }
-                    currentTry -= 1;
-                } else {
+                if (code == 0) {
                     return responseJson;
                 }
+                blocked = utils.isRiskControlCode(code);
+                if (!blocked) {
+                    // Permanent API error (e.g. user not found): retrying the
+                    // identical request only wastes time and quota.
+                    throw new ParsingException("Bilibili request failed (" + code + "): "
+                            + responseJson.getString("message", ""));
+                }
+                DeviceForger.regenerateRandomDevice(); // try to regenerate a new one
+                currentTry -= 1;
             } catch (JsonParserException e) {
-                e.printStackTrace();
-                throw new ParsingException("Failed parse response body: " + responseBody);
+                throw new ParsingException("Failed parse response body: " + responseBody, e);
             }
         }
 

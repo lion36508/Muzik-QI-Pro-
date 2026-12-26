@@ -84,17 +84,15 @@ public class NiconicoBulletCommentsInfoItemExtractor implements BulletCommentsIn
         this.startAt = startAt;
         this.mailStyles = new String[0];
         this.isLive = isLive;
-        if (json.containsKey("mail")) {
+        if (json != null && json.containsKey("mail")) {
             try {
                 this.mailStyles = json.getString("mail").split(" ");
-            } catch (final Exception e) {
-                e.printStackTrace();
+            } catch (final Exception ignored) {
             }
-        } else if (json.containsKey("commands")){
+        } else if (json != null && json.containsKey("commands")){
             try {
                 this.mailStyles = json.getArray("commands").toArray(new String[0]);
-            } catch (final Exception e) {
-                e.printStackTrace();
+            } catch (final Exception ignored) {
             }
         }
     }

@@ -55,6 +55,12 @@ hashed anonymous device ID and the app version, about once a minute) so the
 developer can see how many people are using the app right now. Presence records
 are automatically deleted after 24 hours and contain no personal identity.
 
+If the app crashes or shows a serious error, it automatically sends an anonymous
+crash report (the technical error log, app version, Android version and device
+model, with the same hashed anonymous device ID) to the developer's server so
+the problem can be fixed. Crash reports are automatically and permanently
+deleted after 24 hours and contain no personal identity.
+
 4. What is NOT collected
 No personal identity is collected: no name, no email, no phone number, no contacts
 and no local files. There are no user accounts or logins in this app. The anonymous

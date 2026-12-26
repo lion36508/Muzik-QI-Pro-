@@ -47,7 +47,8 @@ public class NiconicoLiveSearchInfoItemExtractor implements StreamInfoItemExtrac
 
     @Override
     public long getViewCount() throws ParsingException {
-        return data.getObject("statistics").getLong("watchCount");
+        final JsonObject statistics = data == null ? null : data.getObject("statistics");
+        return statistics == null ? -1 : statistics.getLong("watchCount");
     }
 
     @Nullable
@@ -55,15 +56,16 @@ public class NiconicoLiveSearchInfoItemExtractor implements StreamInfoItemExtrac
     public String getUploaderId() throws ParsingException {
         // programmes may have a supplier (user), a social group (channel), or a supplier without
         // a programme provider id together with a social group
-        if (!data.isNull("supplier")) {
-            final String providerId = data.getObject("supplier")
-                    .getString("programProviderId", "");
+        final JsonObject supplier = data == null ? null : data.getObject("supplier");
+        if (supplier != null) {
+            final String providerId = supplier.getString("programProviderId", "");
             if (!providerId.isEmpty()) {
                 return providerId;
             }
         }
-        if (!data.isNull("socialGroup")) {
-            final String socialGroupId = data.getObject("socialGroup").getString("id", "");
+        final JsonObject socialGroup = data == null ? null : data.getObject("socialGroup");
+        if (socialGroup != null) {
+            final String socialGroupId = socialGroup.getString("id", "");
             if (!socialGroupId.isEmpty()) {
                 return socialGroupId;
             }
@@ -73,24 +75,27 @@ public class NiconicoLiveSearchInfoItemExtractor implements StreamInfoItemExtrac
 
     @Override
     public String getUploaderName() throws ParsingException {
-        if (!data.isNull("supplier")) {
-            return data.getObject("supplier").getString("name", "");
+        final JsonObject supplier = data == null ? null : data.getObject("supplier");
+        if (supplier != null) {
+            return supplier.getString("name", "");
         }
-        return data.getObject("socialGroup").getString("name", "");
+        final JsonObject socialGroup = data == null ? null : data.getObject("socialGroup");
+        return socialGroup == null ? "" : socialGroup.getString("name", "");
     }
 
     @Override
     public String getUploaderUrl() throws ParsingException {
-        if (!data.isNull("supplier")) {
-            final String providerId = data.getObject("supplier")
-                    .getString("programProviderId", "");
+        final JsonObject supplier = data == null ? null : data.getObject("supplier");
+        if (supplier != null) {
+            final String providerId = supplier.getString("programProviderId", "");
             if (!providerId.isEmpty()) {
                 return NiconicoService.USER_URL + providerId;
             }
         }
 
-        if (!data.isNull("socialGroup")) {
-            final String socialGroupId = data.getObject("socialGroup").getString("id", "");
+        final JsonObject socialGroup = data == null ? null : data.getObject("socialGroup");
+        if (socialGroup != null) {
+            final String socialGroupId = socialGroup.getString("id", "");
             if (!socialGroupId.isEmpty()) {
                 return NiconicoService.CHANNEL_URL + socialGroupId;
             }
@@ -101,11 +106,13 @@ public class NiconicoLiveSearchInfoItemExtractor implements StreamInfoItemExtrac
     @Nullable
     @Override
     public String getUploaderAvatarUrl() throws ParsingException {
-        if (!data.isNull("supplier")) {
-            return data.getObject("supplier").getObject("icons")
-                    .getString("uri150x150", "");
+        final JsonObject supplier = data == null ? null : data.getObject("supplier");
+        if (supplier != null) {
+            final JsonObject icons = supplier.getObject("icons");
+            return icons == null ? "" : icons.getString("uri150x150", "");
         }
-        return data.getObject("socialGroup").getString("thumbnailUrl", "");
+        final JsonObject socialGroup = data == null ? null : data.getObject("socialGroup");
+        return socialGroup == null ? "" : socialGroup.getString("thumbnailUrl", "");
     }
 
     @Override

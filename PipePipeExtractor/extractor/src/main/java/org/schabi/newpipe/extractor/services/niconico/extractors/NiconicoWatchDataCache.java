@@ -22,11 +22,11 @@ import java.util.List;
 import javax.annotation.Nonnull;
 
 public class NiconicoWatchDataCache {
-    String lastId;
-    Response response;
-    Document page;
-    JsonObject watchData;
-    WatchDataType watchDataType;
+    volatile String lastId;
+    volatile Response response;
+    volatile Document page;
+    volatile JsonObject watchData;
+    volatile WatchDataType watchDataType;
     private String threadServer;
     private String threadId;
     private long startAt;
@@ -53,7 +53,7 @@ public class NiconicoWatchDataCache {
     @Nonnull
     public JsonObject refreshAndGetWatchData(final Downloader downloader,
                                              @Nonnull final String id) throws ExtractionException, IOException {
-        if (lastId != null && lastId.equals(id)) {
+        if (watchData != null && id.equals(lastId)) {
             return watchData;
         }
 
@@ -66,22 +66,27 @@ public class NiconicoWatchDataCache {
         if (ServiceList.NicoNico.hasTokens()) {
             headers.put("Cookie", Collections.singletonList(ServiceList.NicoNico.getTokens()));
         }
-        response = downloader.get(url, headers, NiconicoService.LOCALE);
-        NiconicoServiceParsingHelper.throwIfBlocked(response);
-        page = Jsoup.parse(response.responseBody());
+        // Parse into locals and only commit to the cache on success: a failed
+        // refresh for a new id must not leave the previous id pointing at
+        // this id's (partial) page/data, or a retry serves the wrong video.
+        final Response newResponse = downloader.get(url, headers, NiconicoService.LOCALE);
+        NiconicoServiceParsingHelper.throwIfBlocked(newResponse);
+        final Document newPage = Jsoup.parse(newResponse.responseBody());
+        final WatchDataType newType;
+        final JsonObject newWatchData;
         try {
-            Element element = page.select("meta[name=\"server-response\"]").first();
+            Element element = newPage.select("meta[name=\"server-response\"]").first();
             if (element == null) {
-                watchDataType = WatchDataType.LOGIN; //need login
-                if(response.responseBody().contains("チャンネル会員専用動画")){
+                newType = WatchDataType.LOGIN; //need login
+                if(newResponse.responseBody().contains("チャンネル会員専用動画")){
                     throw new PaidContentException("Channel member limited videos");
-                } else if (response.responseBody().contains("地域と同じ地域からのみ視聴")) {
+                } else if (newResponse.responseBody().contains("地域と同じ地域からのみ視聴")) {
                     throw new GeographicRestrictionException("Sorry, this video can only be viewed in the same region where it was uploaded.");
-                } else if (response.responseBody().contains("この動画を視聴するにはログインが必要です。")) {
+                } else if (newResponse.responseBody().contains("この動画を視聴するにはログインが必要です。")) {
                     // This login prompt can hide a paywall that appears after sign-in.
                     throw new PaidContentException("This video requires paid access after login.");
                 }
-                final String message = page.select("p.fail-message").text();
+                final String message = newPage.select("p.fail-message").text();
                 if (message.isEmpty()) {
                     throw new ParsingException("Missing Niconico server-response metadata");
                 }
@@ -90,49 +95,61 @@ public class NiconicoWatchDataCache {
                 }
                 throw new ExtractionException("Niconico watch page error: " + message);
             } else {
-                watchDataType = WatchDataType.GUEST;
+                newType = WatchDataType.GUEST;
             }
-            if (watchDataType == WatchDataType.LOGIN) {
-                watchData = JsonParser.object().from(
-                        page.getElementsByClass("content WatchAppContainer")
+            if (newType == WatchDataType.LOGIN) {
+                newWatchData = JsonParser.object().from(
+                        newPage.getElementsByClass("content WatchAppContainer")
                                 .attr("data-video"));
             } else {
-                final JsonObject responseData = JsonParser.object().from(
-                        element.attr("content")).getObject("data").getObject("response");
+                final JsonObject data = JsonParser.object().from(
+                        element.attr("content")).getObject("data");
+                final JsonObject responseData = data == null ? null : data.getObject("response");
+                if (responseData == null) {
+                    throw new ParsingException("Missing Niconico watch data");
+                }
                 // the watch data is nested in a $watchV4 object since NicoNico's October 2026 change
-                watchData = responseData.has("$watchV4")
-                        ? responseData.getObject("$watchV4").getObject("data")
-                        : responseData;
+                final JsonObject watchV4 = responseData.getObject("$watchV4");
+                newWatchData = watchV4 != null ? watchV4.getObject("data") : responseData;
             }
         } catch (JsonParserException e) {
             throw new ParsingException("Failed to parse content", e);
         }
+        if (newWatchData == null) {
+            throw new ParsingException("Missing Niconico watch data");
+        }
 
-        if (watchData.getString("errorCode") != null && watchData.getString("errorCode").equals("FORBIDDEN")) { //TODO: also for other types such as member limited vids
-            switch (watchData.getString("reasonCode", "")) {
+        if ("FORBIDDEN".equals(newWatchData.getString("errorCode"))) { //TODO: also for other types such as member limited vids
+            switch (newWatchData.getString("reasonCode", "")) {
                 case "DOMESTIC_VIDEO":
                     throw new GeographicRestrictionException("This video is only available in Japan");
                 case "HARMFUL_VIDEO":
                     throw new NeedLoginException("This content need an account to view");
                 default:
                     throw new AccessRestrictedException("Niconico access forbidden: "
-                            + watchData.getString("reasonCode", "unknown"));
+                            + newWatchData.getString("reasonCode", "unknown"));
             }
-        } else if ("PAYMENT_PREVIEW_SUPPORTED".equals(watchData.getString("okReason"))) {
-            final JsonObject payment = watchData.getObject("payment");
-            final JsonObject videoPayment = payment.getObject("video");
-            final String billingType = videoPayment.getString("billingType",
-                    payment.getString("billingType", ""));
-            if (videoPayment.getBoolean("isPremium")
-                    || "premium_only".equals(payment.getString("watchableUserType", ""))) {
-                throw new PaidContentException("This content is limited to premium users");
-            } else if ("member_only".equals(billingType)) {
-                throw new PaidContentException("This content is limited to channel members");
+        } else if ("PAYMENT_PREVIEW_SUPPORTED".equals(newWatchData.getString("okReason"))) {
+            final JsonObject payment = newWatchData.getObject("payment");
+            final JsonObject videoPayment = payment == null ? null : payment.getObject("video");
+            if (payment != null && videoPayment != null) {
+                final String billingType = videoPayment.getString("billingType",
+                        payment.getString("billingType", ""));
+                if (videoPayment.getBoolean("isPremium")
+                        || "premium_only".equals(payment.getString("watchableUserType", ""))) {
+                    throw new PaidContentException("This content is limited to premium users");
+                } else if ("member_only".equals(billingType)) {
+                    throw new PaidContentException("This content is limited to channel members");
+                }
             }
         }
 
+        response = newResponse;
+        page = newPage;
+        watchDataType = newType;
+        watchData = newWatchData;
         lastId = id;
-        return watchData;
+        return newWatchData;
     }
 
     public JsonObject getLastWatchData() {
@@ -168,18 +185,21 @@ public class NiconicoWatchDataCache {
     }
 
     public String getStreamCookie() {
+        final String own = streamCookie == null ? "" : streamCookie;
         if(ServiceList.NicoNico.hasTokens()){
             String cookie = ServiceList.NicoNico.getTokens();
+            if (cookie == null) {
+                return own;
+            }
             if(cookie.endsWith(";")){
                 cookie = cookie.substring(0, cookie.length() - 1);
             }
-            cookie += ";" + streamCookie;
-            return cookie;
+            return own.isEmpty() ? cookie : cookie + ";" + own;
         }
-        return streamCookie;
+        return own;
     }
 
     public void setStreamCookie(String streamCookie) {
-        this.streamCookie = streamCookie;
+        this.streamCookie = streamCookie == null ? "" : streamCookie;
     }
 }
