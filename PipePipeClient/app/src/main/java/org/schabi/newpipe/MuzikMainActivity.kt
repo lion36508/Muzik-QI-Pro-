@@ -57,6 +57,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -202,8 +203,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -249,7 +248,7 @@ private object MuzikPipState {
 }
 
 /** Bound extractor requests to prevent All sources from bursting a mobile connection. */
-private val extractorRequestLimiter = Semaphore(permits = 3)
+
 
 private data class AvailablePluginEntry(
     val repositoryUrl: String,
@@ -533,27 +532,20 @@ private fun MuzikTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MuzikMark(modifier: Modifier = Modifier) {
-    Surface(
+private fun QPlayMark(modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(R.drawable.qplay_logo),
+        contentDescription = "QPlay",
         modifier = modifier.size(38.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.primary
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                Icons.Default.PlayArrow,
-                contentDescription = "Muzik",
-                tint = Color.White,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-    }
+        contentScale = ContentScale.Fit
+    )
 }
 
 @Composable
 private fun MuzikTopBar(
     snapshot: PlayerSnapshot?,
     downloadSnapshot: MuzikDownloadSnapshot?,
+    networkState: QPlayNetworkState,
     imageLoader: ImageLoader,
     onOpenPlayer: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -574,11 +566,11 @@ private fun MuzikTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            MuzikMark()
+            QPlayMark()
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text("MUZIK", color = MaterialTheme.colorScheme.onSurface,
+                Text("QPlay", color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                Text("QI PRO", color = MaterialTheme.colorScheme.primary,
+                Text("VIDEO · MUSIC", color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
             if (showPlaybackPill && (downloadSnapshot != null || snapshot != null)) {
@@ -635,6 +627,29 @@ private fun MuzikTopBar(
                 }
             } else {
                 Spacer(Modifier.weight(1f))
+            }
+            if (networkState.availability != QPlayNetworkAvailability.ONLINE
+                || networkState.downstreamKbps in 1..1_200
+            ) {
+                val statusColor = when (networkState.availability) {
+                    QPlayNetworkAvailability.OFFLINE -> MaterialTheme.colorScheme.error
+                    QPlayNetworkAvailability.LIMITED -> MaterialTheme.colorScheme.tertiary
+                    QPlayNetworkAvailability.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+                    QPlayNetworkAvailability.ONLINE -> MaterialTheme.colorScheme.tertiary
+                }
+                Column(
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.size(8.dp).background(statusColor, RoundedCornerShape(50)))
+                    Text(
+                        if (networkState.availability == QPlayNetworkAvailability.ONLINE) "Slow"
+                        else networkState.shortLabel.substringBefore(' '),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        maxLines = 1
+                    )
+                }
             }
             if (showSearchAction) {
                 IconButton(onClick = onOpenSearch) { Icon(Icons.Default.Search, contentDescription = "Search") }
@@ -761,6 +776,7 @@ private fun MuzikApplication() {
     }
     val playerSnapshot by MuzikPlaybackHub.state.collectAsStateWithLifecycle()
     val downloadSnapshot by MuzikDownloadBridge.activeDownloads.collectAsStateWithLifecycle()
+    val networkState by QPlayNetworkMonitor.state.collectAsStateWithLifecycle()
     var detailUrl by rememberSaveable { mutableStateOf(incomingUrl) }
     var detailReturnTab by rememberSaveable { mutableStateOf(MuzikTab.HOME) }
     var tab by rememberSaveable {
@@ -973,6 +989,7 @@ private fun MuzikApplication() {
                 MuzikTopBar(
                     snapshot = playerSnapshot,
                     downloadSnapshot = downloadSnapshot,
+                    networkState = networkState,
                     imageLoader = imageLoader,
                     onOpenPlayer = { tab = MuzikTab.PLAYER },
                     onOpenDownloads = {
@@ -1029,6 +1046,7 @@ private fun MuzikApplication() {
         when (tab) {
             MuzikTab.HOME -> HomePage(
                 modifier = Modifier.padding(padding),
+                networkState = networkState,
                 imageLoader = imageLoader,
                 homeState = homeState,
                 serviceId = serviceId,
@@ -1337,7 +1355,7 @@ private fun ExternalDetailPage(
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 if (detail?.url == detailItem.url) {
                     error = userFacingError(context, t, R.string.muzik_detail_more_error)
                 }
@@ -1837,10 +1855,44 @@ private fun FlowFeedRow(
     }
 }
 
+@Composable
+private fun QPlayNetworkBanner(
+    networkState: QPlayNetworkState,
+    modifier: Modifier = Modifier
+) {
+    val background = when (networkState.availability) {
+        QPlayNetworkAvailability.OFFLINE -> MaterialTheme.colorScheme.errorContainer
+        QPlayNetworkAvailability.LIMITED -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val accent = when (networkState.availability) {
+        QPlayNetworkAvailability.OFFLINE -> MaterialTheme.colorScheme.error
+        QPlayNetworkAvailability.LIMITED -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    Surface(modifier = modifier, shape = RoundedCornerShape(16.dp), color = background) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(Modifier.size(9.dp).background(accent, RoundedCornerShape(50)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(networkState.shortLabel, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge)
+                Text(networkState.detailMessage,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomePage(
     modifier: Modifier,
+    networkState: QPlayNetworkState,
     imageLoader: ImageLoader,
     homeState: HomeScreenState,
     serviceId: Int,
@@ -1995,7 +2047,7 @@ private fun HomePage(
                                 try {
                                     val selected = ServiceList.getById(cursor.serviceId)
                                         ?: throw IllegalStateException("This video source is no longer available.")
-                                    val page = extractorRequestLimiter.withPermit {
+                                    val page = QPlayNetworkRequestGate.withPermit {
                                         KioskInfo.getMoreItems(selected, cursor.url, cursor.page)
                                     }
                                     HomeFeedSourceResult(
@@ -2086,7 +2138,7 @@ private fun HomePage(
                             try {
                                 val extractor = selected.kioskList.defaultKioskExtractor
                                     ?: throw IllegalStateException("No discovery feed is available.")
-                                val info = extractorRequestLimiter.withPermit {
+                                val info = QPlayNetworkRequestGate.withPermit {
                                     extractor.fetchPage()
                                     KioskInfo.getInfo(extractor)
                                 }
@@ -2194,10 +2246,10 @@ private fun HomePage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    MuzikMark(Modifier.size(42.dp))
+                    QPlayMark(Modifier.size(42.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                         Text(
-                            "Muzik QI Pro",
+                            "QPlay",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -2210,6 +2262,11 @@ private fun HomePage(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+                if (networkState.availability != QPlayNetworkAvailability.ONLINE
+                    || networkState.downstreamKbps in 1..1_200
+                ) {
+                    QPlayNetworkBanner(networkState, Modifier.fillMaxWidth())
                 }
                 Surface(
                     shape = RoundedCornerShape(50.dp),
@@ -2886,7 +2943,7 @@ private fun SearchPage(
                                     launch(Dispatchers.IO) {
                                         val attempt = try {
                                             val searchHandler = createSearchHandler(selected, term)
-                                            val info = extractorRequestLimiter.withPermit {
+                                            val info = QPlayNetworkRequestGate.withPermit {
                                                 SearchInfo.getInfo(selected, searchHandler)
                                             }
                                             SearchProviderAttempt(
@@ -2969,7 +3026,7 @@ private fun SearchPage(
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 Log.e("MuzikSearch", "Search request failed for service id $searchServiceId (${t.javaClass.simpleName})", t)
                 if (generation == searchGeneration && searchServiceId == serviceId) {
                     error = if (t is IndexOutOfBoundsException) {
@@ -3026,7 +3083,7 @@ private fun SearchPage(
                                 try {
                                     val pageService = ServiceList.getById(cursor.serviceId)
                                         ?: throw IllegalStateException("Search provider ${cursor.serviceId} is no longer available.")
-                                    val more = extractorRequestLimiter.withPermit {
+                                    val more = QPlayNetworkRequestGate.withPermit {
                                         SearchInfo.getMoreItems(pageService, cursor.handler, cursor.page)
                                     }
                                     SearchProviderAttempt(
@@ -4567,12 +4624,12 @@ private fun SettingsSectionPage(
                     }
                 }
                 item {
-                    Text("Muzik does not send history to a Muzik account. Online provider requests are sent directly to the selected platform.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("QPlay does not send watch history to a QPlay account. Online provider requests go directly to the selected platform.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             else -> {
                 item {
-                    Text("Muzik QI Pro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("QPlay", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("A unified video discovery and playback app with a custom-designed interface.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Open-source extraction and playback components remain engine-only dependencies; their original application screens are not part of the Muzik navigation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -4625,7 +4682,7 @@ private fun SettingsSectionPage(
                                                 updateInfo!!.apkDownloadUrl.toUri()
                                             )
                                                 .setTitle(updateInfo!!.apkName)
-                                                .setDescription("Downloading the latest Muzik QI Pro APK")
+                                                .setDescription("Downloading the latest QPlay APK")
                                                 .setMimeType("application/vnd.android.package-archive")
                                                 .setNotificationVisibility(
                                                     android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
