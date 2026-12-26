@@ -70,6 +70,7 @@ object QPlayNetworkMonitor {
     @Volatile private var started = false
     @Volatile private var manager: ConnectivityManager? = null
 
+    @JvmStatic
     @Synchronized
     fun start(context: Context) {
         if (started) return
