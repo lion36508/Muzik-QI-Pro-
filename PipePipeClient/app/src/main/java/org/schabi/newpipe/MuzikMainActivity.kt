@@ -297,6 +297,36 @@ private data class LoadedSearch(
 
 private const val QPLAY_RECENT_SEARCHES_ORDERED_KEY = "muzik_recent_searches_ordered"
 
+/**
+ * Extracts the video id from any YouTube URL shape (shorts/, watch?v=, youtu.be/,
+ * embed/, live/, v/). Shorts feed items carry "https://youtube.com/shorts/<id>"
+ * while the player's StreamInfo carries the canonical
+ * "https://www.youtube.com/watch?v=<id>", so exact URL equality never matches
+ * for Shorts and the video surface was never attached (audio-only playback).
+ * Always compare Shorts/player URLs by id, never by raw string.
+ */
+private fun qplayVideoId(url: String?): String? {
+    if (url.isNullOrBlank()) return null
+    val clean = url.substringBefore('#')
+    val patterns = listOf(
+        Regex("""[?&]v=([A-Za-z0-9_-]{6,})"""),
+        Regex("""/(?:shorts|embed|live|v|w)/([A-Za-z0-9_-]{6,})"""),
+        Regex("""youtu\.be/([A-Za-z0-9_-]{6,})""")
+    )
+    for (pattern in patterns) {
+        pattern.find(clean)?.groupValues?.getOrNull(1)?.let { return it }
+    }
+    return null
+}
+
+private fun qplaySameVideo(first: String?, second: String?): Boolean {
+    if (first.isNullOrBlank() || second.isNullOrBlank()) return false
+    if (first == second) return true
+    val firstId = qplayVideoId(first)
+    val secondId = qplayVideoId(second)
+    return firstId != null && firstId == secondId
+}
+
 private fun loadQPlayRecentSearches(
     preferences: android.content.SharedPreferences
 ): List<String> {
@@ -3119,40 +3149,84 @@ private fun ShortsPage(
     var requestedAtMs by remember(feedState) { mutableStateOf(0L) }
     var playerTick by remember { mutableStateOf(0) }
     var videoRestoredForUrl by remember(feedState) { mutableStateOf("") }
+    // Buffering gate: audio must never start before the video. Playback stays
+    // paused until the video track is rendering AND roughly 30% of the Short
+    // is buffered (capped so long Shorts do not wait forever); after that both
+    // start together and buffering continues in the background.
+    var gateOpenForUrl by remember(feedState) { mutableStateOf("") }
+    var gateBufferPercent by remember { mutableStateOf(0) }
     val latestPlayer by rememberUpdatedState(player)
     // Player state is not Compose state: tick so the pager re-checks it,
     // and loop a finished Short instead of leaving a dead frame.
     LaunchedEffect(player) {
         while (true) {
-            delay(400)
+            delay(250)
             playerTick++
             val active = latestPlayer
-            if (active != null && lastRequestedShortUrl.isNotEmpty()
-                && videoRestoredForUrl != lastRequestedShortUrl
-            ) {
+            val requestedUrl = lastRequestedShortUrl
+            if (active != null && requestedUrl.isNotEmpty()) {
                 val currentUrl = runCatching {
                     active.currentStreamInfo.orElse(null)?.url
                 }.getOrNull()
-                if (currentUrl == lastRequestedShortUrl
-                    && active.isAudioOnlyPlayback()
-                ) {
-                    // Audio-only leftover: video track is disabled, so only
-                    // sound plays over a black/thumbnail frame. Restore video.
-                    runCatching { active.setVideoSourceEnabled(true) }
-                        .onSuccess { videoRestoredForUrl = lastRequestedShortUrl }
-                        .onFailure { failure ->
-                            Log.w("MuzikShorts", "Could not restore Shorts video", failure)
-                            videoRestoredForUrl = lastRequestedShortUrl
-                        }
-                } else if (currentUrl == lastRequestedShortUrl) {
-                    videoRestoredForUrl = lastRequestedShortUrl
+                // Compare by video id: feed items use /shorts/<id> URLs while
+                // the player reports watch?v=<id>; raw equality never matched.
+                val matches = qplaySameVideo(currentUrl, requestedUrl)
+                if (matches && videoRestoredForUrl != requestedUrl) {
+                    if (active.isAudioOnlyPlayback()) {
+                        // Audio-only leftover: video track is disabled, so only
+                        // sound plays over a black/thumbnail frame. Restore video.
+                        runCatching { active.setVideoSourceEnabled(true) }
+                            .onSuccess { videoRestoredForUrl = requestedUrl }
+                            .onFailure { failure ->
+                                Log.w("MuzikShorts", "Could not restore Shorts video", failure)
+                                videoRestoredForUrl = requestedUrl
+                            }
+                    } else {
+                        videoRestoredForUrl = requestedUrl
+                    }
                 }
-            }
-            if (active != null && active.currentState.isCompleted) {
-                val currentUrl = runCatching {
-                    active.currentStreamInfo.orElse(null)?.url
-                }.getOrNull()
-                if (currentUrl != null && currentUrl == lastRequestedShortUrl) {
+                if (matches && gateOpenForUrl != requestedUrl) {
+                    val videoSize = runCatching { active.currentVideoSize }.getOrNull()
+                    val videoReady = videoSize != null
+                        && videoSize.width > 0 && videoSize.height > 0
+                        && !active.isAudioOnlyPlayback()
+                    val durationMs = runCatching { active.duration }.getOrDefault(0L)
+                    val bufferedMs = runCatching { active.bufferedPosition }.getOrDefault(0L)
+                    val bufferedPct = runCatching { active.bufferedPercentage }.getOrDefault(0)
+                    gateBufferPercent = bufferedPct.coerceIn(0, 100)
+                    // ~30% of the Short, at least 2s and at most 10s of buffer.
+                    val targetMs = if (durationMs > 0L) {
+                        (durationMs * 30L / 100L).coerceIn(2_000L, 10_000L)
+                    } else {
+                        3_000L
+                    }
+                    val waitedMs = if (requestedAtMs > 0L) {
+                        SystemClock.elapsedRealtime() - requestedAtMs
+                    } else {
+                        0L
+                    }
+                    val bufferReady = bufferedMs >= targetMs || bufferedPct >= 30
+                    // Slow-network escape: video is present but 30% is taking
+                    // very long; start together rather than spin forever.
+                    val slowEscape = videoReady && waitedMs > 25_000L && bufferedMs >= 1_500L
+                    if (videoReady && (bufferReady || slowEscape)) {
+                        gateOpenForUrl = requestedUrl
+                        Log.i(
+                            "MuzikShorts",
+                            "Gate open: bufferedMs=$bufferedMs pct=$bufferedPct " +
+                                "durationMs=$durationMs waitedMs=$waitedMs"
+                        )
+                        runCatching { active.play() }
+                    } else {
+                        // Hold audio back until video + buffer are ready.
+                        if (active.isPlaying || active.playWhenReady) {
+                            runCatching { active.pause() }
+                        }
+                    }
+                }
+                if (matches && active.currentState.isCompleted
+                    && gateOpenForUrl == requestedUrl
+                ) {
                     runCatching { active.seekTo(0); active.play() }
                 }
             }
@@ -3305,9 +3379,13 @@ private fun ShortsPage(
             ) { page ->
                 val item = shorts[page]
                 val tick = playerTick // read: re-check player state on every tick
+                // Match by video id, not raw URL: /shorts/<id> vs watch?v=<id>.
                 val matchesPlayer = player != null && runCatching {
-                    player.currentStreamInfo.orElse(null)?.url == item.url
+                    qplaySameVideo(player.currentStreamInfo.orElse(null)?.url, item.url)
                 }.getOrDefault(false)
+                val gateWaiting = page == pagerState.currentPage
+                    && qplaySameVideo(item.url, lastRequestedShortUrl)
+                    && gateOpenForUrl != lastRequestedShortUrl
                 val videoSize = if (matchesPlayer) player?.currentVideoSize else null
                 val ratio = if (videoSize != null && videoSize.width > 0 && videoSize.height > 0) {
                     (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
@@ -3323,10 +3401,12 @@ private fun ShortsPage(
                             zoomMode = false,
                             thumbnailUrl = item.thumbnailUrl,
                             imageLoader = imageLoader,
-                            isLoading = player.currentState.isLoading,
+                            isLoading = player.currentState.isLoading || gateWaiting,
                             loadingMessage = when {
                                 player.currentState.isPreflight || player.currentState.isBlocked ->
                                     "Connecting to Short…"
+                                gateWaiting ->
+                                    "Loading video + audio… $gateBufferPercent%"
                                 else -> "Buffering Short…"
                             },
                             modifier = Modifier.fillMaxSize()
@@ -3360,6 +3440,8 @@ private fun ShortsPage(
                                     )
                                     Button(onClick = {
                                         lastRequestedShortUrl = item.url
+                                        gateOpenForUrl = ""
+                                        videoRestoredForUrl = ""
                                         requestedAtMs = SystemClock.elapsedRealtime()
                                         NavigationHelper.playOnMainPlayer(
                                             context, SinglePlayQueue(item), false

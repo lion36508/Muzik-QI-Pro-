@@ -1816,6 +1816,16 @@ public final class Player {
         return exoPlayerIsNull() ? 0 : simpleExoPlayer.getDuration();
     }
 
+    /** Buffered position in ms, or 0 until the native ExoPlayer is available. */
+    public long getBufferedPosition() {
+        return exoPlayerIsNull() ? 0 : simpleExoPlayer.getBufferedPosition();
+    }
+
+    /** Buffered percentage (0-100), or 0 until the native ExoPlayer is available. */
+    public int getBufferedPercentage() {
+        return exoPlayerIsNull() ? 0 : simpleExoPlayer.getBufferedPercentage();
+    }
+
     //endregion
 
 
