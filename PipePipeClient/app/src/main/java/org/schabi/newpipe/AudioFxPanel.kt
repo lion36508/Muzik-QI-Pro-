@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -141,11 +141,9 @@ fun AudioFxPanel(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
-        colors = AlertDialogDefaults.colors(
-            containerColor = DjPanel,
-            titleContentColor = DjText,
-            textContentColor = DjText
-        ),
+        containerColor = DjPanel,
+        titleContentColor = DjText,
+        textContentColor = DjText,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
@@ -477,6 +475,8 @@ private fun DjRotaryControl(
     enabled: Boolean,
     onValueChange: (Float) -> Unit
 ) {
+    val currentValue by rememberUpdatedState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
     Column(
         modifier = Modifier.width(142.dp).padding(horizontal = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -484,19 +484,19 @@ private fun DjRotaryControl(
     ) {
         Canvas(
             modifier = Modifier.size(116.dp)
-                .pointerInput(value, enabled) {
+                .pointerInput(enabled) {
                     if (enabled) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
-                            onValueChange((value - dragAmount.y * 0.72f).coerceIn(0f, 100f))
+                            currentOnValueChange((currentValue - dragAmount.y * 0.72f).coerceIn(0f, 100f))
                         }
                     }
                 }
-                .pointerInput(value, enabled) {
+                .pointerInput(enabled) {
                     if (enabled) {
                         detectTapGestures { tap ->
                             val direction = if (tap.x > size.width / 2f) 1f else -1f
-                            onValueChange((value + direction * 5f).coerceIn(0f, 100f))
+                            currentOnValueChange((currentValue + direction * 5f).coerceIn(0f, 100f))
                         }
                     }
                 }
@@ -586,6 +586,7 @@ private fun DjVerticalFader(
     enabled: Boolean,
     onLevelChange: (Int) -> Unit
 ) {
+    val currentOnLevelChange by rememberUpdatedState(onLevelChange)
     val range = (band.maximumLevelMb - band.minimumLevelMb).coerceAtLeast(1)
     val fraction = ((levelMb - band.minimumLevelMb).toFloat() / range).coerceIn(0f, 1f)
     Column(
@@ -601,25 +602,25 @@ private fun DjVerticalFader(
         )
         Canvas(
             modifier = Modifier.width(42.dp).height(150.dp)
-                .pointerInput(enabled, levelMb, range) {
+                .pointerInput(enabled, range) {
                     if (enabled) {
                         detectDragGestures(
                             onDragStart = { start ->
                                 val f = (1f - start.y / size.height).coerceIn(0f, 1f)
-                                onLevelChange((band.minimumLevelMb + f * range).toInt())
+                                currentOnLevelChange((band.minimumLevelMb + f * range).toInt())
                             }
                         ) { change, _ ->
                             change.consume()
                             val f = (1f - change.position.y / size.height).coerceIn(0f, 1f)
-                            onLevelChange((band.minimumLevelMb + f * range).toInt())
+                            currentOnLevelChange((band.minimumLevelMb + f * range).toInt())
                         }
                     }
                 }
-                .pointerInput(enabled, levelMb, range) {
+                .pointerInput(enabled, range) {
                     if (enabled) {
                         detectTapGestures { tap ->
                             val f = (1f - tap.y / size.height).coerceIn(0f, 1f)
-                            onLevelChange((band.minimumLevelMb + f * range).toInt())
+                            currentOnLevelChange((band.minimumLevelMb + f * range).toInt())
                         }
                     }
                 }
