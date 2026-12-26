@@ -634,6 +634,12 @@ private fun MuzikTopBar(
                                 Icon(if (snapshot?.isPlaying == true) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = if (snapshot?.isPlaying == true) "Pause playback" else "Resume playback")
                             }
+                        } else if (downloadSnapshot.isPreparing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         } else {
                             Text(downloadSnapshot.progressPercent.toString() + "%",
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,

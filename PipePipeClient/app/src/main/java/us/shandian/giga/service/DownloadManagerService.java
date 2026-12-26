@@ -104,6 +104,7 @@ public class DownloadManagerService extends Service {
     private DownloadManagerBinder mBinder;
     @Nullable private volatile DownloadManager mManager;
     @Nullable private volatile String mInitializationError;
+    @Volatile private boolean mManagerReady;
     private final ExecutorService mInitializationExecutor = Executors.newSingleThreadExecutor(runnable -> {
         final Thread thread = new Thread(runnable, "QPlay-DownloadInit");
         thread.setDaemon(true);
@@ -212,17 +213,14 @@ public class DownloadManagerService extends Service {
                         getApplicationContext(), mHandler, loadMainVideoStorage(), loadMainAudioStorage());
                 if (mInitializationExecutor.isShutdown()) return;
                 mManager = manager;
+                applyInitialPreferences(manager);
+                handleConnectivityState(true);
+                if (mInitializationExecutor.isShutdown()) return;
                 mInitializationError = null;
+                mManagerReady = true;
                 final Handler handler = mHandler;
                 if (handler != null) {
-                    handler.post(() -> {
-                        if (mManager != manager) return;
-                        handlePreferenceChange(mPrefs, getString(R.string.downloads_cross_network));
-                        handlePreferenceChange(mPrefs, PREF_WIFI_ONLY);
-                        handlePreferenceChange(mPrefs, getString(R.string.downloads_maximum_retry));
-                        handleConnectivityState(true);
-                        Log.i(TAG, "Download manager initialization completed.");
-                    });
+                    handler.post(() -> Log.i(TAG, "Download manager initialization completed."));
                 }
             } catch (final Exception failure) {
                 mInitializationError = failure.getLocalizedMessage() == null
@@ -413,9 +411,25 @@ public class DownloadManagerService extends Service {
         manager.handleConnectivityState(status, updateOnly);
     }
 
+    private void applyInitialPreferences(@NonNull final DownloadManager manager) {
+        try {
+            final String value = mPrefs.getString(
+                    getString(R.string.downloads_maximum_retry),
+                    getString(R.string.downloads_maximum_retry_default));
+            manager.mPrefMaxRetry = value == null ? 0 : Integer.parseInt(value);
+        } catch (final Exception failure) {
+            manager.mPrefMaxRetry = 0;
+            Log.w(TAG, "Invalid maximum retry preference; using default.", failure);
+        }
+        manager.mPrefMeteredDownloads = mPrefs.getBoolean(getString(R.string.downloads_cross_network), false);
+        manager.mPrefWifiOnlyDownloads = mPrefs.getBoolean(PREF_WIFI_ONLY, false);
+        manager.updateMaximumAttempts();
+        manager.refreshConnectivityPolicy();
+    }
+
     private void handlePreferenceChange(SharedPreferences prefs, @NonNull String key) {
         final DownloadManager manager = mManager;
-        if (manager == null) return;
+        if (manager == null || !mManagerReady) return;
         if (key.equals(getString(R.string.downloads_maximum_retry))) {
             try {
                 String value = prefs.getString(key, getString(R.string.downloads_maximum_retry_default));
@@ -726,11 +740,11 @@ public class DownloadManagerService extends Service {
     public class DownloadManagerBinder extends Binder {
         @Nullable
         public DownloadManager getDownloadManager() {
-            return mManager;
+            return mManagerReady ? mManager : null;
         }
 
         public boolean isReady() {
-            return mManager != null;
+            return mManagerReady;
         }
 
         @Nullable
@@ -741,13 +755,13 @@ public class DownloadManagerService extends Service {
         @Nullable
         public StoredDirectoryHelper getMainStorageVideo() {
             final DownloadManager manager = mManager;
-            return manager == null ? null : manager.mMainStorageVideo;
+            return !mManagerReady || manager == null ? null : manager.mMainStorageVideo;
         }
 
         @Nullable
         public StoredDirectoryHelper getMainStorageAudio() {
             final DownloadManager manager = mManager;
-            return manager == null ? null : manager.mMainStorageAudio;
+            return !mManagerReady || manager == null ? null : manager.mMainStorageAudio;
         }
 
         public boolean askForSavePath() {
