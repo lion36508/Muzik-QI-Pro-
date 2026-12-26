@@ -106,7 +106,7 @@ PROXY_TITLE_TRANSLATIONS = {
     "values-zh-rTW": "代理設定",
 }
 
-BRAND_WORDS = re.compile(r"(?:Muzik\\s+QI\\s+Pro|Muzik|PipePipe|NewPipe)", re.IGNORECASE)
+BRAND_WORDS = re.compile(r"(?:Muzik\s+QI\s+Pro|Muzik|PipePipe|NewPipe)", re.IGNORECASE)
 
 
 def resource_values(xml: str) -> dict[str, str]:
