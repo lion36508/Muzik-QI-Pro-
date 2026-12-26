@@ -29,7 +29,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.audiofx.Visualizer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +62,8 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.ln
+import kotlin.math.sqrt
 
 private val DjPanel = Color(0xFF20252D)
 private val DjPanelRaised = Color(0xFF303741)
@@ -87,6 +96,17 @@ fun AudioFxPanel(
     var trebleStrength by remember(audioSessionId) {
         mutableStateOf(preferences.getInt(settingsKey + ".treble", 50).toFloat())
     }
+    var levelStrength by remember(audioSessionId) {
+        mutableStateOf(preferences.getInt(settingsKey + ".level", 50).toFloat())
+    }
+    val eq12Bands = remember(engine) { engine?.eq12Bands().orEmpty() }
+    var eq12Levels by remember(engine) {
+        mutableStateOf(
+            eq12Bands.associate { band ->
+                band.index to preferences.getInt(settingsKey + ".eq12." + band.index, 0)
+            }
+        )
+    }
     var limiterEnabled by remember(audioSessionId) {
         mutableStateOf(preferences.getBoolean(settingsKey + ".limiter", false))
     }
@@ -115,6 +135,8 @@ fun AudioFxPanel(
                 bands.filter { it.centerFrequencyHz >= 2_000 }
                     .forEach { band -> activeEngine.setBandLevel(band.index, trebleMb) }
             }
+            eq12Levels.forEach { (index, level) -> activeEngine.setEq12BandLevel(index, level) }
+            activeEngine.setLevelDb((levelStrength - 50f) / 50f * 12f)
             activeEngine.setBassStrength(bassStrength.toInt())
             activeEngine.setVirtualizerStrength(spaceStrength.toInt())
             activeEngine.enableLimiter(limiterEnabled)
@@ -130,11 +152,27 @@ fun AudioFxPanel(
         engine?.setBandLevel(index, bounded)
     }
 
+    fun saveEq12Band(index: Int, levelMb: Int) {
+        val bounded = levelMb.coerceIn(-1200, 1200)
+        eq12Levels = eq12Levels + (index to bounded)
+        preferences.edit().putInt(settingsKey + ".eq12." + index, bounded).apply()
+        engine?.setEq12BandLevel(index, bounded)
+    }
+
+    fun applyLevel(value: Float) {
+        levelStrength = value.coerceIn(0f, 100f)
+        preferences.edit().putInt(settingsKey + ".level", levelStrength.toInt()).apply()
+        engine?.setLevelDb((levelStrength - 50f) / 50f * 12f)
+    }
+
     fun applyTreble(value: Float) {
         trebleStrength = value.coerceIn(0f, 100f)
         val gainMb = (((trebleStrength - 50f) / 50f) * 1200f).toInt()
         bands.filter { it.centerFrequencyHz >= 2_000 }.forEach { band ->
             saveBand(band.index, gainMb)
+        }
+        eq12Bands.filter { it.centerFrequencyHz >= 2_000 }.forEach { band ->
+            saveEq12Band(band.index, gainMb)
         }
         preferences.edit().putInt(settingsKey + ".treble", trebleStrength.toInt()).apply()
     }
@@ -239,7 +277,7 @@ fun AudioFxPanel(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                "EQUALIZER RESPONSE",
+                                "LIVE SPECTRUM",
                                 color = DjText,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium,
@@ -252,11 +290,7 @@ fun AudioFxPanel(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        DjEqResponseGraph(
-                            bands = bands,
-                            levels = bandLevels,
-                            enabled = masterEnabled
-                        )
+                        LiveSpectrumVisualizer(audioSessionId = audioSessionId)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -274,6 +308,35 @@ fun AudioFxPanel(
                     color = DjPanelRaised,
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF354252))
                 ) {
+                    Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DjRotaryControl(
+                            title = "LEVEL",
+                            value = levelStrength,
+                            valueLabel = "%+.1f dB".format(
+                                Locale.ROOT, (levelStrength - 50f) / 50f * 12f
+                            ),
+                            accent = DjGreen,
+                            enabled = masterEnabled && engine?.hasLevel == true,
+                            onValueChange = { applyLevel(it) }
+                        )
+                        DjRotaryControl(
+                            title = "3D SOUND",
+                            value = spaceStrength,
+                            valueLabel = spaceStrength.toInt().toString() + "%",
+                            accent = DjBlue,
+                            enabled = masterEnabled && engine?.hasVirtualizer == true,
+                            onValueChange = {
+                                spaceStrength = it
+                                preferences.edit().putInt(settingsKey + ".surround", it.toInt()).apply()
+                                engine?.setVirtualizerStrength(it.toInt())
+                            }
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 7.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -302,6 +365,7 @@ fun AudioFxPanel(
                             onValueChange = { applyTreble(it) }
                         )
                     }
+                    }
                 }
                 if (engine?.hasBassBoost != true || engine?.hasVirtualizer != true) {
                     Text(
@@ -309,36 +373,6 @@ fun AudioFxPanel(
                         color = DjMuted,
                         style = MaterialTheme.typography.labelSmall
                     )
-                }
-
-                Text(
-                    "DSP PRESETS",
-                    color = DjText,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleSmall,
-                    letterSpacing = 0.9.sp
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    AudioFxPreset.values().toList().chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            pair.forEach { preset ->
-                                FilterChip(
-                                    selected = selectedPreset == preset,
-                                    onClick = { applyPreset(preset) },
-                                    enabled = engine != null,
-                                    label = {
-                                        Text(
-                                            preset.displayName,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
                 }
 
                 Surface(
@@ -365,19 +399,34 @@ fun AudioFxPanel(
                                     letterSpacing = 0.9.sp
                                 )
                                 Text(
-                                    "Vertical hardware-band faders",
+                                    if (engine?.has12BandEq == true) "12-band DSP faders" else "Vertical hardware-band faders",
                                     color = DjMuted,
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
                             Text(
-                                bands.size.toString() + " BANDS",
+                                (if (engine?.has12BandEq == true) eq12Bands.size else bands.size).toString() + " BANDS",
                                 color = DjBlue,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        if (bands.isEmpty()) {
+                        if (engine?.has12BandEq == true) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                eq12Bands.forEach { band ->
+                                    DjVerticalFader(
+                                        band = band,
+                                        levelMb = eq12Levels[band.index] ?: 0,
+                                        enabled = masterEnabled,
+                                        onLevelChange = { saveEq12Band(band.index, it) }
+                                    )
+                                }
+                            }
+                        } else if (bands.isEmpty()) {
                             Text(
                                 "This device does not expose a controllable multiband equalizer for this player session.",
                                 color = DjMuted,
@@ -784,3 +833,113 @@ private fun DjEqResponseGraph(
 private fun formatFrequency(hz: Int): String =
     if (hz >= 1000) "%.1f kHz".format(Locale.ROOT, hz / 1000f)
     else "$hz Hz"
+
+/**
+ * Live spectrum bars driven by the real audio session FFT (Visualizer API),
+ * shown inside the former Equalizer Response box. Needs RECORD_AUDIO;
+ * without permission it shows an enable button and never crashes.
+ */
+@Composable
+private fun LiveSpectrumVisualizer(audioSessionId: Int) {
+    val context = LocalContext.current
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> hasPermission = granted }
+    var bars by remember(audioSessionId) { mutableStateOf(List(36) { 0f }) }
+    var unavailable by remember(audioSessionId) { mutableStateOf(false) }
+
+    DisposableEffect(audioSessionId, hasPermission) {
+        if (!hasPermission || audioSessionId <= 0) {
+            onDispose { }
+        } else {
+            val visualizer = runCatching {
+                Visualizer(audioSessionId).apply {
+                    val range = Visualizer.getCaptureSizeRange()
+                    captureSize = range[1].coerceAtMost(1024)
+                    setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                        override fun onWaveFormDataCapture(
+                            visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int
+                        ) = Unit
+
+                        override fun onFftDataCapture(
+                            visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int
+                        ) {
+                            if (fft == null || fft.size < 4) return
+                            val binCount = fft.size / 2
+                            val next = FloatArray(36)
+                            for (bar in 0 until 36) {
+                                // Log-spaced bins, low frequencies on the left.
+                                val fraction = bar / 35f
+                                val bin = (1 + (ln(1.0 + fraction * 40.0) / ln(41.0)) *
+                                    (binCount - 2)).toInt().coerceIn(1, binCount - 1)
+                                val re = fft[bin * 2].toFloat()
+                                val im = fft[bin * 2 + 1].toFloat()
+                                val magnitude = sqrt(re * re + im * im) / 128f
+                                next[bar] = magnitude.coerceIn(0f, 1f)
+                            }
+                            val previous = bars
+                            bars = List(36) { index ->
+                                maxOf(next[index], (previous.getOrElse(index) { 0f }) * 0.72f)
+                            }
+                        }
+                    }, Visualizer.getMaxCaptureRate() / 2, false, true)
+                    enabled = true
+                }
+            }.getOrElse {
+                unavailable = true
+                null
+            }
+            onDispose {
+                runCatching { visualizer?.enabled = false }
+                runCatching { visualizer?.release() }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(112.dp)) {
+            val barCount = bars.size
+            val slot = size.width / barCount
+            val barWidth = slot * 0.62f
+            bars.forEachIndexed { index, value ->
+                val x = slot * index + (slot - barWidth) / 2f
+                val segments = 14
+                val lit = (value * segments).toInt()
+                for (segment in 0 until segments) {
+                    val segmentHeight = size.height / segments
+                    val y = size.height - segmentHeight * (segment + 1)
+                    val color = when {
+                        segment >= segments - 2 -> Color(0xFFFF5252)
+                        segment >= segments - 5 -> DjGold
+                        else -> DjGreen
+                    }
+                    drawRoundRect(
+                        color = if (segment < lit) color else color.copy(alpha = 0.13f),
+                        topLeft = Offset(x, y + 1f),
+                        size = androidx.compose.ui.geometry.Size(barWidth, segmentHeight - 2f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f, 2f)
+                    )
+                }
+            }
+        }
+        when {
+            unavailable -> Text(
+                "Live spectrum is not available on this device.",
+                color = DjMuted, style = MaterialTheme.typography.labelSmall
+            )
+            !hasPermission -> TextButton(
+                onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+            ) { Text("Enable live spectrum") }
+        }
+    }
+}

@@ -3,6 +3,7 @@ package org.schabi.newpipe
 import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.os.Build
 import java.io.Closeable
@@ -46,11 +47,30 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     private val equalizer: Equalizer? = createEffect { Equalizer(0, audioSessionId) }
     private val bassBoost: BassBoost? = createEffect { BassBoost(0, audioSessionId) }
     private val virtualizer: Virtualizer? = createEffect { Virtualizer(0, audioSessionId) }
+    private val loudness: LoudnessEnhancer? = createEffect { LoudnessEnhancer(audioSessionId) }
+
+    /**
+     * Real 12-band EQ via DynamicsProcessing pre-EQ (Android 9+). The system
+     * Equalizer only exposes ~5 hardware bands, so 12 bands need this DSP.
+     * On older Android the panel falls back to the hardware bands honestly.
+     */
     private val dynamics: DynamicsProcessing? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        createEffect { DynamicsProcessing(0, audioSessionId, null) }
+        createEffect {
+            val config = DynamicsProcessing.Config.Builder(
+                DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                2, // stereo channels
+                true, EQ12_FREQUENCIES_HZ.size, // pre-EQ in use, 12 bands
+                false, 0, // multiband compressor unused
+                false, 0, // post-EQ unused
+                true // limiter in use
+            ).build()
+            DynamicsProcessing(0, audioSessionId, config)
+        }
     } else {
         null
     }
+    private var masterOn = false
+    private var limiterOn = false
 
     val hasEqualizer: Boolean get() = equalizer != null && equalizer.hasControl()
     val hasBassBoost: Boolean
@@ -58,6 +78,31 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     val hasVirtualizer: Boolean
         get() = virtualizer?.let { it.hasControl() && it.strengthSupported } == true
     val hasLimiter: Boolean get() = dynamics != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+    val has12BandEq: Boolean get() = hasLimiter
+    val hasLevel: Boolean get() = loudness != null
+
+    /** The 12 log-spaced EQ bands (31 Hz to ~15.7 kHz), real DSP bands. */
+    fun eq12Bands(): List<AudioFxBand> = EQ12_FREQUENCIES_HZ.mapIndexed { index, hz ->
+        AudioFxBand(index, hz, -1200, 1200, 0)
+    }
+
+    fun setEq12BandLevel(index: Int, levelMb: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val effect = dynamics ?: return
+        val hz = EQ12_FREQUENCIES_HZ.getOrNull(index) ?: return
+        runCatching {
+            effect.setPreEqBandAllChannelsTo(
+                index,
+                DynamicsProcessing.EqBand(true, hz.toFloat(), levelMb / 100f)
+            )
+        }
+    }
+
+    /** Level control: overall loudness gain in dB (-12..+12), 0 = unity. */
+    fun setLevelDb(db: Float) {
+        val effect = loudness ?: return
+        runCatching { effect.setTargetGain((db.coerceIn(-12f, 12f) * 100f).toInt()) }
+    }
 
     fun bands(): List<AudioFxBand> {
         val effect = equalizer ?: return emptyList()
@@ -78,11 +123,18 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     }
 
     fun setEnabled(enabled: Boolean) {
+        masterOn = enabled
         runCatching { equalizer?.enabled = enabled }
         runCatching { bassBoost?.enabled = enabled && hasBassBoost }
         runCatching { virtualizer?.enabled = enabled && hasVirtualizer }
+        runCatching { loudness?.enabled = enabled && hasLevel }
+        updateDynamicsEnabled()
+    }
+
+    private fun updateDynamicsEnabled() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            runCatching { dynamics?.enabled = enabled && hasLimiter }
+            // DynamicsProcessing carries both the 12-band EQ and the limiter.
+            runCatching { dynamics?.enabled = masterOn && hasLimiter }
         }
     }
 
@@ -124,10 +176,10 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     }
 
     fun enableLimiter(enabled: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
-        runCatching {
-            dynamics?.enabled = enabled
-        }
+        limiterOn = enabled
+        // The limiter lives inside DynamicsProcessing with the 12-band EQ;
+        // the effect stays on while the master DSP is on.
+        updateDynamicsEnabled()
     }
 
     override fun close() {
@@ -141,6 +193,7 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }
+        runCatching { loudness?.release() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { dynamics?.release() }
         }
@@ -150,6 +203,10 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
         runCatching(factory).getOrNull()
 
     companion object {
+        /** 12 log-spaced centre frequencies, 31 Hz to ~15.7 kHz. */
+        val EQ12_FREQUENCIES_HZ = listOf(
+            31, 55, 96, 169, 298, 525, 925, 1630, 2870, 5055, 8900, 15680
+        )
         private val lock = Any()
         private var activeEngine: AudioFxEngine? = null
 
