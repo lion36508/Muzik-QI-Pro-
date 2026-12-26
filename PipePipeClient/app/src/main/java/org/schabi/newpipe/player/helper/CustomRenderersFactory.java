@@ -11,7 +11,7 @@ import com.google.android.exoplayer2.Format;
 import com.google.android.exoplayer2.Renderer;
 import com.google.android.exoplayer2.audio.AudioRendererEventListener;
 import com.google.android.exoplayer2.audio.AudioSink;
-import com.google.android.exoplayer2.audio.AudioProcessor;
+import com.google.android.exoplayer2.audio.DefaultAudioSink;
 import com.google.android.exoplayer2.audio.MediaCodecAudioRenderer;
 import com.google.android.exoplayer2.mediacodec.MediaCodecAdapter;
 import com.google.android.exoplayer2.mediacodec.MediaCodecSelector;
@@ -57,10 +57,12 @@ public final class CustomRenderersFactory extends DefaultRenderersFactory {
      * playback-params flags, which a hand-built DefaultAudioSink dropped.
      */
     @Override
-    protected AudioProcessor[] buildAudioProcessors() {
+    protected AudioSink buildAudioSink() {
         final DjEqualizerProcessor processor = new DjEqualizerProcessor();
         DjDspController.INSTANCE.register(processor);
-        return new AudioProcessor[]{processor};
+        return new DefaultAudioSink.Builder()
+                .setAudioProcessors(new com.google.android.exoplayer2.audio.AudioProcessor[]{processor})
+                .build();
     }
 
     @Override
