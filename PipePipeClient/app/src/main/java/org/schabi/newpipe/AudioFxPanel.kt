@@ -56,13 +56,13 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val DjPanel = Color(0xFF151B24)
-private val DjPanelRaised = Color(0xFF202936)
-private val DjBlue = Color(0xFF55AFFF)
-private val DjGreen = Color(0xFF44D7B0)
-private val DjGold = Color(0xFFFFC857)
-private val DjText = Color(0xFFF1F4F8)
-private val DjMuted = Color(0xFF9DAAB8)
+private val DjPanel = Color(0xFF20252D)
+private val DjPanelRaised = Color(0xFF303741)
+private val DjBlue = Color(0xFF62AFFF)
+private val DjGreen = Color(0xFF45D3A8)
+private val DjGold = Color(0xFFF1C35A)
+private val DjText = Color(0xFFE9EDF2)
+private val DjMuted = Color(0xFFAAB3BE)
 
 @Composable
 fun AudioFxPanel(
@@ -83,6 +83,9 @@ fun AudioFxPanel(
     }
     var spaceStrength by remember(audioSessionId) {
         mutableStateOf(preferences.getInt(settingsKey + ".surround", 0).toFloat())
+    }
+    var trebleStrength by remember(audioSessionId) {
+        mutableStateOf(preferences.getInt(settingsKey + ".treble", 50).toFloat())
     }
     var limiterEnabled by remember(audioSessionId) {
         mutableStateOf(preferences.getBoolean(settingsKey + ".limiter", false))
@@ -107,6 +110,11 @@ fun AudioFxPanel(
     LaunchedEffect(engine, bands) {
         engine?.let { activeEngine ->
             bandLevels.forEach { (index, level) -> activeEngine.setBandLevel(index, level) }
+            if (preferences.contains(settingsKey + ".treble")) {
+                val trebleMb = (((trebleStrength - 50f) / 50f) * 1200f).toInt()
+                bands.filter { it.centerFrequencyHz >= 2_000 }
+                    .forEach { band -> activeEngine.setBandLevel(band.index, trebleMb) }
+            }
             activeEngine.setBassStrength(bassStrength.toInt())
             activeEngine.setVirtualizerStrength(spaceStrength.toInt())
             activeEngine.enableLimiter(limiterEnabled)
@@ -122,9 +130,20 @@ fun AudioFxPanel(
         engine?.setBandLevel(index, bounded)
     }
 
+    fun applyTreble(value: Float) {
+        trebleStrength = value.coerceIn(0f, 100f)
+        val gainMb = (((trebleStrength - 50f) / 50f) * 1200f).toInt()
+        bands.filter { it.centerFrequencyHz >= 2_000 }.forEach { band ->
+            saveBand(band.index, gainMb)
+        }
+        preferences.edit().putInt(settingsKey + ".treble", trebleStrength.toInt()).apply()
+    }
+
     fun applyPreset(preset: AudioFxPreset) {
         selectedPreset = preset
         engine?.applyPreset(preset)
+        trebleStrength = 50f
+        preferences.edit().remove(settingsKey + ".treble").apply()
         bassStrength = preset.bassBoostPercent.toFloat()
         spaceStrength = preset.virtualizerPercent.toFloat()
         preferences.edit()
@@ -153,7 +172,7 @@ fun AudioFxPanel(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            "DJ AUDIO STUDIO",
+                            "EQUALIZER",
                             color = DjText,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Black,
@@ -161,32 +180,38 @@ fun AudioFxPanel(
                         )
                         Text(
                             if (engine == null) "Hardware DSP unavailable"
-                            else "QPLAY MASTER MIXER  ·  SESSION " + audioSessionId,
+                            else "HARDWARE DSP  ·  SESSION " + audioSessionId,
                             color = DjMuted,
                             style = MaterialTheme.typography.labelSmall,
                             letterSpacing = 0.7.sp
                         )
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = if (masterEnabled) Color(0xFF174D43) else DjPanelRaised
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                Modifier.size(8.dp).clip(CircleShape)
-                                    .background(if (masterEnabled) DjGreen else DjMuted)
-                            )
+                        Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                if (masterEnabled) "ON AIR" else "BYPASS",
+                                if (masterEnabled) "DSP ON" else "BYPASS",
                                 color = if (masterEnabled) DjGreen else DjMuted,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
                             )
+                            Text("MASTER", color = DjMuted,
+                                style = MaterialTheme.typography.labelSmall)
                         }
+                        Switch(
+                            checked = masterEnabled,
+                            onCheckedChange = {
+                                masterEnabled = it
+                                preferences.edit().putBoolean(settingsKey + ".enabled", it).apply()
+                                engine?.setEnabled(it)
+                            },
+                            enabled = engine != null && (
+                                engine.hasEqualizer || engine.hasBassBoost
+                                || engine.hasVirtualizer || engine.hasLimiter
+                            )
+                        )
                     }
                 }
             }
@@ -267,16 +292,14 @@ fun AudioFxPanel(
                             }
                         )
                         DjRotaryControl(
-                            title = "3D SPACE",
-                            value = spaceStrength,
-                            valueLabel = spaceStrength.toInt().toString() + "%",
+                            title = "TREBLE",
+                            value = trebleStrength,
+                            valueLabel = "%+.1f dB".format(
+                                Locale.ROOT, (trebleStrength - 50f) / 50f * 12f
+                            ),
                             accent = DjGold,
-                            enabled = masterEnabled && engine?.hasVirtualizer == true,
-                            onValueChange = {
-                                spaceStrength = it
-                                preferences.edit().putInt(settingsKey + ".surround", it.toInt()).apply()
-                                engine?.setVirtualizerStrength(it.toInt())
-                            }
+                            enabled = masterEnabled && engine?.hasEqualizer == true,
+                            onValueChange = { applyTreble(it) }
                         )
                     }
                 }
@@ -288,42 +311,8 @@ fun AudioFxPanel(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            "MASTER EFFECTS",
-                            color = DjText,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.9.sp
-                        )
-                        Text(
-                            if (engine == null) "No controllable effects exposed by this device"
-                            else "Apply hardware EQ and spatial processors to playback",
-                            color = DjMuted,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                    Switch(
-                        checked = masterEnabled,
-                        onCheckedChange = {
-                            masterEnabled = it
-                            preferences.edit().putBoolean(settingsKey + ".enabled", it).apply()
-                            engine?.setEnabled(it)
-                        },
-                        enabled = engine != null && (
-                            engine.hasEqualizer || engine.hasBassBoost || engine.hasVirtualizer
-                            || engine.hasLimiter
-                        )
-                    )
-                }
-
                 Text(
-                    "DJ PRESETS",
+                    "DSP PRESETS",
                     color = DjText,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleSmall,
@@ -507,8 +496,20 @@ private fun DjRotaryControl(
             val sweepRange = 270f
             val sweep = sweepRange * (value.coerceIn(0f, 100f) / 100f)
 
-            drawCircle(Color(0xFF0B1118), radius = radius * 1.18f, center = center)
-            drawCircle(Color(0xFF344252), radius = radius * 1.05f, center = center, style = Stroke(3.dp.toPx()))
+            drawCircle(Color(0xFF090D12), radius = radius * 1.22f, center = center)
+            drawCircle(
+                brush = Brush.linearGradient(
+                    listOf(Color(0xFFF5F7FA), Color(0xFF9CA7B2), Color(0xFFE3E7EB), Color(0xFF59636F))
+                ),
+                radius = radius * 1.12f,
+                center = center
+            )
+            drawCircle(
+                color = Color(0xFF515C68),
+                radius = radius * 1.04f,
+                center = center,
+                style = Stroke(2.dp.toPx())
+            )
             drawArc(
                 color = Color(0xFF455365),
                 startAngle = startAngle,
@@ -546,14 +547,27 @@ private fun DjRotaryControl(
             }
             drawCircle(
                 brush = Brush.linearGradient(
-                    listOf(Color(0xFF566575), Color(0xFF202B38), Color(0xFF0C121B))
+                    listOf(Color(0xFFFFFFFF), Color(0xFFD9DEE3), Color(0xFF8E99A5), Color(0xFFE9EDF1))
                 ),
-                radius = radius * 0.76f,
+                radius = radius * 0.91f,
                 center = center
             )
             drawCircle(
-                color = Color(0xFF8C9AAA).copy(alpha = 0.55f),
-                radius = radius * 0.76f,
+                color = Color(0xFF6E7882),
+                radius = radius * 0.91f,
+                center = center,
+                style = Stroke(1.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.linearGradient(
+                    listOf(Color(0xFFE7EBEF), Color(0xFF7D8893), Color(0xFFCAD1D8))
+                ),
+                radius = radius * 0.72f,
+                center = center
+            )
+            drawCircle(
+                color = Color(0xFF59636D).copy(alpha = 0.8f),
+                radius = radius * 0.72f,
                 center = center,
                 style = Stroke(1.dp.toPx())
             )
@@ -650,10 +664,19 @@ private fun DjVerticalFader(
             }
             val thumbY = bottom - (bottom - top) * fraction
             drawRoundRect(
-                color = if (enabled) DjBlue else DjMuted,
-                topLeft = Offset(centerX - 12.dp.toPx(), thumbY - 7.dp.toPx()),
-                size = androidx.compose.ui.geometry.Size(24.dp.toPx(), 14.dp.toPx()),
+                brush = Brush.linearGradient(
+                    listOf(Color(0xFFF5F7F9), Color(0xFF9CA6B0), Color(0xFFE5E9ED))
+                ),
+                topLeft = Offset(centerX - 13.dp.toPx(), thumbY - 8.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(26.dp.toPx(), 16.dp.toPx()),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+            )
+            drawRoundRect(
+                color = if (enabled) DjBlue.copy(alpha = 0.9f) else DjMuted,
+                topLeft = Offset(centerX - 13.dp.toPx(), thumbY - 8.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(26.dp.toPx(), 16.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
+                style = Stroke(1.dp.toPx())
             )
             drawLine(
                 Color.White.copy(alpha = 0.85f),
@@ -729,9 +752,14 @@ private fun DjEqResponseGraph(
                 if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
             }
         }
-        points.forEach { point ->
+        points.forEachIndexed { index, point ->
+            val bandColor = when (index % 3) {
+                0 -> DjBlue
+                1 -> DjGreen
+                else -> DjGold
+            }
             drawLine(
-                color = Color(0xFF1C9B86),
+                color = bandColor.copy(alpha = if (enabled) 0.78f else 0.3f),
                 start = Offset(point.x, bottom),
                 end = point,
                 strokeWidth = 5.dp.toPx(),
