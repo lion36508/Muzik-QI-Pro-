@@ -2880,6 +2880,379 @@ private fun availableSearchEngines(context: Context): List<StreamingService> {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun ShortsPage(
+    modifier: Modifier,
+    imageLoader: ImageLoader,
+    feedState: ShortsFeedState,
+    player: Player?,
+    networkState: QPlayNetworkState,
+    onOpenPlayer: () -> Unit,
+    onOpenDetail: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val shorts by feedState.items
+    val nextPage by feedState.nextPage
+    val loading by feedState.loading
+    val loadingMore by feedState.loadingMore
+    val error by feedState.error
+    val handler by feedState.handler
+    val pagerState = rememberPagerState(pageCount = { shorts.size })
+    var lastRequestedShortUrl by remember(feedState) { mutableStateOf("") }
+    val latestPlayer by rememberUpdatedState(player)
+
+    fun loadInitial() {
+        if (feedState.loading.value || feedState.items.value.isNotEmpty()) return
+        feedState.generation.value += 1
+        val generation = feedState.generation.value
+        feedState.loading.value = true
+        feedState.error.value = null
+        feedState.activeJob.value?.cancel()
+        feedState.activeJob.value = scope.launch {
+            try {
+                val selected = ServiceList.YouTube
+                val factory = selected.searchQHFactory
+                    ?: throw IllegalStateException("YouTube Shorts search is unavailable.")
+                val defaultFilter = factory.availableContentFilter
+                    ?.filterGroups
+                    ?.firstOrNull { it.filterItems.isNotEmpty() }
+                    ?.filterItems
+                    ?.firstOrNull()
+                    ?: throw IllegalStateException("The YouTube provider does not expose a Shorts search filter.")
+                val searchHandler = factory.fromQuery("shorts", listOf(defaultFilter), null)
+                val info = withContext(Dispatchers.IO) {
+                    QPlayNetworkRequestGate.withPermit {
+                        SearchInfo.getInfo(selected, searchHandler)
+                    }
+                }
+                val shortItems = info.relatedItems
+                    .filterIsInstance<StreamInfoItem>()
+                    .filter { it.isShortFormContent() }
+                    .distinctBy { it.url }
+                if (generation == feedState.generation.value) {
+                    feedState.handler.value = searchHandler
+                    feedState.nextPage.value = info.nextPage
+                    feedState.items.value = shortItems
+                    feedState.error.value = if (shortItems.isEmpty()) {
+                        "YouTube did not return Shorts in this search page. Try again when the connection is stable."
+                    } else {
+                        null
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Throwable) {
+                Log.w("QPlayShorts", "Could not load YouTube Shorts", failure)
+                if (generation == feedState.generation.value) {
+                    feedState.error.value = userFacingError(
+                        context, failure, R.string.muzik_search_error
+                    )
+                }
+            } finally {
+                if (generation == feedState.generation.value) {
+                    feedState.loading.value = false
+                    feedState.activeJob.value = null
+                }
+            }
+        }
+    }
+
+    fun loadMore() {
+        val selectedHandler = handler ?: return
+        val page = nextPage ?: return
+        if (loadingMore || loading || feedState.activeJob.value?.isActive == true) return
+        val generation = feedState.generation.value
+        feedState.loadingMore.value = true
+        feedState.error.value = null
+        feedState.activeJob.value = scope.launch {
+            try {
+                val more = withContext(Dispatchers.IO) {
+                    QPlayNetworkRequestGate.withPermit {
+                        SearchInfo.getMoreItems(ServiceList.YouTube, selectedHandler, page)
+                    }
+                }
+                val newItems = more.items
+                    .filterIsInstance<StreamInfoItem>()
+                    .filter { it.isShortFormContent() }
+                if (generation == feedState.generation.value) {
+                    feedState.items.value = (feedState.items.value + newItems)
+                        .distinctBy { it.url }
+                    feedState.nextPage.value = more.nextPage
+                    if (newItems.isEmpty() && more.nextPage == null) {
+                        feedState.error.value = "You have reached the end of the available Shorts."
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Throwable) {
+                Log.w("QPlayShorts", "Could not load the next Shorts page", failure)
+                if (generation == feedState.generation.value) {
+                    feedState.error.value = userFacingError(
+                        context, failure, R.string.muzik_search_more_error
+                    )
+                }
+            } finally {
+                if (generation == feedState.generation.value) {
+                    feedState.loadingMore.value = false
+                    feedState.activeJob.value = null
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(feedState) {
+        if (feedState.items.value.isEmpty()) loadInitial()
+    }
+
+    LaunchedEffect(pagerState, shorts) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            val item = shorts.getOrNull(page) ?: return@collect
+            if (item.url != lastRequestedShortUrl) {
+                lastRequestedShortUrl = item.url
+                // Each vertical swipe selects a single real short-form stream in the native player.
+                NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+            }
+            if (shorts.size - page <= 3 && nextPage != null) {
+                loadMore()
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestPlayer.value?.let { activePlayer ->
+                if (activePlayer.playWhenReady
+                    && activePlayer.playerType != PlayerService.PlayerType.AUDIO
+                ) {
+                    activePlayer.pause()
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier.fillMaxSize().background(Color.Black)
+    ) {
+        if (shorts.isNotEmpty()) {
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val item = shorts[page]
+                val matchesPlayer = player != null && runCatching {
+                    player.currentStreamInfo.orElse(null)?.url == item.url
+                }.getOrDefault(false)
+                val videoSize = if (matchesPlayer) player?.currentVideoSize else null
+                val ratio = if (videoSize != null && videoSize.width > 0 && videoSize.height > 0) {
+                    (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio)
+                        / videoSize.height.toFloat()
+                } else {
+                    9f / 16f
+                }
+
+                Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    if (matchesPlayer && player != null) {
+                        TextureVideoSurface(
+                            player = player,
+                            aspectRatio = ratio,
+                            zoomMode = false,
+                            thumbnailUrl = item.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            isLoading = player.currentState.isLoading,
+                            loadingMessage = when {
+                                player.currentState.isPreflight || player.currentState.isBlocked ->
+                                    "Connecting to Short…"
+                                else -> "Buffering Short…"
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        AsyncImage(
+                            model = item.thumbnailUrl,
+                            imageLoader = imageLoader,
+                            contentDescription = item.name,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                        Box(
+                            Modifier.align(Alignment.Center)
+                                .background(Color(0xA8000000), RoundedCornerShape(30.dp))
+                                .padding(14.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                Modifier.size(34.dp),
+                                color = Color.White,
+                                strokeWidth = 3.dp
+                            )
+                        }
+                    }
+
+                    Box(
+                        Modifier.fillMaxWidth().height(300.dp).align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color(0xCC000000), Color(0xF0000000))
+                                )
+                            )
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "QPLAY  ·  SHORTS",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            style = MaterialTheme.typography.titleMedium,
+                            letterSpacing = 1.1.sp
+                        )
+                        IconButton(onClick = onOpenPlayer) {
+                            Icon(
+                                Icons.Default.Fullscreen,
+                                contentDescription = "Open full player",
+                                tint = Color.White
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart)
+                            .fillMaxWidth(0.78f)
+                            .padding(start = 18.dp, end = 8.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            item.name,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (item.uploaderName.isNotBlank()) {
+                            Text(
+                                "@" + item.uploaderName,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        val views = item.viewCount
+                        if (views >= 0L) {
+                            Text(
+                                views.toString() + " views  ·  YouTube Shorts",
+                                color = Color.White.copy(alpha = 0.82f),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        val description = item.shortDescription.orEmpty().trim()
+                        if (description.isNotEmpty()) {
+                            Text(
+                                description,
+                                color = Color.White.copy(alpha = 0.88f),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .padding(end = 12.dp, bottom = 112.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(
+                                onClick = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, item.name + "\n" + item.url)
+                                    }
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent.createChooser(shareIntent, "Share Short")
+                                        )
+                                    }.onFailure {
+                                        Toast.makeText(context, "Sharing is unavailable.", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = "Share Short",
+                                    tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                            Text("Share", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(onClick = { onOpenDetail(item.url) }) {
+                                Icon(Icons.Default.Info, contentDescription = "Short details",
+                                    tint = Color.White, modifier = Modifier.size(27.dp))
+                            }
+                            Text("Details", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+
+                    if (loadingMore && page == shorts.lastIndex) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        } else if (loading) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Text("Finding Shorts…", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("YouTube short-form videos", color = Color.White.copy(alpha = 0.7f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Default.VideoLibrary, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(46.dp))
+                Text(
+                    error ?: "No Shorts are available right now.",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                if (!networkState.hasValidatedInternet) {
+                    Text(
+                        "Waiting for a stable internet connection.",
+                        color = Color.White.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Button(onClick = {
+                    feedState.items.value = emptyList()
+                    feedState.handler.value = null
+                    feedState.nextPage.value = null
+                    feedState.error.value = null
+                    loadInitial()
+                }) {
+                    Icon(Icons.Default.Refresh, contentDescription = null)
+                    Text("  Try again")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun SearchPage(
     modifier: Modifier,
     imageLoader: ImageLoader,
