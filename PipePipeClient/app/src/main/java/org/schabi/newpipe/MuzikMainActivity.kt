@@ -2721,53 +2721,6 @@ private fun HomePage(
                 }
             }
         } catch (cancel: CancellationException) {
-                                throw cancel
-                            } catch (failure: Throwable) {
-                                QPlaySourceCircuitBreaker.recordFailure(selected.serviceId)
-                                Log.w("MuzikHome", "Initial feed failed for ${selected.serviceInfo.name}", failure)
-                                HomeFeedSourceResult(
-                                    serviceId = selected.serviceId,
-                                    url = null,
-                                    items = emptyList(),
-                                    nextPage = null,
-                                    failure = selected.serviceInfo.name
-                                )
-                            }
-                        }
-                    }.awaitAll()
-                }
-            }
-            val itemsByService = loadedSources
-                .filter { it.items.isNotEmpty() }
-                .associate { it.serviceId to it.items }
-            val sources = loadedSources.mapNotNull { result ->
-                if (result.url != null && result.nextPage != null) {
-                    DiscoverFeedSource(result.serviceId, result.url, result.nextPage)
-                } else {
-                    null
-                }
-            }
-            val feedTitle = if (quickSearchServiceId == -1) {
-                "All Mix discovery"
-            } else {
-                "${selectedServices.first().serviceInfo.name} discovery"
-            }
-            val loaded = DiscoverFeed(
-                title = feedTitle,
-                itemsByService = itemsByService,
-                sources = sources,
-                serviceFilterId = quickSearchServiceId
-            )
-            feed = loaded
-            val failedProviders = loadedSources.mapNotNull { it.failure }.distinct()
-            if (loaded.items.isEmpty()) {
-                feedError = if (failedProviders.isNotEmpty()) {
-                    "No discovery feed could be loaded from: ${failedProviders.joinToString()}."
-                } else {
-                    context.getString(R.string.muzik_home_feed_empty)
-                }
-            }
-        } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Throwable) {
             feedError = userFacingError(context, failure, R.string.muzik_home_feed_error)
