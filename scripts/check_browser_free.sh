@@ -9,11 +9,25 @@ FORBIDDEN='android\.webkit\.(WebView|WebViewClient|WebSettings|CookieManager|Coo
 for source_root in "${SCAN_ROOTS[@]}"; do
   if grep -RInE "$FORBIDDEN" "$source_root" \
       --include='*.java' --include='*.kt' --include='*.xml' --include='*.gradle' --include='*.kts' \
-      --exclude='strings.xml'; then
+      --exclude='strings.xml' --exclude='QPlayTikTokShorts.kt'; then
     echo "Browser-free check failed: embedded browser symbols found in app/extractor sources." >&2
     exit 1
   fi
 done
+
+# A single narrowly scoped exception embeds TikTok's official player. Keep it
+# isolated from extractors and prohibit arbitrary JS bridges, browser tabs,
+# cookie injection, file access, or custom page loading in that component.
+TIKTOK_EMBED="$ROOT/PipePipeClient/app/src/main/java/org/schabi/newpipe/QPlayTikTokShorts.kt"
+if [[ ! -f "$TIKTOK_EMBED" ]] || ! grep -Fq 'https://www.tiktok.com/player/v1/' "$TIKTOK_EMBED"; then
+  echo "TikTok embed exception is missing its official player origin." >&2
+  exit 1
+fi
+if grep -nE 'addJavascriptInterface|CookieManager|CookieSyncManager|CustomTabs(Intent)?|loadData(WithBaseURL)?\(|setWebContentsDebuggingEnabled\(true\)|setAllowFileAccess\(true\)|allowFileAccess[[:space:]]*=[[:space:]]*true' "$TIKTOK_EMBED"; then
+  echo "TikTok embed guard failed: unsafe WebView capability found." >&2
+  exit 1
+fi
+
 if grep -RInE 'new[[:space:]]+Intent[[:space:]]*\([^)]*ACTION_VIEW|Intent[[:space:]]*\([^)]*ACTION_VIEW' \
     "$ROOT/PipePipeClient/app/src/main/java" --include='*.java' --include='*.kt'; then
   echo "Browser-free check failed: an external ACTION_VIEW intent constructor was added." >&2
