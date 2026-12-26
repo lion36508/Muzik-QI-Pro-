@@ -154,6 +154,7 @@ class PlayerPlaybackStateController(private val player: Player) {
             PlayerPlaybackState.BLOCKED -> onBlocked()
 
             PlayerPlaybackState.PLAYING -> {
+                QPlayNetworkRecovery.reportRequestSuccess()
                 onPlaying()
                 player.bulletCommentsController.init()
                 player.bulletCommentsController.start()

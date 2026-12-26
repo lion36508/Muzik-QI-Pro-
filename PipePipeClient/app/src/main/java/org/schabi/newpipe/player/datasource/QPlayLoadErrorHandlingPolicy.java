@@ -5,6 +5,7 @@ import com.google.android.exoplayer2.ParserException;
 import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy;
 import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.upstream.LoadErrorHandlingPolicy;
+import org.schabi.newpipe.QPlayNetworkRecovery;
 
 import java.io.InterruptedIOException;
 import java.net.ConnectException;
@@ -33,15 +34,18 @@ public final class QPlayLoadErrorHandlingPolicy extends DefaultLoadErrorHandling
         final HttpDataSource.InvalidResponseCodeException response =
                 findCause(loadErrorInfo.exception, HttpDataSource.InvalidResponseCodeException.class);
         if (response != null) {
-            return isRetryableHttpStatusCode(response.responseCode)
-                    ? super.getRetryDelayMsFor(loadErrorInfo)
-                    : C.TIME_UNSET;
+            final boolean retryable = isRetryableHttpStatusCode(response.responseCode);
+            if (retryable) {
+                QPlayNetworkRecovery.reportRequestFailure();
+            }
+            return retryable ? super.getRetryDelayMsFor(loadErrorInfo) : C.TIME_UNSET;
         }
 
         if (findCause(loadErrorInfo.exception, ParserException.class) != null
                 || !isRetryableTransportFailure(loadErrorInfo.exception)) {
             return C.TIME_UNSET;
         }
+        QPlayNetworkRecovery.reportRequestFailure();
         return super.getRetryDelayMsFor(loadErrorInfo);
     }
 
