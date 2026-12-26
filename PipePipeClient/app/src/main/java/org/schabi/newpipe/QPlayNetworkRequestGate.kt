@@ -7,6 +7,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,7 +21,7 @@ object QPlayNetworkRequestGate {
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             QPlayNetworkMonitor.state.collect {
-                activeChanged.value = activeChanged.value + 1L
+                activeChanged.update { it + 1L }
             }
         }
     }
@@ -38,7 +39,7 @@ object QPlayNetworkRequestGate {
         } finally {
             mutex.withLock {
                 activeRequests = (activeRequests - 1).coerceAtLeast(0)
-                activeChanged.value = activeChanged.value + 1L
+                activeChanged.update { it + 1L }
             }
         }
     }
