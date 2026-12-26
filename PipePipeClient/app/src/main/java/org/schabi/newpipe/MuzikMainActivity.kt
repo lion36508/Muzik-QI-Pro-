@@ -302,6 +302,9 @@ private class SearchScreenState {
     val searchGeneration = mutableStateOf(0)
     val activeSearchJob = mutableStateOf<Job?>(null)
     val activeSearchMoreJob = mutableStateOf<Job?>(null)
+    val submittedQuery = mutableStateOf("")
+    val liveSuggestions = mutableStateOf<List<String>>(emptyList())
+    val suggestionsLoading = mutableStateOf(false)
 }
 
 private data class DiscoverFeedSource(
@@ -888,6 +891,27 @@ private fun MuzikApplication() {
     val homeState = remember { HomeScreenState() }
     val shortsState = remember { ShortsFeedState() }
 
+    fun openSearchPage(query: String = "") {
+        if (query.isBlank()) {
+            searchState.activeSearchJob.value?.cancel()
+            searchState.activeSearchMoreJob.value?.cancel()
+            searchState.searchGeneration.value += 1
+            searchState.query.value = ""
+            searchState.submittedQuery.value = ""
+            searchState.liveSuggestions.value = emptyList()
+            searchState.suggestionsLoading.value = false
+            searchState.results.value = emptyList()
+            searchState.handler.value = null
+            searchState.nextPage.value = null
+            searchState.providerPages.value = emptyList()
+            searchState.loading.value = false
+            searchState.loadingMore.value = false
+            searchState.error.value = null
+        }
+        pendingQuery = query
+        tab = MuzikTab.SEARCH
+    }
+
     var isResumed by remember(lifecycleOwner) {
         mutableStateOf(
             lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
@@ -1050,7 +1074,7 @@ private fun MuzikApplication() {
                         tab = MuzikTab.LIBRARY
                     },
                     onTogglePlayback = { observedPlayer?.playPause() },
-                    onOpenSearch = { tab = MuzikTab.SEARCH },
+                    onOpenSearch = { openSearchPage() },
                     onOpenEqualizer = {
                         val sessionId = observedPlayer?.audioSessionId ?: 0
                         if (sessionId <= 0) {
@@ -1079,7 +1103,7 @@ private fun MuzikApplication() {
                     settingsSection = settingsSection,
                     detailReturnTab = detailReturnTab,
                     onHome = { tab = MuzikTab.HOME },
-                    onExplore = { tab = MuzikTab.SEARCH },
+                    onExplore = { openSearchPage() },
                     onShorts = {
                         playerReturnTab = MuzikTab.SHORTS
                         tab = MuzikTab.SHORTS
@@ -1119,8 +1143,7 @@ private fun MuzikApplication() {
                     if (shellPreferences.getBoolean("muzik_remember_last_platform", true)) {
                         shellPreferences.edit().putInt("muzik_last_service_id", selectedId).apply()
                     }
-                    pendingQuery = query
-                    tab = MuzikTab.SEARCH
+                    openSearchPage(query)
                 },
                 onOpenDetail = { url ->
                     pendingAutoPlay = false
@@ -3267,9 +3290,9 @@ private fun SearchPage(
             }
         )
     }
-    var submittedQuery by rememberSaveable { mutableStateOf("") }
-    var liveSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    var suggestionsLoading by remember { mutableStateOf(false) }
+    var submittedQuery by searchState.submittedQuery
+    var liveSuggestions by searchState.liveSuggestions
+    var suggestionsLoading by searchState.suggestionsLoading
 
     val recentSearchPreferencesListener = remember(preferences) {
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
