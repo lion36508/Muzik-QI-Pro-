@@ -128,7 +128,6 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
@@ -231,7 +230,6 @@ import javax.net.ssl.SSLHandshakeException
 import org.schabi.newpipe.DownloaderImpl
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.about.AboutActivity
-import org.schabi.newpipe.vpn.VpnSettingsPage
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.StreamingService
@@ -5546,7 +5544,6 @@ private fun SettingsPage(
         item { LibraryAction("Appearance", "Dark / White theme with subtle glass colour", Icons.Default.Settings) { onOpenSection("appearance") } }
         item { LibraryAction("Downloads & storage", "Download preferences and local storage", Icons.Default.Download) { onOpenSection("downloads") } }
         item { LibraryAction("Privacy", "Watch history and on-device data controls", Icons.Default.Info) { onOpenSection("privacy") } }
-        item { LibraryAction("VPN (WireGuard)", "Your own server config; only QPlay traffic goes through it", Icons.Default.VpnKey) { onOpenSection("vpn") } }
         item { LibraryAction("Terms & Privacy Policy", "Re-read the terms, remote config and anonymous usage stats", Icons.Default.Info) { onOpenSection("terms") } }
         item { LibraryAction("About Muzik", "App information, licences and open-source engines", Icons.Default.Info) { onOpenSection("about") } }
     }
@@ -5568,10 +5565,6 @@ private fun SettingsSectionPage(
     }
     if (section == "terms") {
         TermsPrivacyViewer(onBack = onBack, modifier = modifier)
-        return
-    }
-    if (section == "vpn") {
-        VpnSettingsPage(modifier = modifier, onBack = onBack)
         return
     }
     val context = LocalContext.current
