@@ -107,8 +107,14 @@ class TikTokYoutubeDlCandidateSource(
                 val id = entry.optString("id").trim()
                 val canonicalUrl = entry.optString("webpage_url")
                     .ifBlank { entry.optString("original_url") }
+                    .ifBlank { entry.optString("url") }
                     .trim()
                 val title = entry.optString("title").trim().ifBlank { "TikTok video" }
+                val thumbnail = entry.optString("thumbnail").takeIf(String::isNotBlank)
+                    ?: entry.optJSONArray("thumbnails")
+                        ?.optJSONObject(0)
+                        ?.optString("url")
+                        ?.takeIf(String::isNotBlank)
                 if (id.isBlank() || !isTikTokVideoUrl(canonicalUrl)) continue
 
                 val duration = entry.optDouble("duration", Double.NaN)
@@ -125,7 +131,7 @@ class TikTokYoutubeDlCandidateSource(
                         creator = entry.optString("uploader")
                             .ifBlank { entry.optString("channel") }
                             .ifBlank { fallbackCreator },
-                        thumbnailUrl = entry.optString("thumbnail").takeIf(String::isNotBlank),
+                        thumbnailUrl = thumbnail,
                         durationSeconds = duration
                     )
                 )
