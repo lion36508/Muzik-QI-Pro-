@@ -2,6 +2,7 @@ package org.schabi.newpipe.tiktok
 
 import com.google.android.exoplayer2.ext.okhttp.OkHttpDataSource
 import com.google.android.exoplayer2.upstream.DataSource
+import com.google.android.exoplayer2.util.UnstableApi
 import okhttp3.Call
 
 /**
@@ -12,6 +13,7 @@ import okhttp3.Call
  * Request headers are per resolved item and are never persisted by this class.
  */
 @Suppress("DEPRECATION")
+@OptIn(UnstableApi::class)
 object TikTokHeaderAwareDataSourceFactory {
     fun create(
         callFactory: Call.Factory,
