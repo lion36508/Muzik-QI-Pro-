@@ -249,6 +249,13 @@ import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
 import org.schabi.newpipe.local.history.HistoryRecordManager
 import org.schabi.newpipe.sleep.SleepTimerService
 import org.schabi.newpipe.plugin.PluginManager
+import org.schabi.newpipe.tiktok.AndroidTikTokNetworkRegionProvider
+import org.schabi.newpipe.tiktok.EmptyTikTokCandidateSource
+import org.schabi.newpipe.tiktok.OkHttpTikTokDirectReachabilityProbe
+import org.schabi.newpipe.tiktok.TikTokAvailabilityGate
+import org.schabi.newpipe.tiktok.TikTokPlayableShort
+import org.schabi.newpipe.tiktok.TikTokShortsProvider
+import org.schabi.newpipe.tiktok.TikTokStreamResolver
 import org.schabi.newpipe.player.playqueue.PlayQueue
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue
 import org.schabi.newpipe.util.NavigationHelper
@@ -437,8 +444,24 @@ private class HomeScreenState {
     val retryGeneration = mutableStateOf(0)
 }
 
+private data class ShortsSourcePageState(
+    val service: StreamingService,
+    val handler: SearchQueryHandler,
+    val nextPage: Page?
+)
+
+private data class LoadedShortsSource(
+    val pageState: ShortsSourcePageState,
+    val items: List<StreamInfoItem>
+)
+
 private class ShortsFeedState {
     val items = mutableStateOf<List<StreamInfoItem>>(emptyList())
+    // Per-provider cursors are required for a genuinely mixed feed.
+    val providerPages = mutableStateOf<Map<Int, ShortsSourcePageState>>(emptyMap())
+    // Kept separate from StreamInfoItem until an authorized native TikTok
+    // service can map resolved media into NewPipe's native play queue.
+    val tikTokItems = mutableStateOf<List<TikTokPlayableShort>>(emptyList())
     var visitedOnce = false
     var sessionSeed = System.nanoTime()
     val handler = mutableStateOf<SearchQueryHandler?>(null)
@@ -3310,6 +3333,18 @@ private fun ShortsPage(
     val shortsPreferences = remember(context) {
         PreferenceManager.getDefaultSharedPreferences(context)
     }
+    val tikTokProvider = remember(context) {
+        TikTokShortsProvider(
+            availabilityGate = TikTokAvailabilityGate(
+                regionProvider = AndroidTikTokNetworkRegionProvider(context),
+                reachabilityProbe = OkHttpTikTokDirectReachabilityProbe(context)
+            ),
+            candidateSource = EmptyTikTokCandidateSource,
+            // No direct stream resolver is bundled until TikTok provides an
+            // approved native playback interface for QPlay's target regions.
+            streamResolver = TikTokStreamResolver { null }
+        )
+    }
     fun seenShortIds(): MutableSet<String> =
         (shortsPreferences.getStringSet("qplay_shorts_seen", emptySet())
             ?: emptySet()).toMutableSet()
@@ -3332,7 +3367,7 @@ private fun ShortsPage(
         return pool.shuffled(kotlin.random.Random(feedState.sessionSeed))
     }
     val shorts by feedState.items
-    val nextPage by feedState.nextPage
+    val providerPages by feedState.providerPages
     val loading by feedState.loading
     val loadingMore by feedState.loadingMore
     val error by feedState.error
@@ -3428,6 +3463,38 @@ private fun ShortsPage(
         }
     }
 
+    fun mixNativeProviderItems(sources: List<LoadedShortsSource>): List<StreamInfoItem> {
+        val youtubeItems = sources
+            .filter { it.pageState.service.serviceId == ServiceList.YouTube.serviceId }
+            .flatMap { it.items }
+        val otherSources = sources
+            .filter { it.pageState.service.serviceId != ServiceList.YouTube.serviceId }
+            .map { source ->
+                ShortsFeedSource(
+                    id = "provider-${source.pageState.service.serviceId}",
+                    weight = 1,
+                    items = source.items
+                )
+            }
+        // Fairly interleave every enabled native provider before applying
+        // the product's top-level 50/20/30 target. Empty sources are omitted.
+        val otherItems = ShortsFeedMixer.mix(
+            otherSources,
+            keyOf = { it.url }
+        )
+        return ShortsFeedMixer.mix(
+            listOf(
+                // The TikTok gate is evaluated below. It currently emits no
+                // StreamInfoItem because no approved TikTok native service is
+                // registered; never manufacture a fake item for the pager.
+                ShortsFeedSource("tiktok", 50, emptyList()),
+                ShortsFeedSource("youtube", 20, youtubeItems),
+                ShortsFeedSource("other-native-providers", 30, otherItems)
+            ),
+            keyOf = { it.url }
+        )
+    }
+
     fun loadInitial(refresh: Boolean = false) {
         if (feedState.loading.value) return
         if (!refresh && feedState.items.value.isNotEmpty()) return
@@ -3436,6 +3503,8 @@ private fun ShortsPage(
             feedState.items.value = emptyList()
             feedState.handler.value = null
             feedState.nextPage.value = null
+            feedState.providerPages.value = emptyMap()
+            feedState.tikTokItems.value = emptyList()
             lastRequestedShortUrl = ""
             gateOpenForUrl = ""
         }
@@ -3446,42 +3515,95 @@ private fun ShortsPage(
         feedState.activeJob.value?.cancel()
         feedState.activeJob.value = scope.launch {
             try {
-                val selected = ServiceList.YouTube
-                val factory = selected.searchQHFactory
-                    ?: throw IllegalStateException("YouTube Shorts search is unavailable.")
-                val defaultFilter = factory.availableContentFilter
-                    ?.filterGroups
-                    ?.firstOrNull { it.filterItems.isNotEmpty() }
-                    ?.filterItems
-                    ?.firstOrNull()
-                    ?: throw IllegalStateException("The YouTube provider does not expose a Shorts search filter.")
-                // Rotate the seed query per session so the same old page
-                // does not come back every time Shorts is opened.
+                // TikTok is checked on the normal network only. The source and
+                // resolver are intentionally empty until an approved native
+                // integration exists, so restricted/unknown regions produce
+                // zero TikTok entries and never affect other providers.
+                val tikTokPlayableItems = runCatching {
+                    tikTokProvider.loadPlayableShorts()
+                }.onFailure { failure ->
+                    Log.w("QPlayShorts", "TikTok availability check failed closed", failure)
+                }.getOrDefault(emptyList())
+
+                // Use only providers enabled by the user and already approved
+                // for native search. Each source owns an independent page cursor.
+                val providers = availableSearchEngines(context)
                 val seedQueries = listOf(
-                    "#shorts", "trending shorts", "viral shorts",
-                    "funny shorts", "shorts today", "new shorts"
+                    "#shorts", "short videos", "viral short videos",
+                    "funny short videos", "trending short videos", "new short videos"
                 )
-                val seedQuery = seedQueries[
-                    (kotlin.math.abs(feedState.sessionSeed) % seedQueries.size).toInt()
-                ]
-                val searchHandler = factory.fromQuery(seedQuery, listOf(defaultFilter), null)
-                val info = withContext(Dispatchers.IO) {
-                    QPlayNetworkRequestGate.withPermit {
-                        SearchInfo.getInfo(selected, searchHandler)
-                    }
+                val sourceResults = coroutineScope {
+                    providers.map { service ->
+                        async(Dispatchers.IO) {
+                            try {
+                                val factory = service.searchQHFactory
+                                    ?: return@async null
+                                val defaultFilter = factory.availableContentFilter
+                                    ?.filterGroups
+                                    ?.firstOrNull { it.filterItems.isNotEmpty() }
+                                    ?.filterItems
+                                    ?.firstOrNull()
+                                    ?: return@async null
+
+                                val query = when (service.serviceId) {
+                                    ServiceList.YouTube.serviceId ->
+                                        seedQueries[
+                                            (kotlin.math.abs(feedState.sessionSeed) % seedQueries.size).toInt()
+                                        ]
+                                    ServiceList.BiliBili.serviceId -> "短视频"
+                                    else -> "short videos"
+                                }
+                                val handler = factory.fromQuery(
+                                    query,
+                                    listOf(defaultFilter),
+                                    null
+                                )
+                                val info = QPlayNetworkRequestGate.withPermit {
+                                    SearchInfo.getInfo(service, handler)
+                                }
+                                val items = freshShorts(
+                                    info.relatedItems
+                                        .filterIsInstance<StreamInfoItem>()
+                                        .filter { it.isShortFormContent() }
+                                        .distinctBy { it.url }
+                                )
+                                LoadedShortsSource(
+                                    pageState = ShortsSourcePageState(
+                                        service = service,
+                                        handler = handler,
+                                        nextPage = info.nextPage
+                                    ),
+                                    items = items
+                                )
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (failure: Throwable) {
+                                Log.w(
+                                    "QPlayShorts",
+                                    "Could not load Shorts from ${service.serviceInfo.name}",
+                                    failure
+                                )
+                                null
+                            }
+                        }
+                    }.awaitAll().filterNotNull()
                 }
-                val shortItems = freshShorts(
-                    info.relatedItems
-                        .filterIsInstance<StreamInfoItem>()
-                        .filter { it.isShortFormContent() }
-                        .distinctBy { it.url }
-                )
+
                 if (generation == feedState.generation.value) {
-                    feedState.handler.value = searchHandler
-                    feedState.nextPage.value = info.nextPage
-                    feedState.items.value = shortItems
-                    feedState.error.value = if (shortItems.isEmpty()) {
-                        "YouTube did not return Shorts in this search page. Try again when the connection is stable."
+                    feedState.providerPages.value = sourceResults.associate {
+                        it.pageState.service.serviceId to it.pageState
+                    }
+                    feedState.handler.value = sourceResults
+                        .firstOrNull { it.pageState.service.serviceId == ServiceList.YouTube.serviceId }
+                        ?.pageState?.handler
+                    feedState.nextPage.value = sourceResults
+                        .firstOrNull { it.pageState.service.serviceId == ServiceList.YouTube.serviceId }
+                        ?.pageState?.nextPage
+                    feedState.tikTokItems.value = tikTokPlayableItems
+                    val mixedItems = mixNativeProviderItems(sourceResults)
+                    feedState.items.value = mixedItems
+                    feedState.error.value = if (mixedItems.isEmpty()) {
+                        "No short-form videos were returned by the enabled native platforms."
                     } else {
                         null
                     }
@@ -3489,7 +3611,7 @@ private fun ShortsPage(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Throwable) {
-                Log.w("QPlayShorts", "Could not load YouTube Shorts", failure)
+                Log.w("QPlayShorts", "Could not load native Shorts providers", failure)
                 if (generation == feedState.generation.value) {
                     feedState.error.value = userFacingError(
                         context, failure, R.string.muzik_search_error
@@ -3505,40 +3627,73 @@ private fun ShortsPage(
     }
 
     fun loadMore() {
-        val selectedHandler = handler ?: return
-        val page = nextPage ?: return
+        val pagesToLoad = providerPages.values.filter { it.nextPage != null }
+        if (pagesToLoad.isEmpty()) return
         if (loadingMore || loading || feedState.activeJob.value?.isActive == true) return
         val generation = feedState.generation.value
         feedState.loadingMore.value = true
         feedState.error.value = null
+        val existingUrls = feedState.items.value.map { it.url }.toSet()
         feedState.activeJob.value = scope.launch {
             try {
-                val more = withContext(Dispatchers.IO) {
-                    QPlayNetworkRequestGate.withPermit {
-                        SearchInfo.getMoreItems(ServiceList.YouTube, selectedHandler, page)
-                    }
-                }
-                val newItems = freshShorts(
-                    more.items
-                        .filterIsInstance<StreamInfoItem>()
-                        .filter { it.isShortFormContent() }
-                        .distinctBy { it.url }
-                        .filter { item ->
-                            feedState.items.value.none { it.url == item.url }
+                val updatedSources = coroutineScope {
+                    pagesToLoad.map { source ->
+                        async(Dispatchers.IO) {
+                            val page = source.nextPage ?: return@async null
+                            try {
+                                val more = QPlayNetworkRequestGate.withPermit {
+                                    SearchInfo.getMoreItems(
+                                        source.service,
+                                        source.handler,
+                                        page
+                                    )
+                                }
+                                val items = freshShorts(
+                                    more.items
+                                        .filterIsInstance<StreamInfoItem>()
+                                        .filter { it.isShortFormContent() }
+                                        .distinctBy { it.url }
+                                        .filter { it.url !in existingUrls }
+                                )
+                                LoadedShortsSource(
+                                    pageState = source.copy(nextPage = more.nextPage),
+                                    items = items
+                                )
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (failure: Throwable) {
+                                Log.w(
+                                    "QPlayShorts",
+                                    "Could not load more Shorts from ${source.service.serviceInfo.name}",
+                                    failure
+                                )
+                                // Keep the old cursor so a later scroll/retry can try again.
+                                LoadedShortsSource(source, emptyList())
+                            }
                         }
-                )
+                    }.awaitAll().filterNotNull()
+                }
+
                 if (generation == feedState.generation.value) {
+                    val updatedPages = feedState.providerPages.value.toMutableMap()
+                    updatedSources.forEach { loaded ->
+                        updatedPages[loaded.pageState.service.serviceId] = loaded.pageState
+                    }
+                    feedState.providerPages.value = updatedPages
+
+                    val newItems = mixNativeProviderItems(updatedSources)
+                        .filter { item -> feedState.items.value.none { it.url == item.url } }
                     feedState.items.value = (feedState.items.value + newItems)
                         .distinctBy { it.url }
-                    feedState.nextPage.value = more.nextPage
-                    if (newItems.isEmpty() && more.nextPage == null) {
+                    val hasMore = updatedPages.values.any { it.nextPage != null }
+                    if (newItems.isEmpty() && !hasMore) {
                         feedState.error.value = "You have reached the end of the available Shorts."
                     }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Throwable) {
-                Log.w("QPlayShorts", "Could not load the next Shorts page", failure)
+                Log.w("QPlayShorts", "Could not load more native Shorts", failure)
                 if (generation == feedState.generation.value) {
                     feedState.error.value = userFacingError(
                         context, failure, R.string.muzik_search_more_error
@@ -3594,7 +3749,7 @@ private fun ShortsPage(
                         QPlayShortsPreloader.preloadNext(scope, context, nextNext, 0.1f)
                     }
                 }
-                if (shorts.size - page <= 5 && nextPage != null) {
+                if (shorts.size - page <= 5 && providerPages.values.any { it.nextPage != null }) {
                     loadMore()
                 }
             }
