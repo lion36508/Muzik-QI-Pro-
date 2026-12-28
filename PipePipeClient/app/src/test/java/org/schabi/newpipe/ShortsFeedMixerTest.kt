@@ -59,8 +59,8 @@ class ShortsFeedMixerTest {
     @Test
     fun emptySourcesReturnAnEmptyFeed() {
         assertTrue(
-            ShortsFeedMixer.mix(
-                listOf(ShortsFeedSource("tiktok", 50, emptyList())),
+            ShortsFeedMixer.mix<String>(
+                listOf(ShortsFeedSource("tiktok", 50, emptyList<String>())),
                 keyOf = { it }
             ).isEmpty()
         )
