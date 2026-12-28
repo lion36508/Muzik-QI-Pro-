@@ -7,7 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.player.helper.CacheFactory
@@ -51,9 +51,10 @@ object QPlayShortsPreloader {
         val appContext = context.applicationContext
         jobs[url] = scope.launch(Dispatchers.IO) {
             try {
+                val serviceId = NewPipe.getServiceByUrl(url).serviceId
                 val info = QPlayNetworkRequestGate.withPermit {
                     ExtractorHelper.getStreamInfo(
-                        ServiceList.YouTube.serviceId, url, false
+                        serviceId, url, false
                     ).blockingGet()
                 }
                 val durationSec = info.duration.coerceIn(5L, 180L)
