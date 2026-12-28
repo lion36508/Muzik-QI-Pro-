@@ -3518,9 +3518,9 @@ private fun ShortsPage(
                         ).apply {
                             setUploaderName(short.creator)
                             setThumbnailUrl(short.thumbnailUrl)
-                            short.durationSeconds?.toLong()
-                                ?.takeIf { it > 0L }
-                                ?.let(::setDuration)
+                            short.durationSeconds
+                                ?.takeIf { it > 0 }
+                                ?.let { seconds -> setDuration(seconds.toLong()) }
                         }
                     }
                 )
