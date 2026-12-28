@@ -55,7 +55,8 @@ class TikTokShortsProvider(
                         creator = candidate.creator,
                         thumbnailUrl = candidate.thumbnailUrl,
                         mediaUri = uri,
-                        requestHeaders = safeHeaders
+                        requestHeaders = safeHeaders,
+                        durationSeconds = candidate.durationSeconds
                     )
                 )
             }
