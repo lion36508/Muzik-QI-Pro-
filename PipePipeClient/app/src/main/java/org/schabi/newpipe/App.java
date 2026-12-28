@@ -105,6 +105,9 @@ public class App extends MultiDexApplication {
             return;
         }
 
+        // Remove credentials saved by the retired, non-functional VPN prototype.
+        clearLegacyVpnData();
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             registerCarConnectionReceiver();
             CarConnection carConnection = new CarConnection(this);
@@ -174,6 +177,28 @@ public class App extends MultiDexApplication {
             prefs.edit().putString(playerClientKey, "visionos").apply();
         }
         NewPipe.setYoutubePlayerClient("visionos");
+    }
+
+    /**
+     * One-time compatibility cleanup for the retired VPN prototype. Older builds
+     * stored an encrypted WireGuard profile in private preferences and its AES
+     * key in Android Keystore. Neither is used by QPlay now, so discard both.
+     */
+    private void clearLegacyVpnData() {
+        getSharedPreferences("qplay_vpn", MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply();
+        try {
+            final java.security.KeyStore keyStore =
+                    java.security.KeyStore.getInstance("AndroidKeyStore");
+            keyStore.load(null);
+            if (keyStore.containsAlias("qplay_vpn_profile_key")) {
+                keyStore.deleteEntry("qplay_vpn_profile_key");
+            }
+        } catch (final Exception exception) {
+            Log.w(TAG, "Could not remove legacy VPN encryption key", exception);
+        }
     }
 
     @Override
