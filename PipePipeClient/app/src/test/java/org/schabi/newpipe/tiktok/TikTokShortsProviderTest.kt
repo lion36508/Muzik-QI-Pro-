@@ -1,6 +1,6 @@
 package org.schabi.newpipe.tiktok
 
-import android.net.Uri
+import java.net.URI
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -28,7 +28,7 @@ class TikTokShortsProviderTest {
                 listOf(candidate)
             },
             streamResolver = TikTokStreamResolver {
-                TikTokResolvedStream(Uri.parse("https://media.example.test/video.mp4"))
+                TikTokResolvedStream(URI("https://media.example.test/video.mp4"))
             }
         )
 
@@ -37,7 +37,7 @@ class TikTokShortsProviderTest {
     }
 
     @Test
-    fun allowedRegionMergesOnlyActuallyResolvedHttpsItems() = runBlocking {
+    fun allowedRegionEmitsOnlyActuallyResolvedHttpsItems() = runBlocking {
         val provider = TikTokShortsProvider(
             availabilityGate = TikTokAvailabilityGate(
                 regionProvider = TikTokNetworkRegionProvider { "SG" },
@@ -46,7 +46,7 @@ class TikTokShortsProviderTest {
             candidateSource = TikTokCandidateSource { listOf(candidate) },
             streamResolver = TikTokStreamResolver {
                 TikTokResolvedStream(
-                    mediaUri = Uri.parse("https://media.example.test/video.mp4"),
+                    mediaUri = URI("https://media.example.test/video.mp4"),
                     requestHeaders = mapOf(
                         "User-Agent" to "QPlay-Test",
                         "X-Unsafe" to "discard"
@@ -86,7 +86,7 @@ class TikTokShortsProviderTest {
             ),
             candidateSource = TikTokCandidateSource { listOf(candidate) },
             streamResolver = TikTokStreamResolver {
-                TikTokResolvedStream(Uri.parse("http://media.example.test/video.mp4"))
+                TikTokResolvedStream(URI("http://media.example.test/video.mp4"))
             }
         )
 
