@@ -3286,8 +3286,9 @@ private fun ServiceCard(
 private fun availableSearchEngines(context: Context): List<StreamingService> {
     val builtInIds = ServiceList.builtIn().map { it.serviceId }.toSet()
     val installedPlugins = PluginManager.getInstalled(context)
-    // Zero-browser rule: no TikTok; Instagram/Facebook are link-only
-    // (no search factory, so they never enter chips/All Mix/search).
+    // TikTok is handled by the separate fail-closed native Shorts provider;
+    // it is not registered as a general search service. Instagram/Facebook
+    // remain link-only (no search factory, so they stay out of All Mix/search).
     val supportedPluginNames = setOf(
         "SoundCloud", "Bandcamp", "PeerTube", "media.ccc.de", "Twitch"
     )
