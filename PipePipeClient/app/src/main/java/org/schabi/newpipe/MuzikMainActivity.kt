@@ -3514,7 +3514,7 @@ private fun ShortsPage(
                             ServiceList.YouTube.serviceId,
                             short.canonicalUrl,
                             short.title,
-                            StreamType.VIDEO
+                            StreamType.VIDEO_STREAM
                         ).apply {
                             setUploaderName(short.creator)
                             setThumbnailUrl(short.thumbnailUrl)
