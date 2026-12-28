@@ -244,6 +244,14 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.plugin.PluginRepository
 import org.schabi.newpipe.player.Player
+import org.schabi.newpipe.extractor.stream.StreamType
+import org.schabi.newpipe.tiktok.AndroidTikTokNetworkRegionProvider
+import org.schabi.newpipe.tiktok.OkHttpTikTokDirectReachabilityProbe
+import org.schabi.newpipe.tiktok.TikTokAvailabilityGate
+import org.schabi.newpipe.tiktok.TikTokPlayableShort
+import org.schabi.newpipe.tiktok.TikTokShortsProvider
+import org.schabi.newpipe.tiktok.TikTokYoutubeDlCandidateSource
+import org.schabi.newpipe.tiktok.YoutubeDlTikTokStreamResolver
 import org.schabi.newpipe.player.PlayerService
 import org.schabi.newpipe.player.helper.ReadOnlyPlayerServiceObserver
 import org.schabi.newpipe.local.history.HistoryRecordManager
@@ -439,6 +447,7 @@ private class HomeScreenState {
 
 private class ShortsFeedState {
     val items = mutableStateOf<List<StreamInfoItem>>(emptyList())
+    val tiktokStreams = mutableStateOf<Map<String, TikTokPlayableShort>>(emptyMap())
     var visitedOnce = false
     var sessionSeed = System.nanoTime()
     val handler = mutableStateOf<SearchQueryHandler?>(null)
@@ -3307,6 +3316,10 @@ private fun ShortsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val tiktokNativePlayer = remember(context) { TikTokNativePlayer(context) }
+    DisposableEffect(tiktokNativePlayer) {
+        onDispose { tiktokNativePlayer.release() }
+    }
     val shortsPreferences = remember(context) {
         PreferenceManager.getDefaultSharedPreferences(context)
     }
@@ -3332,6 +3345,7 @@ private fun ShortsPage(
         return pool.shuffled(kotlin.random.Random(feedState.sessionSeed))
     }
     val shorts by feedState.items
+    val tiktokStreams by feedState.tiktokStreams
     val nextPage by feedState.nextPage
     val loading by feedState.loading
     val loadingMore by feedState.loadingMore
@@ -3434,6 +3448,7 @@ private fun ShortsPage(
         if (refresh) {
             feedState.sessionSeed = System.nanoTime()
             feedState.items.value = emptyList()
+            feedState.tiktokStreams.value = emptyMap()
             feedState.handler.value = null
             feedState.nextPage.value = null
             lastRequestedShortUrl = ""
@@ -3470,18 +3485,60 @@ private fun ShortsPage(
                         SearchInfo.getInfo(selected, searchHandler)
                     }
                 }
-                val shortItems = freshShorts(
+                val youtubeShortItems = freshShorts(
                     info.relatedItems
                         .filterIsInstance<StreamInfoItem>()
                         .filter { it.isShortFormContent() }
                         .distinctBy { it.url }
                 )
+
+                // TikTok is optional: a gate/provider failure must never fail the YouTube feed.
+                val playableTikTok = runCatching {
+                    val tiktokProvider = TikTokShortsProvider(
+                        availabilityGate = TikTokAvailabilityGate(
+                            regionProvider = AndroidTikTokNetworkRegionProvider(context),
+                            reachabilityProbe = OkHttpTikTokDirectReachabilityProbe(context)
+                        ),
+                        candidateSource = TikTokYoutubeDlCandidateSource(context),
+                        streamResolver = YoutubeDlTikTokStreamResolver(context)
+                    )
+                    tiktokProvider.loadPlayableShorts()
+                }.onFailure { failure ->
+                    Log.w("QPlayShorts", "TikTok creator feed is unavailable", failure)
+                }.getOrDefault(emptyList())
+
+                val tiktokStreamMap = playableTikTok.associateBy { it.canonicalUrl }
+                val tiktokStreamItems = freshShorts(
+                    playableTikTok.map { short ->
+                        StreamInfoItem(
+                            ServiceList.YouTube.serviceId,
+                            short.canonicalUrl,
+                            short.title,
+                            StreamType.VIDEO_STREAM
+                        ).apply {
+                            setUploaderName(short.creator)
+                            setThumbnailUrl(short.thumbnailUrl)
+                            short.durationSeconds
+                                ?.takeIf { it > 0 }
+                                ?.let { seconds -> setDuration(seconds.toLong()) }
+                        }
+                    }
+                )
+                val combinedShortItems = buildList {
+                    val count = maxOf(youtubeShortItems.size, tiktokStreamItems.size)
+                    for (index in 0 until count) {
+                        youtubeShortItems.getOrNull(index)?.let(::add)
+                        tiktokStreamItems.getOrNull(index)?.let(::add)
+                    }
+                }.distinctBy { it.url }
+
                 if (generation == feedState.generation.value) {
                     feedState.handler.value = searchHandler
                     feedState.nextPage.value = info.nextPage
-                    feedState.items.value = shortItems
-                    feedState.error.value = if (shortItems.isEmpty()) {
-                        "YouTube did not return Shorts in this search page. Try again when the connection is stable."
+                    feedState.tiktokStreams.value = tiktokStreamMap
+                    feedState.items.value = combinedShortItems
+                    feedState.error.value = if (combinedShortItems.isEmpty()) {
+                        "No Shorts are available from the enabled feeds right now. Try again when the connection is stable."
                     } else {
                         null
                     }
@@ -3577,21 +3634,27 @@ private fun ShortsPage(
                     lastRequestedShortUrl = item.url
                     requestedAtMs = SystemClock.elapsedRealtime()
                     markShortSeen(item.url)
-                    NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
-                    // 100/50/10 preload pipeline: current buffers fully in
-                    // the player, next Short ~50% and next-next ~10% are
-                    // cached ahead; anything farther is cancelled.
-                    val window = listOfNotNull(
-                        shorts.getOrNull(page)?.url,
-                        shorts.getOrNull(page + 1)?.url,
-                        shorts.getOrNull(page + 2)?.url
-                    ).toSet()
-                    QPlayShortsPreloader.retainOnly(window)
-                    shorts.getOrNull(page + 1)?.let { next ->
-                        QPlayShortsPreloader.preloadNext(scope, context, next, 0.5f)
-                    }
-                    shorts.getOrNull(page + 2)?.let { nextNext ->
-                        QPlayShortsPreloader.preloadNext(scope, context, nextNext, 0.1f)
+                    val tiktokShort = tiktokStreams[item.url]
+                    if (tiktokShort != null) {
+                        player?.pause()
+                        tiktokNativePlayer.play(tiktokShort)
+                        QPlayShortsPreloader.retainOnly(emptySet())
+                    } else {
+                        tiktokNativePlayer.stop()
+                        NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                        // Keep the existing YouTube preload pipeline unchanged.
+                        val window = listOfNotNull(
+                            shorts.getOrNull(page)?.url,
+                            shorts.getOrNull(page + 1)?.url,
+                            shorts.getOrNull(page + 2)?.url
+                        ).toSet()
+                        QPlayShortsPreloader.retainOnly(window)
+                        shorts.getOrNull(page + 1)?.let { next ->
+                            QPlayShortsPreloader.preloadNext(scope, context, next, 0.5f)
+                        }
+                        shorts.getOrNull(page + 2)?.let { nextNext ->
+                            QPlayShortsPreloader.preloadNext(scope, context, nextNext, 0.1f)
+                        }
                     }
                 }
                 if (shorts.size - page <= 5 && nextPage != null) {
@@ -3610,11 +3673,12 @@ private fun ShortsPage(
             ) { page ->
                 val item = shorts[page]
                 val tick = playerTick // read: re-check player state on every tick
+                val tiktokShort = tiktokStreams[item.url]
                 // Match by video id, not raw URL: /shorts/<id> vs watch?v=<id>.
-                val matchesPlayer = player != null && runCatching {
+                val matchesPlayer = tiktokShort == null && player != null && runCatching {
                     qplaySameVideo(player.currentStreamInfo.orElse(null)?.url, item.url)
                 }.getOrDefault(false)
-                val gateWaiting = page == pagerState.currentPage
+                val gateWaiting = tiktokShort == null && page == pagerState.currentPage
                     && qplaySameVideo(item.url, lastRequestedShortUrl)
                     && gateOpenForUrl != lastRequestedShortUrl
                 val videoSize = if (matchesPlayer) player?.currentVideoSize else null
@@ -3640,7 +3704,12 @@ private fun ShortsPage(
                             !pagerState.isScrollInProgress,
                         modifier = Modifier.fillMaxSize()
                     )
-                    if (matchesPlayer && player != null) {
+                    if (tiktokShort != null && page == pagerState.currentPage) {
+                        TikTokNativeVideoSurface(
+                            player = tiktokNativePlayer.player,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (matchesPlayer && player != null) {
                         TextureVideoSurface(
                             player = player,
                             aspectRatio = ratio,
@@ -3685,9 +3754,13 @@ private fun ShortsPage(
                                         gateOpenForUrl = ""
                                         videoRestoredForUrl = ""
                                         requestedAtMs = SystemClock.elapsedRealtime()
-                                        NavigationHelper.playOnMainPlayer(
-                                            context, SinglePlayQueue(item), false
-                                        )
+                                        if (tiktokShort != null) {
+                                            tiktokNativePlayer.play(tiktokShort, forceReload = true)
+                                        } else {
+                                            NavigationHelper.playOnMainPlayer(
+                                                context, SinglePlayQueue(item), false
+                                            )
+                                        }
                                     }) { Text("Retry") }
                                 }
                             } else {
@@ -3754,42 +3827,44 @@ private fun ShortsPage(
                         // Share + Save only: no Like/Subscribe (no login).
                         var shortSaved by remember(item.url) { mutableStateOf(false) }
                         var shortSaving by remember(item.url) { mutableStateOf(false) }
-                        LaunchedEffect(item.url) {
-                            shortSaved = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    MuzikPlaylistRepository.isFavorite(context, item)
-                                }.getOrDefault(false)
+                        if (tiktokShort == null) {
+                            LaunchedEffect(item.url) {
+                                shortSaved = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        MuzikPlaylistRepository.isFavorite(context, item)
+                                    }.getOrDefault(false)
+                                }
                             }
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(
-                                onClick = {
-                                    if (!shortSaving) {
-                                        shortSaving = true
-                                        scope.launch {
-                                            shortSaved = withContext(Dispatchers.IO) {
-                                                runCatching {
-                                                    MuzikPlaylistRepository.toggleFavorite(context, item)
-                                                }.getOrDefault(shortSaved)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                IconButton(
+                                    onClick = {
+                                        if (!shortSaving) {
+                                            shortSaving = true
+                                            scope.launch {
+                                                shortSaved = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        MuzikPlaylistRepository.toggleFavorite(context, item)
+                                                    }.getOrDefault(shortSaved)
+                                                }
+                                                shortSaving = false
+                                                Toast.makeText(
+                                                    context,
+                                                    if (shortSaved) "Saved to Library"
+                                                    else "Removed from Library",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
                                             }
-                                            shortSaving = false
-                                            Toast.makeText(
-                                                context,
-                                                if (shortSaved) "Saved to Library"
-                                                else "Removed from Library",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
                                         }
-                                    }
-                                },
-                                enabled = !shortSaving
-                            ) {
-                                Icon(
-                                    if (shortSaved) Icons.Default.Favorite
-                                    else Icons.Default.BookmarkBorder,
-                                    contentDescription = if (shortSaved) "Saved" else "Save Short",
-                                    tint = Color.White, modifier = Modifier.size(27.dp)
-                                )
+                                    },
+                                    enabled = !shortSaving
+                                ) {
+                                    Icon(
+                                        if (shortSaved) Icons.Default.Favorite
+                                        else Icons.Default.BookmarkBorder,
+                                        contentDescription = if (shortSaved) "Saved" else "Save Short",
+                                        tint = Color.White, modifier = Modifier.size(27.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -3832,6 +3907,7 @@ private fun ShortsPage(
                 }
                 Button(onClick = {
                     feedState.items.value = emptyList()
+                    feedState.tiktokStreams.value = emptyMap()
                     feedState.handler.value = null
                     feedState.nextPage.value = null
                     feedState.error.value = null

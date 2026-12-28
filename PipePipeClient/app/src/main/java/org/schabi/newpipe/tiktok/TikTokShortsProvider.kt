@@ -43,7 +43,7 @@ class TikTokShortsProvider(
                             key.equals("Accept-Language", true)
                     }
                     .filterValues { value ->
-                        value.isNotBlank() && '\\r' !in value && '\\n' !in value
+                        value.isNotBlank() && '\r' !in value && '\n' !in value
                     }
 
                 emitted.putIfAbsent(
@@ -55,7 +55,8 @@ class TikTokShortsProvider(
                         creator = candidate.creator,
                         thumbnailUrl = candidate.thumbnailUrl,
                         mediaUri = uri,
-                        requestHeaders = safeHeaders
+                        requestHeaders = safeHeaders,
+                        durationSeconds = candidate.durationSeconds
                     )
                 )
             }
