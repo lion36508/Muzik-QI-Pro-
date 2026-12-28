@@ -180,8 +180,7 @@ class YoutubeDlTikTokStreamResolver(
             val directUrl = info.url?.takeIf(::isHttpsUrl) ?: return@withContext null
             TikTokResolvedStream(
                 mediaUri = URI(directUrl),
-                requestHeaders = info.httpHeaders.orEmpty(),
-                durationSeconds = candidate.durationSeconds
+                requestHeaders = info.httpHeaders.orEmpty()
             )
         }
 
