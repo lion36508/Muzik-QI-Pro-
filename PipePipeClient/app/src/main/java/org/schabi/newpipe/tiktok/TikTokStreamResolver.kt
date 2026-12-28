@@ -1,6 +1,6 @@
 package org.schabi.newpipe.tiktok
 
-import android.net.Uri
+import java.net.URI
 
 /**
  * Metadata-only candidate supplied by an explicitly configured/authorized
@@ -21,7 +21,7 @@ data class TikTokVideoCandidate(
  * No unofficial extractor implementation is bundled in QPlay.
  */
 data class TikTokResolvedStream(
-    val mediaUri: Uri,
+    val mediaUri: URI,
     val requestHeaders: Map<String, String> = emptyMap()
 )
 
@@ -31,7 +31,7 @@ data class TikTokPlayableShort(
     val title: String,
     val creator: String,
     val thumbnailUrl: String?,
-    val mediaUri: Uri,
+    val mediaUri: URI,
     val requestHeaders: Map<String, String>
 )
 
