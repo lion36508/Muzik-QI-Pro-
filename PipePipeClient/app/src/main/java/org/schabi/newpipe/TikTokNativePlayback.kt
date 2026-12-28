@@ -83,7 +83,6 @@ fun TikTokNativeVideoSurface(
                 this.player = player
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setUseTextureView(true)
                 setShutterBackgroundColor(AndroidColor.BLACK)
                 setKeepContentOnPlayerReset(true)
             }
