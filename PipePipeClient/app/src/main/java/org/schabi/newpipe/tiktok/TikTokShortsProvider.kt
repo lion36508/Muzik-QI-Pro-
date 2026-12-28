@@ -43,7 +43,7 @@ class TikTokShortsProvider(
                             key.equals("Accept-Language", true)
                     }
                     .filterValues { value ->
-                        value.isNotBlank() && '\\r' !in value && '\\n' !in value
+                value.isNotBlank() && value.none { it.code == 10 || it.code == 13 }
                     }
 
                 emitted.putIfAbsent(
