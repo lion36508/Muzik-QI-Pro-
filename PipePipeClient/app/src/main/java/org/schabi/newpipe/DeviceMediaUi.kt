@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -79,6 +80,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -204,7 +207,7 @@ fun DeviceMediaSectionPage(
                 folders.forEach { (folder, count) ->
                     FilterChip(selected = folderFilter == folder,
                         onClick = { folderFilter = if (folderFilter == folder) null else folder },
-                        label = { Text("$folder ($count)") })
+                        label = { Text("$folder ($count)", maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 }
             }
         }
@@ -280,6 +283,22 @@ fun DeviceMediaSectionPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        } else if (visibleRows.isEmpty() && !loading) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.secondary)
+                Text("No matches", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "Nothing here matches your search or folder filter.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = { query = ""; folderFilter = null }) {
+                    Text("Clear search & filters")
+                }
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -298,7 +317,9 @@ fun DeviceMediaSectionPage(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Box(
-                                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(14.dp))
+                                modifier = (if (item.isVideo) Modifier.size(width = 96.dp, height = 54.dp)
+                                            else Modifier.size(58.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(Brush.linearGradient(listOf(Color(0xFFD1FAE5), Color(0xFFDCEBFF)))),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -307,13 +328,25 @@ fun DeviceMediaSectionPage(
                                     if (item.isVideo) Icons.Default.VideoLibrary else Icons.Default.MusicNote,
                                     contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp)
                                 )
+                                if (item.isVideo && item.durationMs > 0L) {
+                                    Text(
+                                        formatDeviceTime(item.durationMs),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.align(Alignment.BottomEnd)
+                                            .padding(4.dp)
+                                            .background(Color(0xB0000000), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(item.folder + " · " + item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                Text(item.folder + " · " + item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     listOf(
-                                        if (item.durationMs > 0L) formatDeviceTime(item.durationMs) else null,
+                                        if (!item.isVideo && item.durationMs > 0L) formatDeviceTime(item.durationMs) else null,
                                         formatDeviceBytes(item.sizeBytes)
                                     ).filterNotNull().joinToString(" · "),
                                     color = MaterialTheme.colorScheme.secondary,
@@ -409,6 +442,11 @@ fun LocalDeviceMediaPlayerPage(
         speed = speeds[(speeds.indexOf(speed) + 1).mod(speeds.size)]
         exoPlayer.playbackParameters = PlaybackParameters(speed)
         resumePrefs.edit().putFloat("qplay_local_speed", speed).apply()
+    }
+    val resizeLabel = when (resizeMode) {
+        AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Fill"
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Zoom"
+        else -> "Fit"
     }
     fun cycleResize() {
         resizeMode = when (resizeMode) {
@@ -508,6 +546,13 @@ fun LocalDeviceMediaPlayerPage(
         }
     }
 
+    LaunchedEffect(gestureLabel) {
+        if (gestureLabel != null) {
+            delay(1_200)
+            gestureLabel = null
+        }
+    }
+
     LaunchedEffect(isVideo, isPlaying, controlsVisible) {
         if (isVideo && isPlaying && controlsVisible) {
             delay(2_800)
@@ -544,9 +589,14 @@ fun LocalDeviceMediaPlayerPage(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Library")
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    if (playlist.isNotEmpty() && playlistIndex in playlist.indices) {
+                        Text(
+                            "${playlistIndex + 1} of ${playlist.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 IconButton(onClick = { onFullscreenChange(true); controlsVisible = true }, enabled = isVideo) {
                     Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen")
@@ -654,8 +704,9 @@ fun LocalDeviceMediaPlayerPage(
                     Text("Unlock", color = Color.White,
                         modifier = Modifier.align(Alignment.TopEnd)
                             .background(Color(0x99000000), RoundedCornerShape(10.dp))
+                            .semantics(mergeDescendants = true) { contentDescription = "Unlock screen controls" }
                             .clickable { screenLocked = false; controlsVisible = true }
-                            .padding(horizontal = 12.dp, vertical = 8.dp))
+                            .padding(horizontal = 16.dp, vertical = 14.dp))
                 }
                 if (controlsVisible && isFullscreen && !screenLocked) {
                     Column(
@@ -682,7 +733,9 @@ fun LocalDeviceMediaPlayerPage(
                             Text(
                                 "Hide",
                                 color = Color.White,
-                                modifier = Modifier.clickable { controlsVisible = false }.padding(12.dp)
+                                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "Hide controls" }
+                                    .clickable { controlsVisible = false }
+                                    .padding(horizontal = 14.dp, vertical = 14.dp)
                             )
                         }
                         Spacer(Modifier.weight(1f))
@@ -703,9 +756,9 @@ fun LocalDeviceMediaPlayerPage(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    QPlayGlassChip(speed.qplaySpeedLabel()) { cycleSpeed() }
-                                    QPlayGlassChip("Fit") { cycleResize() }
-                                    QPlayGlassChip(if (subtitlesOn) "CC" else "cc", active = subtitlesOn) { toggleSubtitles() }
+                                    QPlayGlassChip(speed.qplaySpeedLabel(), contentDescription = "Playback speed ${speed.qplaySpeedLabel()}, tap to change") { cycleSpeed() }
+                                    QPlayGlassChip(resizeLabel, contentDescription = "Resize mode $resizeLabel, tap to change") { cycleResize() }
+                                    QPlayGlassChip(if (subtitlesOn) "CC" else "cc", active = subtitlesOn, contentDescription = if (subtitlesOn) "Subtitles on, tap to turn off" else "Subtitles off, tap to turn on") { toggleSubtitles() }
                                 }
                                 QPlayTransportRow(
                                     isPlaying = isPlaying,
@@ -713,7 +766,7 @@ fun LocalDeviceMediaPlayerPage(
                                     onPlayPause = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
                                     onFastForward = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }
                                 )
-                                QPlayGlassChip("Lock") {
+                                QPlayGlassChip("Lock", contentDescription = "Lock screen controls") {
                                     screenLocked = true; controlsVisible = false
                                 }
                             }
@@ -734,7 +787,7 @@ fun LocalDeviceMediaPlayerPage(
 
         if (!isVideo || !isFullscreen) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (subtitle.isNotBlank()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             scrubbing?.let { fraction ->
                 Text(
                     "Seek to " + formatDeviceTime((fraction * totalDuration).toLong()),
@@ -755,29 +808,88 @@ fun LocalDeviceMediaPlayerPage(
                     QPlayTimeRow(currentPosition, totalDuration)
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) }, modifier = Modifier.size(56.dp)) { Text("−10") }
+            // Transport row: only the five playback controls, centred and
+            // always fully visible (the old single row of ten 56dp buttons
+            // overflowed a phone-width screen and clipped DJ/PiP/speed/CC).
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) },
+                    modifier = Modifier.size(52.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = "Back 10 seconds" }
+                ) { Text("−10") }
+                IconButton(
+                    onClick = { playPrevious() },
+                    enabled = playlistIndex > 0,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous")
+                }
                 androidx.compose.material3.FilledIconButton(
                     onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
                     modifier = Modifier.size(64.dp)
                 ) {
                     Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (isPlaying) "Pause" else "Play", modifier = Modifier.size(32.dp))
                 }
-                IconButton(onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) }, modifier = Modifier.size(56.dp)) { Text("+10") }
-                IconButton(onClick = { playPrevious() }, enabled = playlistIndex > 0) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = "Previous")
-                }
-                IconButton(onClick = { playNext() }, enabled = playlistIndex in 0 until playlist.lastIndex) {
+                IconButton(
+                    onClick = { playNext() },
+                    enabled = playlistIndex in 0 until playlist.lastIndex,
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Next")
                 }
-                IconButton(onClick = { showDj = true }, modifier = Modifier.size(56.dp)) { Text("DJ") }
-                if (isVideo) IconButton(onClick = { enterPip() }, modifier = Modifier.size(56.dp)) { Text("PiP") }
-                IconButton(onClick = { cycleSpeed() }, modifier = Modifier.size(56.dp)) { Text("${speed}x") }
+                IconButton(
+                    onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 10_000L) },
+                    modifier = Modifier.size(52.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = "Forward 10 seconds" }
+                ) { Text("+10") }
+            }
+            // Secondary row: DJ first, then PiP/speed/resize/CC. Scrollable
+            // so every control stays reachable on narrow screens.
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { showDj = true },
+                    modifier = Modifier.height(48.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = "Open DJ equalizer" }
+                ) { Text("DJ") }
                 if (isVideo) {
-                    IconButton(onClick = { cycleResize() }, modifier = Modifier.size(56.dp)) { Text("Fit") }
-                    IconButton(onClick = { toggleSubtitles() }, modifier = Modifier.size(56.dp)) {
-                        Text(if (subtitlesOn) "CC" else "cc")
-                    }
+                    OutlinedButton(
+                        onClick = { enterPip() },
+                        modifier = Modifier.height(48.dp)
+                            .semantics(mergeDescendants = true) { contentDescription = "Picture in picture" }
+                    ) { Text("PiP") }
+                }
+                OutlinedButton(
+                    onClick = { cycleSpeed() },
+                    modifier = Modifier.height(48.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = "Playback speed ${speed.qplaySpeedLabel()}, tap to change" }
+                ) { Text(speed.qplaySpeedLabel()) }
+                if (isVideo) {
+                    OutlinedButton(
+                        onClick = { cycleResize() },
+                        modifier = Modifier.height(48.dp)
+                            .semantics(mergeDescendants = true) { contentDescription = "Resize mode $resizeLabel, tap to change" }
+                    ) { Text(resizeLabel) }
+                    FilterChip(
+                        selected = subtitlesOn,
+                        onClick = { toggleSubtitles() },
+                        label = { Text(if (subtitlesOn) "CC" else "cc") },
+                        modifier = Modifier.height(48.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = if (subtitlesOn)
+                                    "Subtitles on, tap to turn off"
+                                else "Subtitles off, tap to turn on"
+                            }
+                    )
                 }
             }
             if (playbackError != null) {

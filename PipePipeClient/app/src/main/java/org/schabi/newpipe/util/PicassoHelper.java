@@ -116,6 +116,16 @@ public final class PicassoHelper {
      * ({@link StreamingService#getImageRequestHeaders(String)}). Image urls are persisted as
      * plain strings, so the owner is looked up per request instead of being remembered.
      */
+    /**
+     * The service image-header interceptor, shared with the Compose Coil
+     * loader (which previously used a raw OkHttp client with no header
+     * logic, so hotlink-protected thumbnails such as AcFun's stayed
+     * blank in Compose while legacy Picasso screens worked).
+     */
+    public static Interceptor serviceImageHeadersInterceptor() {
+        return PicassoHelper::addServiceImageHeaders;
+    }
+
     private static Response addServiceImageHeaders(final Interceptor.Chain chain)
             throws IOException {
         final Request request = chain.request();

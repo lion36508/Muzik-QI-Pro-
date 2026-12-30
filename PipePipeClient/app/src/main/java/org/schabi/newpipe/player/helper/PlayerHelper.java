@@ -432,7 +432,11 @@ public final class PlayerHelper {
     }
 
     public static long getPreferredCacheSize() {
-        return 64 * 1024 * 1024L;
+        // Shorts preload (next 90% + next+1 50%, up to ~16MB per video)
+        // plus normal playback caching: 64MB evicted preloaded Shorts
+        // before they were swiped to. 192MB in externalCacheDir (the OS
+        // can still reclaim it under storage pressure).
+        return 192 * 1024 * 1024L;
     }
 
     public static long getPreferredFileSize() {

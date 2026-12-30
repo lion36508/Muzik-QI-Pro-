@@ -5,6 +5,7 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.exoplayer2.DefaultLoadControl
 import com.google.android.exoplayer2.ExoPlayer
 import com.google.android.exoplayer2.MediaItem
 import com.google.android.exoplayer2.Player
@@ -12,6 +13,7 @@ import com.google.android.exoplayer2.source.ProgressiveMediaSource
 import com.google.android.exoplayer2.ui.AspectRatioFrameLayout
 import com.google.android.exoplayer2.ui.PlayerView
 import okhttp3.OkHttpClient
+import org.schabi.newpipe.player.helper.CacheFactory
 import org.schabi.newpipe.tiktok.TikTokHeaderAwareDataSourceFactory
 import org.schabi.newpipe.tiktok.TikTokPlayableShort
 import java.util.concurrent.TimeUnit
@@ -21,6 +23,7 @@ import java.util.concurrent.TimeUnit
  * NewPipe PlayerService pipeline remains the owner of YouTube/Bilibili media.
  */
 class TikTokNativePlayer(context: Context) {
+    private val appContext = context.applicationContext
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -28,6 +31,13 @@ class TikTokNativePlayer(context: Context) {
         .build()
 
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+        // Shorts are <=180s: buffer the whole clip when the network
+        // allows instead of stopping at the 50s default.
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(30_000, 180_000, 1_000, 2_000)
+                .build()
+        )
         .build()
         .apply {
             repeatMode = Player.REPEAT_MODE_ONE
@@ -44,12 +54,24 @@ class TikTokNativePlayer(context: Context) {
         }
 
         currentUrl = short.canonicalUrl
-        val dataSourceFactory = TikTokHeaderAwareDataSourceFactory.create(
-            httpClient,
-            short.requestHeaders
+        // Same shared SimpleCache as the main player, keyed by the
+        // canonical page URL (the resolved CDN URL rotates): preloaded
+        // TikTok bytes (QPlayShortsPreloader) are read back here, and
+        // replaying a Short comes from disk.
+        val dataSourceFactory = CacheFactory(
+            appContext,
+            null,
+            TikTokHeaderAwareDataSourceFactory.create(
+                httpClient,
+                short.requestHeaders
+            )
         )
+        val mediaItem = MediaItem.Builder()
+            .setUri(short.mediaUri.toString())
+            .setCustomCacheKey(short.canonicalUrl)
+            .build()
         val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
-            .createMediaSource(MediaItem.fromUri(short.mediaUri.toString()))
+            .createMediaSource(mediaItem)
 
         player.setMediaSource(mediaSource)
         player.prepare()
@@ -71,6 +93,13 @@ class TikTokNativePlayer(context: Context) {
     }
 }
 
+/**
+ * TikTok surface, same treatment as the main Shorts surface: the video
+ * always keeps its correct aspect ratio (FIT — never stretched, never
+ * cropped). Empty space around it shows the blurred ambient backdrop
+ * the caller draws behind this surface, and the shutter is transparent
+ * so loading/reset shows that backdrop instead of a black void.
+ */
 @Composable
 fun TikTokNativeVideoSurface(
     player: ExoPlayer,
@@ -83,7 +112,8 @@ fun TikTokNativeVideoSurface(
                 this.player = player
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShutterBackgroundColor(AndroidColor.BLACK)
+                setShutterBackgroundColor(AndroidColor.TRANSPARENT)
+                setBackgroundColor(AndroidColor.TRANSPARENT)
                 setKeepContentOnPlayerReset(true)
             }
         },

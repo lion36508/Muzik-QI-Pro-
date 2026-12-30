@@ -1,6 +1,8 @@
 package org.schabi.newpipe.dj
 
+import android.os.SystemClock
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.sin
@@ -13,19 +15,35 @@ import kotlin.math.sqrt
  * Audio thread writes mono samples into a ring buffer; UI thread calls
  * [computeBars] at ~30 fps. FFT is 2048-point iterative Cooley-Tukey with a
  * Hann window; buffers are preallocated, computeBars allocates nothing.
+ *
+ * Honesty rules (2026-12-31, "volume 0 par bhi bars nach rahe hain"): bars
+ * come ONLY from PCM written here. No fresh PCM (paused/stopped/buffering),
+ * a stale tap, or a silent window (< -60 dBFS peak) decays the bars to
+ * exact zero — there is no demo/idle animation anywhere in this path.
+ * System-volume scaling lives in DjDspController.fillSpectrumBars, since
+ * this tap sits before the device volume stage.
  */
 class DjSpectrumAnalyzer {
 
     companion object {
         const val FFT_SIZE = 2048
         const val BAR_COUNT = 36
+        // No PCM for this long => stream is paused/stopped/stalled: flat.
+        // Generous vs. normal sink burst gaps, short vs. human perception.
+        private const val STALE_AFTER_MS = 350L
+        // Window peak below this (-60 dBFS) is silence, not a quiet bar.
+        private const val SILENCE_PEAK = 0.001f
     }
 
     @Volatile var sampleRate: Int = 48000
 
     private val ring = FloatArray(FFT_SIZE)
     @Volatile private var writeIndex = 0
-    private var lastComputeWriteIndex = -1
+    // Monotonic sample count + wall time of the last PCM block. writeIndex
+    // alone wraps every 2048 samples (~43 ms), so it cannot prove freshness.
+    @Volatile private var totalWritten = 0L
+    @Volatile private var lastWriteMs = 0L
+    private var lastComputeTotal = -1L
 
     private val real = FloatArray(FFT_SIZE)
     private val imag = FloatArray(FFT_SIZE)
@@ -36,6 +54,32 @@ class DjSpectrumAnalyzer {
     fun write(sample: Float) {
         ring[writeIndex] = sample
         writeIndex = (writeIndex + 1) and (FFT_SIZE - 1)
+        val total = ++totalWritten
+        // Timestamp at most every 512 samples (~94x/sec at 48 kHz): the
+        // audio thread never pays a clock call per sample.
+        if ((total and 511L) == 0L || lastWriteMs == 0L) {
+            lastWriteMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /**
+     * Drop every buffered sample (seek/track change/flush/new stream) so
+     * the FFT can never replay the previous track's tail as if it were
+     * live. Bars then decay to zero until fresh PCM refills the ring.
+     */
+    fun clear() {
+        ring.fill(0f)
+        writeIndex = 0
+        totalWritten = 0L
+        lastWriteMs = 0L
+        lastComputeTotal = -1L
+    }
+
+    private fun decayToZero(bars: FloatArray, factor: Float) {
+        for (i in bars.indices) {
+            val next = bars[i] * factor
+            bars[i] = if (next < 0.01f) 0f else next
+        }
     }
 
     /**
@@ -44,17 +88,39 @@ class DjSpectrumAnalyzer {
      * Call only while the spectrum is on screen; otherwise zero cost.
      */
     fun computeBars(bars: FloatArray) {
-        // Paused/stalled stream: no new internal PCM, bars fall to rest
-        // instead of freezing on the last frame.
-        if (writeIndex == lastComputeWriteIndex) {
-            for (i in bars.indices) bars[i] *= 0.78f
+        val total = totalWritten
+        val lastWrite = lastWriteMs
+        // Paused/stopped/stalled stream: no fresh internal PCM, bars fall
+        // to exact zero instead of freezing or animating on their own.
+        // The timestamp check also catches "muted while playing, paused,
+        // then unmuted": the ring still holds loud samples, but they are
+        // old, so they must not resurrect as a live spectrum.
+        if (total == 0L || lastWrite == 0L ||
+            SystemClock.elapsedRealtime() - lastWrite > STALE_AFTER_MS
+        ) {
+            decayToZero(bars, 0.55f)
             return
         }
-        lastComputeWriteIndex = writeIndex
+        if (total == lastComputeTotal) {
+            // Fresh stream, just no new block since the last UI frame
+            // (sink feeds in bursts): ease down gently, no flicker.
+            decayToZero(bars, 0.85f)
+            return
+        }
+        lastComputeTotal = total
         val start = writeIndex
+        var windowPeak = 0f
         for (i in 0 until FFT_SIZE) {
-            real[i] = ring[(start + i) and (FFT_SIZE - 1)] * window[i]
+            val sample = ring[(start + i) and (FFT_SIZE - 1)]
+            val magnitude = abs(sample)
+            if (magnitude > windowPeak) windowPeak = magnitude
+            real[i] = sample * window[i]
             imag[i] = 0f
+        }
+        // Silent passage: flat, and skip the FFT entirely.
+        if (windowPeak < SILENCE_PEAK) {
+            decayToZero(bars, 0.55f)
+            return
         }
         fft(real, imag)
         val binHz = sampleRate.toFloat() / FFT_SIZE
@@ -76,7 +142,11 @@ class DjSpectrumAnalyzer {
             // Normalise: Hann-windowed full-scale sine peaks near FFT_SIZE/4.
             val db = 20f * log10((peak / (FFT_SIZE / 4f)).coerceAtLeast(1e-6f))
             val level = ((db + 60f) / 60f).coerceIn(0f, 1f)
-            bars[bar] = if (level > bars[bar]) level else bars[bar] * 0.78f
+            // Fast attack, slow release TOWARD the real level. The old
+            // release decayed below the level and bounced back up next
+            // frame — motion the audio never made.
+            val released = bars[bar] * 0.78f
+            bars[bar] = if (level > released) level else released
         }
     }
 

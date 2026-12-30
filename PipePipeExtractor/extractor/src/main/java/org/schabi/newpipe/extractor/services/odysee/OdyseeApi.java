@@ -220,6 +220,21 @@ public final class OdyseeApi {
         if (value == null) {
             return null;
         }
+        // Paid / download-disabled claims can never play here; filtering
+        // them out of feed/search/Shorts lists stops the player from
+        // erroring (and toasting) on items that were doomed at listing
+        // time. Same fields OdyseeStreamExtractor checks at play time.
+        if (HubJson.obj(value, "fee") != null) {
+            return null;
+        }
+        final JsonArray tags = HubJson.arr(value, "tags");
+        if (tags != null) {
+            for (int i = 0; i < tags.size() && i < 200; i++) {
+                if ("c:disable-download".equals(HubJson.strAt(tags, i))) {
+                    return null;
+                }
+            }
+        }
         final String url = watchUrl(claim);
         final String title = HubJson.str(value, "title");
         if (url == null || title == null) {

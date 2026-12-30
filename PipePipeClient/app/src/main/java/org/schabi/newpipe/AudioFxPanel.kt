@@ -192,12 +192,16 @@ fun AudioFxPanel(
     val managedBoostPercent = org.schabi.newpipe.dj.DjSmartManager.managedBoostPercent(
         boostPercent, stackedPeakDb, smartEnabled
     )
-    // Loudness-first (2026-12-28): Smart never pulls boost down; effective
-    // is requested minus only partial headroom, shown honestly to the user.
-    val effectiveBoostPercent = org.schabi.newpipe.dj.DjSmartManager
-        .effectiveBoostPercent(managedBoostPercent, stackedPeakDb)
-    val effectiveBoostDb = org.schabi.newpipe.dj.DjSmartManager
-        .outputGainDb(managedBoostPercent, stackedPeakDb)
+    // Gain staging (2026-12-31): effective is boost minus auto-headroom
+    // plus capped makeup (DjGainStaging, same maths the processor runs),
+    // so the readout matches the sound and moves continuously with the
+    // bass/treble/boost controls instead of dipping at boost 100%.
+    val maxBandGainDb = effectiveGainsDb.maxOrNull() ?: 0f
+    val widenNow = 1f + spaceStrength / 100f * 0.35f
+    val effectiveBoostPercent = org.schabi.newpipe.dj.DjGainStaging
+        .effectiveBoostPercent(managedBoostPercent, stackedPeakDb, maxBandGainDb, widenNow)
+    val effectiveBoostDb = org.schabi.newpipe.dj.DjGainStaging
+        .broadbandGainDb(managedBoostPercent, stackedPeakDb, maxBandGainDb, widenNow)
     val dspLabel = when {
         !masterEnabled -> "BYPASS"
         hasEffect -> "DSP ON"
@@ -1350,12 +1354,16 @@ private fun formatFrequency(hz: Int): String =
     else "$hz Hz"
 
 /**
- * Spectrum from the PCM flowing through the own DSP processor (post-EQ tap).
- * No Visualizer API, no RECORD_AUDIO permission. FFT runs only while this
- * composable is on screen (~30 fps); leaving the panel stops tap + FFT.
+ * Spectrum from the PCM flowing through the own DSP processor (post-EQ tap),
+ * scaled by the system media volume: the tap sits before the device volume
+ * stage, so unscaled bars danced at full height at volume 0. No Visualizer
+ * API, no RECORD_AUDIO permission, no idle/demo animation — paused, silent,
+ * muted or no live player means flat. FFT runs only while this composable
+ * is on screen (~30 fps); leaving the panel stops tap + FFT.
  */
 @Composable
 private fun PcmSpectrumVisualizer() {
+    val context = LocalContext.current
     val bars = remember { FloatArray(org.schabi.newpipe.dj.DjSpectrumAnalyzer.BAR_COUNT) }
     var spectrumFrame by remember { mutableStateOf(0) }
     DisposableEffect(Unit) {
@@ -1365,9 +1373,19 @@ private fun PcmSpectrumVisualizer() {
         }
     }
     LaunchedEffect(Unit) {
+        var volumeFraction = 0f
+        var frame = 0
         while (true) {
-            org.schabi.newpipe.dj.DjDspController.processor?.spectrum?.computeBars(bars)
+            // Re-read the system volume ~7x/sec: volume-key changes (incl.
+            // hitting 0 / mute) flatten the bars within ~150 ms without a
+            // binder call on every frame.
+            if (frame % 4 == 0) {
+                volumeFraction =
+                    org.schabi.newpipe.dj.DjDspController.systemVolumeFraction(context)
+            }
+            org.schabi.newpipe.dj.DjDspController.fillSpectrumBars(bars, volumeFraction)
             spectrumFrame++
+            frame++
             kotlinx.coroutines.delay(33)
         }
     }
