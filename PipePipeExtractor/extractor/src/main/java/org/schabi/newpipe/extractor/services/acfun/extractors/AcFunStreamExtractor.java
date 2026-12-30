@@ -65,7 +65,7 @@ public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
                 ? "" : response.responseBody();
 
         title = PublicPage.meta(body, "og:title");
-        thumbnailUrl = nullToEmpty(PublicPage.meta(body, "og:image"));
+        thumbnailUrl = nullToEmpty(AcFunApi.normalizeCover(PublicPage.meta(body, "og:image")));
         description = nullToEmpty(PublicPage.meta(body, "og:description"));
 
         final JsonObject videoInfo = parseVideoInfo(body);
@@ -110,7 +110,8 @@ public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
         if (name != null) {
             title = AcFunApi.stripTags(name);
         }
-        final String cover = AcFunApi.firstStr(videoInfo, "coverUrl", "cover");
+        final String cover = AcFunApi.normalizeCover(
+                AcFunApi.firstStr(videoInfo, "coverUrl", "cover", "coverImage"));
         if (cover != null) {
             thumbnailUrl = cover;
         }
