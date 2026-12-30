@@ -85,6 +85,10 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     private String mwebHlsManifestUrl = EMPTY_STRING;
     @Nullable
     private ExtractionException primaryPlayerError;
+    // True when configuredStreamingData came from the ANDROID/TVHTML5 fallback chain rather
+    // than the configured primary client. Fallback data must also yield its muxed "formats"
+    // (ANDROID often returns little else) and must never be treated as MWEB SABR data.
+    private boolean configuredDataFromFallback;
     @Nullable
     private JsonArray androidReelFormats;
     @Nullable
@@ -836,6 +840,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             // needs its finite HLS manifest (which can contain thousands of segments) or the
             // OTF DASH fallback. Active livestreams keep their existing path.
             final boolean useSabr = "mweb".equals(selectedClient)
+                    && !configuredDataFromFallback
                     && streamType != StreamType.LIVE_STREAM
                     && hasSabrStreamingUrl();
             if (useSabr) {
@@ -855,10 +860,15 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         if (extractionError != null || hasNoExtractedStreams()) {
             try {
                 if (androidReelFormats != null) {
+                    logFallback(videoId, "extracting Android Reel muxed formats, count="
+                            + androidReelFormats.size());
                     extractAndroidReelMuxedFormats(videoId);
+                    logFallback(videoId, "Android Reel extraction yielded videoStreams="
+                            + cachedVideoStreams.size());
                 }
-            } catch (final Exception ignored) {
-                // Reel errors do not affect the result; only extracted streams do.
+            } catch (final Exception e) {
+                // Reel errors do not replace the primary result, but must not be silent.
+                logFallback(videoId, "Android Reel extraction failed: " + e);
             }
         }
         if (hasNoExtractedStreams()) {
@@ -877,24 +887,146 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 && getHlsManifestUrlFromStreamingData().isEmpty();
     }
 
-    private void resolvePrimaryPlayerErrorWithAndroidReel(@Nonnull final String videoId)
-            throws IOException, ExtractionException {
+    /**
+     * Last-resort Reel resolution, after the ANDROID/TVHTML5 player fallback chain has failed
+     * (or was not eligible). Returns whether Reel muxed streams resolved the primary error;
+     * the caller rethrows {@link #primaryPlayerError} (with its real reason) when it did not.
+     * The Reel request is fetched here when it was not already harvested in parallel
+     * (only the VISIONOS primary harvests it up front).
+     */
+    private boolean tryResolvePrimaryPlayerErrorWithAndroidReel(
+            @Nonnull final String videoId,
+            @Nonnull final Localization localization,
+            @Nonnull final ContentCountry contentCountry) {
         if (primaryPlayerError == null) {
-            return;
+            return false;
         }
-
+        if (androidReelFormats == null) {
+            try {
+                logFallback(videoId, "fetching Android Reel formats as last resort");
+                final CancellableCall reelCall = fetchAndroidReelMuxedFormats(
+                        contentCountry, localization, videoId);
+                if (!awaitFallbackCall(reelCall)) {
+                    logFallback(videoId, "Android Reel request timed out");
+                }
+            } catch (final Exception e) {
+                logFallback(videoId, "Android Reel request failed: " + e);
+            }
+        }
         cachedAudioStreams = new ArrayList<>();
         cachedVideoStreams = new ArrayList<>();
         cachedVideoOnlyStreams = new ArrayList<>();
         try {
             extractAndroidReelMuxedFormats(videoId);
-        } catch (final Exception ignored) {
-            // Reel errors do not replace or decorate the primary player error.
+        } catch (final Exception e) {
+            // Reel errors do not replace the primary player error, but must not be silent.
+            logFallback(videoId, "Android Reel extraction failed: " + e);
         }
         if (cachedVideoStreams.isEmpty()) {
-            throw primaryPlayerError;
+            logFallback(videoId, "Android Reel yielded no streams; primary error stands: "
+                    + primaryPlayerError);
+            return false;
         }
+        logFallback(videoId, "Android Reel resolved primary error with videoStreams="
+                + cachedVideoStreams.size());
         streamsCached = true;
+        return true;
+    }
+
+    // Extractor is pure Java (no android.util.Log); System.out reaches logcat on Android,
+    // matching the existing YT_PERF diagnostics.
+    private static void logFallback(@Nonnull final String videoId,
+                                    @Nonnull final String message) {
+        System.out.println("YT_FALLBACK videoId=" + videoId + " " + message);
+    }
+
+    private static void logPlayability(@Nonnull final String client,
+                                       @Nullable final String videoId,
+                                       @Nullable final JsonObject playabilityStatus) {
+        if (playabilityStatus == null) {
+            System.out.println("YT_PLAYABILITY client=" + client + " videoId=" + videoId
+                    + " status=null");
+            return;
+        }
+        System.out.println("YT_PLAYABILITY client=" + client + " videoId=" + videoId
+                + " status=" + playabilityStatus.getString("status")
+                + " reason=" + playabilityStatus.getString("reason")
+                + " subreason=" + getPlayabilitySubreason(playabilityStatus));
+    }
+
+    @Nullable
+    private static String getPlayabilitySubreason(
+            @Nonnull final JsonObject playabilityStatus) {
+        final JsonObject errorScreen = playabilityStatus.getObject("errorScreen");
+        final JsonObject renderer = errorScreen == null ? null
+                : errorScreen.getObject("playerErrorMessageRenderer");
+        if (renderer == null) {
+            return null;
+        }
+        try {
+            return getTextFromObject(renderer.getObject("subreason"));
+        } catch (final ParsingException e) {
+            return null;
+        }
+    }
+
+    @Nonnull
+    private static String playabilityMessage(@Nullable final String reason,
+                                             @Nullable final String subreason,
+                                             @Nonnull final String fallback) {
+        final boolean hasReason = !isNullOrEmpty(reason);
+        final boolean hasSubreason = !isNullOrEmpty(subreason)
+                && !subreason.equals(reason);
+        if (hasReason && hasSubreason) {
+            return reason + " - " + subreason;
+        }
+        if (hasSubreason) {
+            return subreason;
+        }
+        return hasReason ? reason : fallback;
+    }
+
+    /**
+     * Whether another anonymous client could plausibly play what the primary could not:
+     * UNPLAYABLE / not-available (incl. made-for-kids and geo misclassification), age and
+     * login gates, sign-in-to-confirm bot checks and unclassified playability failures.
+     * Paid/members-only, private, premiere/not-yet-live, terminated and CAPTCHA failures
+     * would only repeat on the next client, so they are not retried.
+     */
+    private static boolean isFallbackEligible(@Nullable final Throwable error) {
+        if (error == null
+                || error instanceof PaidContentException
+                || error instanceof PrivateContentException
+                || error instanceof LiveNotStartException
+                || error instanceof VideoNotReleaseException
+                || error instanceof AccountTerminatedException) {
+            return false;
+        }
+        return error instanceof ContentNotAvailableException
+                || error instanceof AgeRestrictedContentException
+                || error instanceof GeographicRestrictionException
+                || error instanceof NeedLoginException
+                || error instanceof AntiBotLoginRequiredException
+                || error.getClass() == ExtractionException.class;
+    }
+
+    /**
+     * The parallel WEB request reports the same playability failure as the primary client
+     * (age gate, sign-in-to-confirm, ...). Once a fallback/Reel actually yields streams,
+     * those duplicate errors must not kill playback; unrelated errors (next response,
+     * network) are kept.
+     */
+    private void discardWebPlayabilityErrors(@Nonnull final String videoId) {
+        synchronized (errors) {
+            final int before = errors.size();
+            errors.removeIf(error -> error instanceof AntiBotException
+                    || error instanceof ContentNotAvailableException
+                    || error instanceof AccessRestrictedException);
+            if (errors.size() != before) {
+                logFallback(videoId, "discarded " + (before - errors.size())
+                        + " duplicate WEB playability error(s) after fallback success");
+            }
+        }
     }
 
     /**
@@ -981,6 +1113,13 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             extractDirectFormatsFromArray(
                     videoId, configuredStreamingData.getArray(ADAPTIVE_FORMATS), configuredCpn,
                     EnumSet.allOf(ItagItem.ItagType.class));
+            if (configuredDataFromFallback) {
+                // ANDROID/TVHTML5 fallback: also take the muxed "formats" (often the only
+                // playable URLs ANDROID returns). Primary clients keep adaptive-only, as before.
+                extractDirectFormatsFromArray(
+                        videoId, configuredStreamingData.getArray("formats"), configuredCpn,
+                        EnumSet.of(ItagItem.ItagType.VIDEO));
+            }
         }
         Collections.sort(cachedAudioStreams,
                 Comparator.comparingInt(AudioStream::getBitrate).reversed());
@@ -1111,20 +1250,31 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                             getValidJsonResponseBody(response));
                     final JsonObject fallbackPlayerResponse = responseBody
                             .getObject("playerResponse");
+                    if (fallbackPlayerResponse == null) {
+                        logFallback(videoId, "Android Reel response has no playerResponse");
+                        return;
+                    }
+                    logPlayability("android-reel", videoId,
+                            fallbackPlayerResponse.getObject("playabilityStatus"));
                     final JsonObject fallbackStreamingData =
                             fallbackPlayerResponse.getObject(STREAMING_DATA);
                     if (!isNullOrEmpty(fallbackStreamingData)) {
                         androidReelFormats = fallbackStreamingData.getArray("formats");
                         androidReelCpn = fallbackCpn;
+                        logFallback(videoId, "Android Reel muxed formats="
+                                + (androidReelFormats == null ? 0 : androidReelFormats.size()));
+                    } else {
+                        logFallback(videoId, "Android Reel response has no streamingData");
                     }
-                } catch (final Exception ignored) {
-                    // Reel errors do not affect the primary player result.
+                } catch (final Exception e) {
+                    // Reel errors do not affect the primary player result, but log them.
+                    logFallback(videoId, "Android Reel response handling failed: " + e);
                 }
             }
 
             @Override
             public void onError(final Exception error) {
-                // Reel errors do not affect the primary player result.
+                logFallback(videoId, "Android Reel request error: " + error);
             }
         };
         return getJsonAndroidPostResponseAsync("reel/reel_item_watch", body, localization,
@@ -1969,15 +2119,24 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     }
 
     public void setStreamType() {
-        final JsonObject videoDetails = playerResponse.getObject("videoDetails");
-        final JsonObject playabilityStatus = playerResponse.getObject("playabilityStatus");
+        final JsonObject videoDetails = playerResponse == null ? null
+                : playerResponse.getObject("videoDetails");
+        final JsonObject playabilityStatus = playerResponse == null ? null
+                : playerResponse.getObject("playabilityStatus");
+        if (videoDetails == null || playabilityStatus == null) {
+            // Error responses (e.g. Reel-resolved UNPLAYABLE) may carry neither.
+            streamType = StreamType.VIDEO_STREAM;
+            watchDataCache.streamType = streamType;
+            return;
+        }
         if (videoDetails.getBoolean("isLive", false)) {
             streamType = StreamType.LIVE_STREAM;
         } else if (videoDetails.getBoolean("isPostLiveDvr", false)) {
             streamType = StreamType.POST_LIVE_STREAM;
         } else if (playabilityStatus.has("liveStreamability")) {
+            final JsonObject streamingData = playerResponse.getObject(STREAMING_DATA);
             if (StringUtils.isBlank(ServiceList.YouTube.getTokens())
-                    && !playerResponse.getObject(STREAMING_DATA).has("hlsManifestUrl")
+                    && (streamingData == null || !streamingData.has("hlsManifestUrl"))
                     && !isTvClient(NewPipe.getYoutubePlayerClient())) {
                 streamType = StreamType.VIDEO_STREAM;
             } else {
@@ -2166,6 +2325,10 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         playerResponseClientVersion = null;
         playerResponsePoToken = null;
         primaryPlayerError = null;
+        configuredStreamingData = null;
+        mwebStreamingData = null;
+        configuredDataFromFallback = false;
+        streamsCached = false;
         androidReelFormats = null;
         androidReelCpn = null;
 
@@ -2244,8 +2407,9 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             try {
                 androidReelCall = fetchAndroidReelMuxedFormats(
                         contentCountry, localization, videoId);
-            } catch (final Exception ignored) {
-                // Reel errors do not affect the primary player result.
+            } catch (final Exception e) {
+                // Reel errors do not affect the primary player result, but log them.
+                logFallback(videoId, "scheduling Android Reel harvest failed: " + e);
             }
         }
         final List<CancellableCall> requiredCallList = new ArrayList<>(
@@ -2268,15 +2432,43 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             logCallPerformance(videoId, "request.dislike", dislikeCall);
         }
 
+        // VISIONOS/TVHTML5 callbacks already captured a playability failure as
+        // primaryPlayerError; MWEB does not check in its callback, so check here.
+        // Capturing instead of throwing is what makes the fallback chain possible.
+        if (primaryPlayerError == null && playerResponse != null) {
+            logPlayability(NewPipe.getYoutubePlayerClient(), videoId,
+                    playerResponse.getObject("playabilityStatus"));
+            try {
+                checkPlayabilityStatus(playerResponse.getObject("playabilityStatus"), videoId);
+            } catch (final ExtractionException e) {
+                primaryPlayerError = e;
+            }
+        }
+        boolean resolvedByFallback = false;
+        if (isFallbackEligible(primaryPlayerError)) {
+            logFallback(videoId, "primary client " + NewPipe.getYoutubePlayerClient()
+                    + " failed (" + primaryPlayerError + "); trying fallback chain");
+            resolvedByFallback = tryFallbackPlayerClients(
+                    videoId, localization, contentCountry);
+        }
+        if (resolvedByFallback) {
+            discardWebPlayabilityErrors(videoId);
+        } else if (primaryPlayerError != null) {
+            if (isFallbackEligible(primaryPlayerError)
+                    && tryResolvePrimaryPlayerErrorWithAndroidReel(
+                    videoId, localization, contentCountry)) {
+                discardWebPlayabilityErrors(videoId);
+            } else {
+                // Surface the primary client's actual reason/subreason, not a duplicate
+                // WEB error and not an "unrecognized status" placeholder.
+                throw primaryPlayerError;
+            }
+        }
         throwIfErrors();
         if (playerResponse == null) {
             throw new ExtractionException("YouTube player response is missing");
         }
-        if (primaryPlayerError == null) {
-            checkPlayabilityStatus(playerResponse.getObject("playabilityStatus"), videoId);
-        }
         setStreamType();
-        resolvePrimaryPlayerErrorWithAndroidReel(videoId);
         final String selectedClient = NewPipe.getYoutubePlayerClient();
         if (streamType == StreamType.LIVE_STREAM
                 && isTvClient(selectedClient)) {
@@ -2390,77 +2582,86 @@ public class YoutubeStreamExtractor extends StreamExtractor {
 
 
 
-    public static JsonObject checkPlayabilityStatus(@Nonnull JsonObject playabilityStatus, String videoId)
+    public static JsonObject checkPlayabilityStatus(@Nullable JsonObject playabilityStatus,
+                                                    String videoId)
             throws ExtractionException {
-        String status = playabilityStatus.getString("status");
+        if (playabilityStatus == null) {
+            return null;
+        }
+        final String status = playabilityStatus.getString("status");
         if (status == null || status.equalsIgnoreCase("ok")) {
             return null;
         }
 
         final String reason = playabilityStatus.getString("reason");
-        final JsonObject errorScreen = playabilityStatus.getObject("errorScreen");
+        // The subreason carries the actual explanation (made-for-kids, geo, removed, ...).
+        // It used to be discarded whenever reason said "not available" instead of
+        // "unavailable", leaving only an "Unrecognized ... status" error.
+        final String subreason = getPlayabilitySubreason(playabilityStatus);
+        final JsonArray messages = playabilityStatus.getArray("messages");
+        final String message = messages == null || messages.isEmpty()
+                ? null : messages.getString(0);
+        final String detail = playabilityMessage(reason,
+                !isNullOrEmpty(subreason) ? subreason : message,
+                "YouTube playability status: " + status);
+        final String combined = (reason + " " + subreason + " " + message)
+                .toLowerCase(Locale.ROOT);
+        logPlayability("check", videoId, playabilityStatus);
 
+        final JsonObject errorScreen = playabilityStatus.getObject("errorScreen");
         if (errorScreen != null && errorScreen.has("playerCaptchaViewModel")) {
-            throw new AntiBotException(ServiceList.YouTube.getServiceId(), "YouTube requested CAPTCHA verification");
+            throw new AntiBotException(ServiceList.YouTube.getServiceId(),
+                    "YouTube requested CAPTCHA verification: " + detail);
+        }
+        // Specific phrases only: bare "age" also matches "message"/"language".
+        final boolean ageRestricted = combined.contains("age-restricted")
+                || combined.contains("confirm your age")
+                || combined.contains("age gate")
+                || combined.contains("inappropriate")
+                || playabilityStatus.has("desktopLegacyAgeGateReason");
+        if (ageRestricted) {
+            throw new AgeRestrictedContentException(detail
+                    + " (age-restricted; cannot be watched anonymously)");
+        }
+        if (combined.contains("sign in to confirm")) {
+            throw new AntiBotLoginRequiredException(
+                    ServiceList.YouTube.getServiceId(), detail);
+        }
+        if (combined.contains("private")) {
+            throw new PrivateContentException(detail);
+        }
+        if (combined.contains("music premium")) {
+            throw new YoutubeMusicPremiumContentException();
+        }
+        if (combined.contains("members-only") || combined.contains("members only")) {
+            throw new PaidContentException(detail);
+        }
+        if (combined.contains("payment") || combined.contains("paid content")) {
+            throw new PaidContentException(detail);
+        }
+        if (combined.contains("this live event will begin in")) {
+            throw new LiveNotStartException(detail);
+        }
+        if (combined.contains("premieres in")) {
+            throw new VideoNotReleaseException(detail);
         }
 
         if (status.equalsIgnoreCase("login_required")) {
-            if (reason == null) {
-                final String message = playabilityStatus.getArray("messages").getString(0);
-                if (message != null && message.contains("private")) {
-                    throw new PrivateContentException("This video is private");
-                }
-            } else if (reason.contains("age")) {
-                throw new AgeRestrictedContentException(
-                        "This age-restricted video cannot be watched anonymously");
-            }
+            throw new NeedLoginException(detail);
         }
 
-        if ((status.equalsIgnoreCase("unplayable") || status.equalsIgnoreCase("error"))
-                && reason != null) {
-            if (reason.contains("Music Premium")) {
-                throw new YoutubeMusicPremiumContentException();
+        if (status.equalsIgnoreCase("unplayable") || status.equalsIgnoreCase("error")) {
+            if (combined.contains("country") || combined.contains("your region")
+                    || combined.contains("your location")) {
+                throw new GeographicRestrictionException(detail);
             }
-
-            if (reason.contains("payment")) {
-                throw new PaidContentException("This video is a paid video");
-            }
-
-            if (reason.contains("members-only")) {
-                throw new PaidContentException("This video is only available"
-                        + " for members of the channel of this video");
-            }
-
-            if (reason.contains("unavailable")) {
-                final String detailedErrorMessage = getTextFromObject(playabilityStatus
-                        .getObject("errorScreen")
-                        .getObject("playerErrorMessageRenderer")
-                        .getObject("subreason"));
-                if (detailedErrorMessage != null && detailedErrorMessage.contains("country")) {
-                    throw new GeographicRestrictionException(
-                            "This video is not available in client's country.");
-                } else {
-                    if(detailedErrorMessage != null) {
-                        throw new ContentNotAvailableException(detailedErrorMessage);
-                    }
-                    throw new ContentNotAvailableException(reason);
-                }
-            }
-        }
-        if (reason != null && reason.contains("Sign in to confirm")) {
-            throw new AntiBotLoginRequiredException(ServiceList.YouTube.getServiceId(), reason);
+            // Covers "unavailable", "This video is not available", "no longer available",
+            // made-for-kids and removed videos alike; detail keeps the real subreason.
+            throw new ContentNotAvailableException(detail);
         }
 
-        if (reason != null && reason.contains("This live event will begin in")) {
-            throw new LiveNotStartException(reason);
-        }
-
-        if (reason != null && reason.contains("Premieres in")) {
-            throw new VideoNotReleaseException(reason);
-        }
-
-        throw new ExtractionException("Unrecognized YouTube playability status: " + status
-                + ", reason: " + reason);
+        throw new ExtractionException(
+                "YouTube playability status " + status + ": " + detail);
     }
 
     private CancellableCall fetchMwebJsonPlayer(@Nonnull final ContentCountry contentCountry,
@@ -2509,11 +2710,21 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             public void onSuccess(Response response) {
                 try {
                     final JsonObject mwebPlayerResponse = JsonUtils.toJsonObject(getValidJsonResponseBody(response));
+                    logPlayability("mweb", videoId,
+                            mwebPlayerResponse.getObject("playabilityStatus"));
                     if (isPlayerResponseNotValid(mwebPlayerResponse, videoId)) {
+                        // Capture, do not throw: ANDROID/TVHTML5 fallback may still play
+                        // (token-less MWEB commonly hits sign-in-to-confirm here).
                         if (mwebPlayerResponse.toString().contains("Sign in to confirm")) {
-                            throw new AntiBotLoginRequiredException(ServiceList.YouTube.getServiceId(), "MWEB player response is not valid");
+                            primaryPlayerError = new AntiBotLoginRequiredException(
+                                    ServiceList.YouTube.getServiceId(),
+                                    "MWEB player response is not valid:"
+                                            + " Sign in to confirm you're not a bot");
+                        } else {
+                            primaryPlayerError = new ExtractionException(
+                                    "MWEB player response is not valid");
                         }
-                        throw new ExtractionException("MWEB player response is not valid");
+                        return;
                     }
 
                     playerResponseVisitorData = requestVisitorData;
@@ -2527,8 +2738,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                         mwebStreamingData = streamingData;
                         configuredStreamingData = streamingData;
                         if (isNullOrEmpty(playerCaptionsTracklistRenderer)) {
-                            playerCaptionsTracklistRenderer = mwebPlayerResponse.getObject("captions")
-                                    .getObject("playerCaptionsTracklistRenderer");
+                            playerCaptionsTracklistRenderer =
+                                    captionsRenderer(mwebPlayerResponse);
                         }
                     }
                 } catch (Exception e) {
@@ -2594,6 +2805,61 @@ public class YoutubeStreamExtractor extends StreamExtractor {
 
         final PlayerClient client = PlayerClient.tvSamsung();
         configuredCpn = generateContentPlaybackNonce();
+        final byte[] body = buildTvPlayerBody(localization, contentCountry, videoId,
+                configuredCpn, client);
+        final Downloader.AsyncCallback callback = new Downloader.AsyncCallback() {
+            @Override
+            public void onSuccess(final Response response) {
+                try {
+                    final JsonObject configuredResponse = JsonUtils.toJsonObject(
+                            getValidJsonResponseBody(response));
+                    playerResponseVisitorData = null;
+                    playerResponseClientVersion = client.clientVersion;
+                    playerResponsePoToken = null;
+                    playerResponse = configuredResponse;
+                    updateAvailableAt(configuredResponse);
+                    logPlayability(selectedClient, videoId,
+                            configuredResponse.getObject("playabilityStatus"));
+                    // Capture, do not throw: ANDROID/Reel fallback may still play this.
+                    try {
+                        checkPlayabilityStatus(
+                                configuredResponse.getObject("playabilityStatus"), videoId);
+                    } catch (final ExtractionException e) {
+                        primaryPlayerError = e;
+                        return;
+                    }
+                    if (isPlayerResponseNotValid(configuredResponse, videoId)) {
+                        primaryPlayerError = new ExtractionException(selectedClient
+                                + " player response is not valid");
+                        return;
+                    }
+                    final JsonObject streamingData = configuredResponse.getObject(STREAMING_DATA);
+                    if (!isNullOrEmpty(streamingData)) {
+                        configuredStreamingData = streamingData;
+                        playerCaptionsTracklistRenderer =
+                                captionsRenderer(configuredResponse);
+                    }
+                } catch (final Exception e) {
+                    addError(e);
+                }
+            }
+
+            @Override
+            public void onError(final Exception error) {
+                addError(error);
+            }
+        };
+        return getJsonPlayerResponseAsync(PLAYER, body, localization,
+                client.clientId,
+                client.clientVersion, client.userAgent, callback);
+    }
+
+    private static byte[] buildTvPlayerBody(@Nonnull final Localization localization,
+                                            @Nonnull final ContentCountry contentCountry,
+                                            @Nonnull final String videoId,
+                                            @Nonnull final String cpn,
+                                            @Nonnull final PlayerClient client)
+            throws IOException, ExtractionException {
         final JsonBuilder<JsonObject> clientBuilder = JsonObject.builder()
                 .value("utcOffsetMinutes", 0)
                 .value("timeZone", "UTC")
@@ -2619,48 +2885,18 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                                 YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId))
                     .end()
                 .end()
-                .value(CPN, configuredCpn)
+                .value(CPN, cpn)
                 .value(VIDEO_ID, videoId)
                 .value(CONTENT_CHECK_OK, true)
                 .value(RACY_CHECK_OK, true);
-        final byte[] body = JsonWriter.string(bodyBuilder.done())
-                .getBytes(StandardCharsets.UTF_8);
-        final Downloader.AsyncCallback callback = new Downloader.AsyncCallback() {
-            @Override
-            public void onSuccess(final Response response) {
-                try {
-                    final JsonObject configuredResponse = JsonUtils.toJsonObject(
-                            getValidJsonResponseBody(response));
-                    playerResponseVisitorData = null;
-                    playerResponseClientVersion = client.clientVersion;
-                    playerResponsePoToken = null;
-                    playerResponse = configuredResponse;
-                    updateAvailableAt(configuredResponse);
-                    checkPlayabilityStatus(
-                            configuredResponse.getObject("playabilityStatus"), videoId);
-                    if (isPlayerResponseNotValid(configuredResponse, videoId)) {
-                        throw new ExtractionException(selectedClient
-                                + " player response is not valid");
-                    }
-                    final JsonObject streamingData = configuredResponse.getObject(STREAMING_DATA);
-                    if (!isNullOrEmpty(streamingData)) {
-                        configuredStreamingData = streamingData;
-                        playerCaptionsTracklistRenderer = configuredResponse.getObject("captions")
-                                .getObject("playerCaptionsTracklistRenderer");
-                    }
-                } catch (final Exception e) {
-                    addError(e);
-                }
-            }
+        return JsonWriter.string(bodyBuilder.done()).getBytes(StandardCharsets.UTF_8);
+    }
 
-            @Override
-            public void onError(final Exception error) {
-                addError(error);
-            }
-        };
-        return getJsonPlayerResponseAsync(PLAYER, body, localization,
-                client.clientId,
-                client.clientVersion, client.userAgent, callback);
+    @Nullable
+    private static JsonObject captionsRenderer(@Nonnull final JsonObject playerResponse) {
+        final JsonObject captions = playerResponse.getObject("captions");
+        return captions == null ? null
+                : captions.getObject("playerCaptionsTracklistRenderer");
     }
 
     private CancellableCall fetchVisionOsJsonPlayer(
@@ -2700,7 +2936,9 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                     playerResponseClientVersion = requestInfo.clientInfo.clientVersion;
                     playerResponse = configuredResponse;
                     updateAvailableAt(configuredResponse);
-                    // Any playability check failure is eligible for the Android Reel fallback.
+                    logPlayability("visionos", videoId,
+                            configuredResponse.getObject("playabilityStatus"));
+                    // Capture, do not throw: ANDROID/TVHTML5/Reel fallback may still play.
                     try {
                         checkPlayabilityStatus(
                                 configuredResponse.getObject("playabilityStatus"), videoId);
@@ -2709,14 +2947,15 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                         return;
                     }
                     if (isPlayerResponseNotValid(configuredResponse, videoId)) {
-                        throw new ExtractionException(
+                        primaryPlayerError = new ExtractionException(
                                 "visionos player response is not valid");
+                        return;
                     }
                     final JsonObject streamingData = configuredResponse.getObject(STREAMING_DATA);
                     if (!isNullOrEmpty(streamingData)) {
                         configuredStreamingData = streamingData;
-                        playerCaptionsTracklistRenderer = configuredResponse.getObject("captions")
-                                .getObject("playerCaptionsTracklistRenderer");
+                        playerCaptionsTracklistRenderer =
+                                captionsRenderer(configuredResponse);
                     }
                 } catch (final Exception e) {
                     addError(e);
@@ -2730,6 +2969,216 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         };
         return getJsonMobilePostResponseAsync(PLAYER, body, localization, userAgent,
                 "&t=" + generateTParameter() + "&id=" + videoId, callback);
+    }
+
+    /**
+     * Fallback chain after an eligible primary playability failure:
+     * ANDROID player endpoint (full adaptive + muxed formats, not just Reel), then
+     * TVHTML5 (tv_samsung) unless that was already the primary. Runs sequentially and
+     * only on failure, so the happy path pays nothing. On success the fallback
+     * streamingData is installed exactly where primary data would go
+     * ({@link #configuredStreamingData}/{@link #configuredCpn}), so direct-format
+     * extraction, HLS lookup and client-side DASH generation work unchanged.
+     *
+     * @return whether a fallback client yielded playable streamingData
+     */
+    private boolean tryFallbackPlayerClients(@Nonnull final String videoId,
+                                             @Nonnull final Localization localization,
+                                             @Nonnull final ContentCountry contentCountry) {
+        if (tryAndroidPlayerFallback(videoId, localization, contentCountry)) {
+            return true;
+        }
+        if (!isTvClient(NewPipe.getYoutubePlayerClient())) {
+            return tryTvPlayerFallback(videoId, localization, contentCountry);
+        }
+        logFallback(videoId, "skipping TVHTML5 fallback: already the primary client");
+        return false;
+    }
+
+    private boolean tryAndroidPlayerFallback(@Nonnull final String videoId,
+                                             @Nonnull final Localization localization,
+                                             @Nonnull final ContentCountry contentCountry) {
+        try {
+            final InnertubeClientRequestInfo requestInfo =
+                    InnertubeClientRequestInfo.ofAndroidClient();
+            final String userAgent = getAndroidUserAgent(localization);
+            try {
+                final Map<String, List<String>> headers = Map.of(
+                        "Content-Type", singletonList("application/json"),
+                        "User-Agent", singletonList(userAgent),
+                        "X-Goog-Api-Format-Version", singletonList("2"));
+                requestInfo.clientInfo.visitorData = getVisitorDataFromInnertube(
+                        requestInfo, localization, contentCountry, headers,
+                        YOUTUBEI_V1_GAPIS_URL, null, false);
+            } catch (final Exception e) {
+                // ANDROID player often answers without visitorData; do not give up here.
+                logFallback(videoId, "ANDROID visitorData fetch failed, continuing"
+                        + " without it: " + e);
+            }
+            final String cpn = generateContentPlaybackNonce();
+            final byte[] body = JsonWriter.string(prepareJsonBuilder(
+                    localization, contentCountry, requestInfo, null)
+                    .value(VIDEO_ID, videoId)
+                    .value(CPN, cpn)
+                    .value(CONTENT_CHECK_OK, true)
+                    .value(RACY_CHECK_OK, true)
+                    .done()).getBytes(StandardCharsets.UTF_8);
+            final FallbackPlayerResult result = new FallbackPlayerResult();
+            final CancellableCall call = getJsonAndroidPostResponseAsync(PLAYER, body,
+                    localization, "&t=" + generateTParameter() + "&id=" + videoId,
+                    result.callback(videoId, "android"));
+            if (!awaitFallbackCall(call)) {
+                logFallback(videoId, "ANDROID player fallback timed out");
+                return false;
+            }
+            return installFallbackPlayerResponse(videoId, "android", cpn,
+                    requestInfo.clientInfo.visitorData,
+                    requestInfo.clientInfo.clientVersion, result);
+        } catch (final Exception e) {
+            logFallback(videoId, "ANDROID player fallback failed: " + e);
+            return false;
+        }
+    }
+
+    private boolean tryTvPlayerFallback(@Nonnull final String videoId,
+                                        @Nonnull final Localization localization,
+                                        @Nonnull final ContentCountry contentCountry) {
+        try {
+            final PlayerClient client = PlayerClient.tvSamsung();
+            final String cpn = generateContentPlaybackNonce();
+            final byte[] body = buildTvPlayerBody(localization, contentCountry, videoId,
+                    cpn, client);
+            final FallbackPlayerResult result = new FallbackPlayerResult();
+            final CancellableCall call = getJsonPlayerResponseAsync(PLAYER, body,
+                    localization, client.clientId, client.clientVersion, client.userAgent,
+                    result.callback(videoId, "tvhtml5"));
+            if (!awaitFallbackCall(call)) {
+                logFallback(videoId, "TVHTML5 player fallback timed out");
+                return false;
+            }
+            return installFallbackPlayerResponse(videoId, "tvhtml5", cpn, null,
+                    client.clientVersion, result);
+        } catch (final Exception e) {
+            logFallback(videoId, "TVHTML5 player fallback failed: " + e);
+            return false;
+        }
+    }
+
+    private boolean awaitFallbackCall(@Nonnull final CancellableCall call) {
+        try {
+            final boolean finished = call.await(
+                    ServiceList.YouTube.getLoadingTimeout(), TimeUnit.SECONDS);
+            if (!finished) {
+                call.cancel();
+            }
+            return finished;
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            call.cancel();
+            return false;
+        }
+    }
+
+    private boolean installFallbackPlayerResponse(
+            @Nonnull final String videoId,
+            @Nonnull final String client,
+            @Nonnull final String cpn,
+            @Nullable final String visitorData,
+            @Nullable final String clientVersion,
+            @Nonnull final FallbackPlayerResult result) {
+        if (result.error != null) {
+            logFallback(videoId, client + " player fallback request error: " + result.error);
+            return false;
+        }
+        final JsonObject response = result.response;
+        if (response == null) {
+            logFallback(videoId, client + " player fallback returned no response");
+            return false;
+        }
+        logPlayability(client, videoId, response.getObject("playabilityStatus"));
+        try {
+            checkPlayabilityStatus(response.getObject("playabilityStatus"), videoId);
+        } catch (final ExtractionException e) {
+            logFallback(videoId, client + " player fallback not playable: " + e);
+            return false;
+        }
+        if (isPlayerResponseNotValid(response, videoId)) {
+            logFallback(videoId, client + " player fallback response is not valid"
+                    + " (wrong videoId)");
+            return false;
+        }
+        final JsonObject streamingData = response.getObject(STREAMING_DATA);
+        final JsonArray adaptive = streamingData == null ? null
+                : streamingData.getArray(ADAPTIVE_FORMATS);
+        final JsonArray muxed = streamingData == null ? null
+                : streamingData.getArray("formats");
+        final String hls = streamingData == null ? null
+                : streamingData.getString("hlsManifestUrl");
+        final boolean hasFormats = (adaptive != null && !adaptive.isEmpty())
+                || (muxed != null && !muxed.isEmpty())
+                || !isNullOrEmpty(hls);
+        if (isNullOrEmpty(streamingData) || !hasFormats) {
+            logFallback(videoId, client + " player fallback has no playable formats"
+                    + " (adaptive=" + (adaptive == null ? 0 : adaptive.size())
+                    + ", muxed=" + (muxed == null ? 0 : muxed.size()) + ")");
+            return false;
+        }
+        playerResponse = response;
+        playerResponseVisitorData = visitorData;
+        playerResponseClientVersion = clientVersion;
+        playerResponsePoToken = null;
+        updateAvailableAt(response);
+        configuredStreamingData = streamingData;
+        configuredCpn = cpn;
+        configuredDataFromFallback = true;
+        final JsonObject captions = captionsRenderer(response);
+        if (captions != null) {
+            playerCaptionsTracklistRenderer = captions;
+        }
+        if (playerMicroFormatRenderer == null) {
+            final JsonObject microformat = response.getObject("microformat");
+            if (microformat != null) {
+                playerMicroFormatRenderer =
+                        microformat.getObject("playerMicroformatRenderer");
+            }
+        }
+        logFallback(videoId, client + " player fallback succeeded: adaptive="
+                + (adaptive == null ? 0 : adaptive.size())
+                + ", muxed=" + (muxed == null ? 0 : muxed.size())
+                + ", hls=" + !isNullOrEmpty(hls)
+                + "; primary error cleared: " + primaryPlayerError);
+        primaryPlayerError = null;
+        return true;
+    }
+
+    /** Captures a fallback player response without polluting {@link #errors}. */
+    private static final class FallbackPlayerResult {
+        @Nullable
+        private JsonObject response;
+        @Nullable
+        private Exception error;
+
+        private Downloader.AsyncCallback callback(@Nonnull final String videoId,
+                                                  @Nonnull final String client) {
+            return new Downloader.AsyncCallback() {
+                @Override
+                public void onSuccess(final Response httpResponse) {
+                    try {
+                        response = JsonUtils.toJsonObject(
+                                getValidJsonResponseBody(httpResponse));
+                    } catch (final Exception e) {
+                        error = e;
+                        logFallback(videoId, client
+                                + " player fallback response parse failed: " + e);
+                    }
+                }
+
+                @Override
+                public void onError(final Exception callbackError) {
+                    error = callbackError;
+                }
+            };
+        }
     }
 
     /**

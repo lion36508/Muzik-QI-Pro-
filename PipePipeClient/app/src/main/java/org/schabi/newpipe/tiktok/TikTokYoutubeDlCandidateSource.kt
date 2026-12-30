@@ -5,10 +5,19 @@ import android.util.Log
 import androidx.preference.PreferenceManager
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.URI
 import java.util.Locale
@@ -18,22 +27,58 @@ import java.util.Locale
  * No app-managed VPN, proxy, browser, cookie harvesting, or scraper code is used.
  */
 internal object TikTokYoutubeDlRuntime {
+    private const val TAG = "TikTokYtDlpFeed"
     private val mutex = Mutex()
+    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var initialized = false
 
+    @Volatile
+    private var updateStarted = false
+
     suspend fun ensureInitialized(context: Context) {
-        if (initialized) return
-        mutex.withLock {
-            if (!initialized) {
-                withContext(Dispatchers.IO) {
-                    YoutubeDL.getInstance().init(context.applicationContext)
+        if (!initialized) {
+            mutex.withLock {
+                if (!initialized) {
+                    withContext(Dispatchers.IO) {
+                        YoutubeDL.getInstance().init(context.applicationContext)
+                    }
+                    initialized = true
                 }
-                initialized = true
             }
         }
+        updateOnceInBackground(context)
     }
+
+    /**
+     * yt-dlp breaks whenever TikTok changes its pages; the bundled copy
+     * was never updated, so the lane rotted silently. Update once per
+     * process on first lane use, in the background: wait briefly for a
+     * fast update, but never block the first load on a slow one.
+     */
+    private suspend fun updateOnceInBackground(context: Context) {
+        if (updateStarted) return
+        synchronized(this) {
+            if (updateStarted) return
+            updateStarted = true
+        }
+        val appContext = context.applicationContext
+        val update = updateScope.async {
+            runCatching {
+                val status = YoutubeDL.getInstance().updateYoutubeDL(appContext)
+                Log.i(TAG, "yt-dlp update finished: $status")
+            }.onFailure { failure ->
+                Log.w(TAG, "yt-dlp update failed; using bundled copy", failure)
+            }
+        }
+        // Give a fast update a chance to land before the first extraction;
+        // a slow one keeps running for the next load instead of blocking.
+        withTimeoutOrNull(UPDATE_WAIT_MS) { update.await() }
+            ?: Log.i(TAG, "yt-dlp update still running; continuing with bundled copy")
+    }
+
+    private const val UPDATE_WAIT_MS = 10_000L
 }
 
 /**
@@ -46,26 +91,67 @@ class TikTokYoutubeDlCandidateSource(
 ) : TikTokCandidateSource {
     private val appContext = context.applicationContext
 
-    override suspend fun loadCandidates(): List<TikTokVideoCandidate> =
-        withContext(Dispatchers.IO) {
-            TikTokYoutubeDlRuntime.ensureInitialized(appContext)
-            readFeedUrls().flatMap { feedUrl ->
-                runCatching {
-                    val request = YoutubeDLRequest(feedUrl)
-                        .addOption("--flat-playlist")
-                        .addOption("--dump-single-json")
-                        .addOption("--skip-download")
-                        .addOption("--no-warnings")
-                        .addOption("--no-progress")
-                        .addOption("--playlist-end", MAX_PER_CREATOR)
-
-                    val output = YoutubeDL.getInstance().execute(request).out
-                    parseFlatPlaylist(output, feedUrl)
-                }.onFailure { failure ->
-                    Log.w(TAG, "Unable to load public TikTok creator feed: $feedUrl", failure)
-                }.getOrDefault(emptyList())
-            }.distinctBy { it.id }.take(MAX_TOTAL_ITEMS)
+    override suspend fun loadCandidates(): List<TikTokVideoCandidate> {
+        TikTokYoutubeDlRuntime.ensureInitialized(appContext)
+        val feedUrls = readFeedUrls()
+        Log.i(TAG, "Loading candidates from ${feedUrls.size} creators (parallel $PARALLELISM)")
+        val semaphore = Semaphore(PARALLELISM)
+        val perCreator = coroutineScope {
+            feedUrls.map { feedUrl ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit { loadCreator(feedUrl) }
+                }
+            }.awaitAll()
         }
+        // Round-robin across creators so one prolific account cannot fill
+        // the whole lane, then cap the total supply.
+        val merged = mutableListOf<TikTokVideoCandidate>()
+        val seenIds = mutableSetOf<String>()
+        var index = 0
+        while (merged.size < MAX_TOTAL_ITEMS) {
+            var progressed = false
+            for (creatorItems in perCreator) {
+                val item = creatorItems.getOrNull(index) ?: continue
+                progressed = true
+                if (seenIds.add(item.id)) merged += item
+                if (merged.size >= MAX_TOTAL_ITEMS) break
+            }
+            if (!progressed) break
+            index++
+        }
+        Log.i(TAG, "Candidates ready: ${merged.size} from ${feedUrls.size} creators")
+        return merged
+    }
+
+    private suspend fun loadCreator(feedUrl: String): List<TikTokVideoCandidate> {
+        // yt-dlp execute() blocks and ignores cancellation, so run it in
+        // a detached scope and abandon the await on timeout: one stuck
+        // creator must not hold the lane hostage.
+        val deferred = CoroutineScope(SupervisorJob() + Dispatchers.IO).async {
+            runCatching {
+                val request = YoutubeDLRequest(feedUrl)
+                    .addOption("--flat-playlist")
+                    .addOption("--dump-single-json")
+                    .addOption("--skip-download")
+                    .addOption("--no-warnings")
+                    .addOption("--no-progress")
+                    .addOption("--socket-timeout", "15")
+                    .addOption("--playlist-end", MAX_PER_CREATOR)
+                val output = YoutubeDL.getInstance().execute(request).out
+                parseFlatPlaylist(output, feedUrl)
+            }.onFailure { failure ->
+                if (failure is CancellationException) throw failure
+                Log.w(TAG, "Unable to load public TikTok creator feed: $feedUrl", failure)
+            }.getOrDefault(emptyList())
+        }
+        val items = withTimeoutOrNull(CREATOR_TIMEOUT_MS) { deferred.await() }
+        if (items == null) {
+            Log.w(TAG, "Creator feed timed out after ${CREATOR_TIMEOUT_MS}ms: $feedUrl")
+            return emptyList()
+        }
+        Log.i(TAG, "Creator $feedUrl -> ${items.size} candidates")
+        return items
+    }
 
     private fun readFeedUrls(): List<String> {
         val preferences = PreferenceManager.getDefaultSharedPreferences(appContext)
@@ -135,7 +221,7 @@ class TikTokYoutubeDlCandidateSource(
                         durationSeconds = duration
                     )
                 )
-                if (size >= MAX_TOTAL_ITEMS) break
+                if (size >= MAX_PER_CREATOR.toInt()) break
             }
         }
     }
@@ -151,15 +237,22 @@ class TikTokYoutubeDlCandidateSource(
     private companion object {
         const val TAG = "TikTokYtDlpFeed"
         const val PUBLIC_FEEDS_PREF = "qplay_tiktok_public_creator_urls"
-        const val MAX_CREATORS = 3
-        const val MAX_PER_CREATOR = "5"
-        const val MAX_TOTAL_ITEMS = 12
+        const val MAX_CREATORS = 8
+        const val MAX_PER_CREATOR = "8"
+        const val MAX_TOTAL_ITEMS = 40
+        const val PARALLELISM = 4
+        const val CREATOR_TIMEOUT_MS = 25_000L
         const val MAX_SHORT_SECONDS = 180
         val CREATOR_PATH = Regex("""/@[A-Za-z0-9._-]+/?""")
         val DEFAULT_PUBLIC_CREATOR_FEEDS = listOf(
             "https://www.tiktok.com/@tiktok",
             "https://www.tiktok.com/@nasa",
-            "https://www.tiktok.com/@natgeo"
+            "https://www.tiktok.com/@natgeo",
+            "https://www.tiktok.com/@redbull",
+            "https://www.tiktok.com/@netflix",
+            "https://www.tiktok.com/@espn",
+            "https://www.tiktok.com/@nba",
+            "https://www.tiktok.com/@olympics"
         )
     }
 }
@@ -180,6 +273,7 @@ class YoutubeDlTikTokStreamResolver(
             val request = YoutubeDLRequest(candidate.canonicalUrl)
                 .addOption("--no-playlist")
                 .addOption("--no-warnings")
+                .addOption("--socket-timeout", "15")
                 .addOption("-f", "best[ext=mp4]/best")
 
             val info = YoutubeDL.getInstance().getInfo(request)

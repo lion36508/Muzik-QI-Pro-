@@ -20,8 +20,12 @@ class TikTokShortsProviderTest {
         var sourceCalled = false
         val provider = TikTokShortsProvider(
             availabilityGate = TikTokAvailabilityGate(
-                regionProvider = TikTokNetworkRegionProvider { "IN" },
-                reachabilityProbe = TikTokDirectReachabilityProbe { true }
+                signalsProvider = TikTokRegionSignalsProvider {
+                    TikTokRegionSignals(ipCountry = "IN")
+                },
+                reachabilityProbe = TikTokDirectReachabilityProbe {
+                    TikTokProbeOutcome(true)
+                }
             ),
             candidateSource = TikTokCandidateSource {
                 sourceCalled = true
@@ -32,7 +36,7 @@ class TikTokShortsProviderTest {
             }
         )
 
-        assertTrue(provider.loadPlayableShorts().isEmpty())
+        assertTrue(provider.loadPlayableShorts().items.isEmpty())
         assertTrue(!sourceCalled)
     }
 
@@ -40,8 +44,12 @@ class TikTokShortsProviderTest {
     fun allowedRegionEmitsOnlyActuallyResolvedHttpsItems() = runBlocking {
         val provider = TikTokShortsProvider(
             availabilityGate = TikTokAvailabilityGate(
-                regionProvider = TikTokNetworkRegionProvider { "SG" },
-                reachabilityProbe = TikTokDirectReachabilityProbe { true }
+                signalsProvider = TikTokRegionSignalsProvider {
+                    TikTokRegionSignals(ipCountry = "SG")
+                },
+                reachabilityProbe = TikTokDirectReachabilityProbe {
+                    TikTokProbeOutcome(true)
+                }
             ),
             candidateSource = TikTokCandidateSource { listOf(candidate) },
             streamResolver = TikTokStreamResolver {
@@ -55,7 +63,11 @@ class TikTokShortsProviderTest {
             }
         )
 
-        val items = provider.loadPlayableShorts()
+        val batches = mutableListOf<List<TikTokPlayableShort>>()
+        val result = provider.loadPlayableShorts(onBatch = { batches += it })
+        val items = result.items
+        assertEquals(1, batches.flatten().size)
+        assertEquals("TikTok: 1 videos", result.statusText)
 
         assertEquals(1, items.size)
         assertEquals("fixture-1", items.single().id)
@@ -67,22 +79,30 @@ class TikTokShortsProviderTest {
     fun resolverFailureProducesZeroItems() = runBlocking {
         val provider = TikTokShortsProvider(
             availabilityGate = TikTokAvailabilityGate(
-                regionProvider = TikTokNetworkRegionProvider { "JP" },
-                reachabilityProbe = TikTokDirectReachabilityProbe { true }
+                signalsProvider = TikTokRegionSignalsProvider {
+                    TikTokRegionSignals(ipCountry = "JP")
+                },
+                reachabilityProbe = TikTokDirectReachabilityProbe {
+                    TikTokProbeOutcome(true)
+                }
             ),
             candidateSource = TikTokCandidateSource { listOf(candidate) },
             streamResolver = TikTokStreamResolver { null }
         )
 
-        assertTrue(provider.loadPlayableShorts().isEmpty())
+        assertTrue(provider.loadPlayableShorts().items.isEmpty())
     }
 
     @Test
     fun insecureResolvedMediaUrlIsRejected() = runBlocking {
         val provider = TikTokShortsProvider(
             availabilityGate = TikTokAvailabilityGate(
-                regionProvider = TikTokNetworkRegionProvider { "SG" },
-                reachabilityProbe = TikTokDirectReachabilityProbe { true }
+                signalsProvider = TikTokRegionSignalsProvider {
+                    TikTokRegionSignals(ipCountry = "SG")
+                },
+                reachabilityProbe = TikTokDirectReachabilityProbe {
+                    TikTokProbeOutcome(true)
+                }
             ),
             candidateSource = TikTokCandidateSource { listOf(candidate) },
             streamResolver = TikTokStreamResolver {
@@ -90,6 +110,6 @@ class TikTokShortsProviderTest {
             }
         )
 
-        assertTrue(provider.loadPlayableShorts().isEmpty())
+        assertTrue(provider.loadPlayableShorts().items.isEmpty())
     }
 }

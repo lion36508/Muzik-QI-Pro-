@@ -63,7 +63,9 @@ private fun qplayPlatformBadgeSpec(serviceId: Int): QPlayPlatformBadgeSpec? = wh
     ServiceList.Douyu.serviceId -> QPlayPlatformBadgeSpec("Dy", Color(0xFFFF6D00))
     ServiceList.Instagram.serviceId -> QPlayPlatformBadgeSpec("Ig", Color(0xFFE1306C))
     ServiceList.Facebook.serviceId -> QPlayPlatformBadgeSpec("Fb", Color(0xFF1877F2))
-    QPLAY_TIKTOK_SERVICE_ID -> QPlayPlatformBadgeSpec("Tk", Color(0xFF000000))
+    // TikTok's brand black is invisible on the dark glass chip (and on
+    // video), so the badge uses its cyan accent instead.
+    QPLAY_TIKTOK_SERVICE_ID -> QPlayPlatformBadgeSpec("Tk", Color(0xFF25F4EE))
     else -> null
 }
 
@@ -75,7 +77,11 @@ internal fun qplayPlatformDotColor(serviceId: Int): Color =
 internal fun QPlayPlatformIconBadge(
     serviceId: Int,
     modifier: Modifier = Modifier,
-    size: Dp = 24.dp
+    size: Dp = 24.dp,
+    // Optional visible platform name (e.g. "YouTube") next to the
+    // initials, for roomy placements like the Shorts top bar. Null keeps
+    // the icon-only chip used on thumbnails.
+    label: String? = null
 ) {
     val spec = qplayPlatformBadgeSpec(serviceId) ?: return
     val platformName = ServiceList.getById(serviceId)?.serviceInfo?.name
@@ -104,5 +110,14 @@ internal fun QPlayPlatformIconBadge(
             textAlign = TextAlign.Center,
             maxLines = 1
         )
+        if (!label.isNullOrBlank()) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = if (size >= 24.dp) 12.sp else 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }

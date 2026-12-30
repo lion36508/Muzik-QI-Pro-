@@ -15,7 +15,6 @@ import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.tanh
 
 /**
  * QPlay's own 39-band DJ equalizer: a cascade of RBJ peaking biquads running
@@ -29,10 +28,23 @@ import kotlin.math.tanh
  *    300% = +9.5 dB broadband). The old chain subtracted the full stacked
  *    EQ peak as headroom AND capped boost by the same peak, subtracting
  *    it twice, so a hot preset at 300% could net ~0 dB.
- *  - Only partial headroom now (see DjSmartManager.partialHeadroomDb);
- *    a peak limiter catches actual peaks. There is NO broadband 4:1
+ *  - A peak limiter catches actual peaks. There is NO broadband 4:1
  *    compressor squashing dynamics below the ceiling any more.
  *  - Slow per-source loudness normalisation lifts quiet sources.
+ *
+ * Gain staging (2026-12-31 distortion fix, "bass badhane se sound phat
+ * jata hai"; maths in DjGainStaging): the overlapping cascade turned a
+ * +6 dB bass macro into a ~+17.7 dB real peak, headroom was 0 dB at
+ * boost <= 100%, and the soft clipper was discontinuous at its knee.
+ * Now band gains are overlap-compensated (cascade peak = highest band
+ * gain asked for), an auto-headroom preamp before the EQ turns down by
+ * the peak above 3 dB, capped makeup after the EQ gives most of it
+ * back into a ~2 ms lookahead peak limiter, and a continuous tanh
+ * soft clipper holds the -1 dBFS ceiling. All gains are continuous in
+ * boost/bass/treble (no dip crossing 100%, no normalisation jump) and
+ * are interpolated per sample. This processor instance is the shared
+ * chain for BOTH online and local players (DjDspController registers
+ * every pipeline); master off / everything flat bypasses untouched.
  *  - Smoothness: settings are copy-on-write snapshots swapped atomically
  *    (UI thread never tears a half-updated curve into the audio thread),
  *    coefficient/gain smoothing is time-constant based and updated every
@@ -58,7 +70,7 @@ class DjEqualizerProcessor : AudioProcessor {
         private const val MAX_GAIN_DB = 12f
         const val MAX_BOOST_PERCENT = 300f
         // Speaker-safety ceiling: -1 dBFS. Nothing leaves hotter, ever.
-        private const val CEILING = 0.89f
+        private const val CEILING = DjGainStaging.CEILING
         // Frames per control sub-block: smoothing updates ~187x/sec at
         // 48 kHz regardless of how large ExoPlayer's buffers are.
         private const val SUB_BLOCK_FRAMES = 256
@@ -164,8 +176,10 @@ class DjEqualizerProcessor : AudioProcessor {
     private var limiterRelease = 0.0002f // limiter gain recovery, tau ~100 ms
     private var gateOpenAlpha = 0.01f
     private var gateCloseAlpha = 0.0002f
-    private var rmsAlpha = 0.001f       // input RMS estimate, tau ~2 s
-    private var normAlpha = 0.002f      // normalisation gain, tau ~1 s
+    private var rmsAlpha = 0.001f       // input RMS fall, tau ~2 s
+    private var rmsUpAlpha = 0.01f      // input RMS rise, tau ~0.3 s
+    private var normAlpha = 0.002f      // normalisation lift, tau ~1.5 s
+    private var normDownAlpha = 0.01f   // normalisation duck, tau ~0.25 s
 
     private val coefficients = Array(BAND_COUNT) { FloatArray(5) }
     private val currentGainDb = FloatArray(BAND_COUNT) { Float.NaN }
@@ -177,8 +191,19 @@ class DjEqualizerProcessor : AudioProcessor {
     private var lastSettingsVersion = -1
     private var smoothingSettled = true
     private var currentWiden = 1f
+    private var currentPreampGain = 1f
+    private var targetPreampGain = 1f
+    private var currentHeadroomDb = 0f
     private var currentOutputGain = 1f
     private var targetOutputGain = 1f
+    // Limiter lookahead delay line (~2 ms): the envelope sees peaks
+    // before the delayed audio reaches the gain stage, so attack
+    // smoothing finishes before the peak instead of after it.
+    private var lookaheadFrames = 0
+    private var delayBuffer = FloatArray(0)
+    private var delayIndex = 0
+    private var wasBypassed = true
+    private val delayedFrame = FloatArray(32)
     private var limiterGain = 1f
     private var envelope = 0f
     private var gateGain = 1f
@@ -266,19 +291,44 @@ class DjEqualizerProcessor : AudioProcessor {
                 targetGainDb[band] = effectiveGainDb(band, rawBands, smart)
             }
             val stackedPeak = DjSmartManager.stackedPeakDb(targetGainDb)
+            var maxBandGain = 0f
+            for (gain in targetGainDb) if (gain > maxBandGain) maxBandGain = gain
+            // Overlap compensation: scale every band gain (shape kept)
+            // so the cascade's real peak equals the highest band gain
+            // requested. Without this a +6 dB bass macro peaks ~+17.7 dB
+            // and no limiter can save it from crackling.
+            val compensation = DjGainStaging.overlapCompensationFactor(
+                stackedPeak, maxBandGain
+            )
+            if (compensation != 1f) {
+                for (band in 0 until BAND_COUNT) targetGainDb[band] *= compensation
+            }
+            val compensatedPeak = DjGainStaging.compensatedPeakDb(
+                stackedPeak, maxBandGain
+            )
             val managedBoost = DjSmartManager.managedBoostPercent(
                 boostPercent, stackedPeak, smart
             )
+            val headroom = DjGainStaging.headroomDb(compensatedPeak, widenTarget)
+            currentHeadroomDb = headroom
             statusStackedPeakDb = stackedPeak
-            statusHeadroomDb = DjSmartManager.partialHeadroomDb(stackedPeak)
+            statusHeadroomDb = headroom
             statusManagedBoostPercent = managedBoost
-            statusEffectiveBoostPercent =
-                DjSmartManager.effectiveBoostPercent(managedBoost, stackedPeak)
-            hissRisk = managedBoost > 130f || stackedPeak > 6f
-            // Loudness-first gain: boost on top of unity, partial headroom
-            // only. 100% flat = exactly 1.0, same loudness as no DSP.
-            val gainDb = DjSmartManager.outputGainDb(managedBoost, stackedPeak)
-            targetOutputGain = 10.0.pow(gainDb.toDouble() / 20.0).toFloat().finiteOr(1f)
+            statusEffectiveBoostPercent = DjGainStaging.effectiveBoostPercent(
+                managedBoost, stackedPeak, maxBandGain, widenTarget
+            )
+            hissRisk = managedBoost > 130f || compensatedPeak > 6f
+            // Auto-headroom preamp BEFORE the EQ (biquad states stay
+            // sane, watchdog never trips on bass hits), boost + capped
+            // makeup AFTER it into the limiter. Both are continuous in
+            // boost/bass/treble: no dip crossing 100%, and flat EQ at
+            // 100% is exactly unity, same loudness as no DSP.
+            targetPreampGain = 10.0.pow(-headroom.toDouble() / 20.0)
+                .toFloat().finiteOr(1f)
+            val postEqDb = DjGainStaging.postEqGainDb(
+                managedBoost, stackedPeak, maxBandGain, widenTarget
+            )
+            targetOutputGain = 10.0.pow(postEqDb.toDouble() / 20.0).toFloat().finiteOr(1f)
             smoothingSettled = false
         }
         if (!smoothingSettled) {
@@ -304,6 +354,12 @@ class DjEqualizerProcessor : AudioProcessor {
         }
         currentWiden += (widenTarget - currentWiden) * widenAlpha
         if (!currentWiden.isFinite()) currentWiden = 1f
+        if (!currentPreampGain.isFinite()) currentPreampGain = 1f
+        // Headroom engages fast (protects peaks) and releases slowly;
+        // makeup does the reverse, so the pair never dips or jumps.
+        val preampRamp =
+            if (targetPreampGain < currentPreampGain) gainDownAlpha else gainUpAlpha
+        currentPreampGain += (targetPreampGain - currentPreampGain) * preampRamp
         if (!currentOutputGain.isFinite()) currentOutputGain = 1f
         val ramp = if (targetOutputGain > currentOutputGain) gainUpAlpha else gainDownAlpha
         currentOutputGain += (targetOutputGain - currentOutputGain) * ramp
@@ -319,6 +375,9 @@ class DjEqualizerProcessor : AudioProcessor {
         if (passthrough) {
             state = emptyArray()
             dcState = FloatArray(0)
+            delayBuffer = FloatArray(0)
+            lookaheadFrames = 0
+            delayIndex = 0
         } else {
             state = Array(channelCount) { Array(BAND_COUNT) { FloatArray(4) } }
             dcState = FloatArray(channelCount)
@@ -333,14 +392,26 @@ class DjEqualizerProcessor : AudioProcessor {
             gainDownAlpha = subAlpha(0.020)
             widenAlpha = subAlpha(0.050)
             rmsAlpha = subAlpha(2.0)
-            normAlpha = subAlpha(1.0)
-            envelopeRelease = exp(-1.0 / (0.120 * sampleRate)).toFloat()
-            limiterAttack = sampleAlpha(0.001)
-            limiterRelease = sampleAlpha(0.100)
+            rmsUpAlpha = subAlpha(0.3)
+            normAlpha = subAlpha(1.5)
+            normDownAlpha = subAlpha(0.25)
+            // Envelope release ~250 ms and limiter release ~180 ms: the
+            // gain must not ride individual bass cycles (that modulation
+            // is itself distortion); attack ~0.7 ms inside the 2 ms
+            // lookahead, so reduction is in place before the peak.
+            envelopeRelease = exp(-1.0 / (0.250 * sampleRate)).toFloat()
+            limiterAttack = sampleAlpha(0.0007)
+            limiterRelease = sampleAlpha(0.180)
+            lookaheadFrames = (sampleRate * 0.002).toInt().coerceIn(32, 256)
+            delayBuffer = FloatArray(lookaheadFrames * channelCount)
+            delayIndex = 0
             gateOpenAlpha = sampleAlpha(0.005)
             gateCloseAlpha = sampleAlpha(0.300)
             spectrum.sampleRate = sampleRate
         }
+        // New stream/format: never let the spectrum FFT replay the
+        // previous stream's samples as if they were live.
+        spectrum.clear()
         currentGainDb.fill(Float.NaN)
         lastSettingsVersion = -1
         smoothingSettled = false
@@ -365,9 +436,20 @@ class DjEqualizerProcessor : AudioProcessor {
             return
         }
         if (isBypassed()) {
+            // True bypass: input handed through untouched. Remember it so
+            // re-engaging clears the lookahead ring instead of replaying
+            // a stale 2 ms snippet from before the bypass.
+            wasBypassed = true
             if (spectrumTapEnabled) tapSpectrum(inputBuffer.duplicate())
             outputBuffer = inputBuffer
             return
+        }
+        if (wasBypassed) {
+            wasBypassed = false
+            delayBuffer.fill(0f)
+            delayIndex = 0
+            envelope = 0f
+            limiterGain = 1f
         }
         if (outputBuffer.capacity() < remaining) {
             outputBuffer = ByteBuffer.allocateDirect(remaining).order(ByteOrder.nativeOrder())
@@ -383,21 +465,24 @@ class DjEqualizerProcessor : AudioProcessor {
             // Per-sample interpolation endpoints for this sub-block: gain
             // and widening glide sample by sample, no zipper steps.
             val gainStart = currentOutputGain * normalizationGain
+            val preampStart = currentPreampGain
             val widenStart = currentWiden
             controlStep()
             updateNormalization(inputBuffer, blockFrames, frameSize, bytesPerSample)
             val gainEnd = currentOutputGain * normalizationGain
+            val preampEnd = currentPreampGain
             val widenEnd = currentWiden
             for (i in 0 until blockFrames) {
                 val t = (i + 1).toFloat() / blockFrames
                 val outputGain = gainStart + (gainEnd - gainStart) * t
+                val preampGain = preampStart + (preampEnd - preampStart) * t
                 val widen = widenStart + (widenEnd - widenStart) * t
                 for (ch in 0 until channelCount) {
                     var sample = (if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
                         inputBuffer.float
                     } else {
                         inputBuffer.short / 32768f
-                    }).finiteOr(0f)
+                    }).finiteOr(0f) * preampGain
                     val channelState = state[ch]
                     for (a in 0 until activeBandCount) {
                         val band = activeBandIndices[a]
@@ -426,20 +511,32 @@ class DjEqualizerProcessor : AudioProcessor {
                     frame[0] = mid + side
                     frame[1] = mid - side
                 }
-                // --- Peak limiter only (no broadband compressor) ---
-                // Envelope: instant attack, ~120 ms release. Gain reduction
-                // happens only when peaks would cross the -1 dB ceiling,
-                // so dynamics below it pass untouched (no pumping).
+                // --- Lookahead peak limiter + continuous soft clip ---
+                // Post-EQ gain and DC blocking happen on the undelayed
+                // signal; the envelope/gain therefore react ~2 ms before
+                // the delayed audio is scaled, so transients are caught
+                // instead of overshooting into the clipper. Gain
+                // reduction only happens above the -1 dB ceiling, so
+                // dynamics below it pass untouched (no pumping).
+                for (ch in 0 until channelCount) {
+                    var v = frame[ch] * outputGain
+                    v -= dcState[ch]
+                    if (!v.isFinite()) {
+                        v = 0f
+                        dcState[ch] = 0f
+                    }
+                    dcState[ch] += v * 0.001f
+                    frame[ch] = v
+                }
                 var peak = 0f
                 for (ch in 0 until channelCount) {
-                    val v = abs(frame[ch] * outputGain)
+                    val v = abs(frame[ch])
                     if (v > peak) peak = v
                 }
                 envelope = maxOf(peak, envelope * envelopeRelease)
                 if (!envelope.isFinite()) envelope = 0f
                 if (!limiterGain.isFinite()) limiterGain = 1f
-                val targetLimiter =
-                    if (envelope > CEILING) CEILING / envelope else 1f
+                val targetLimiter = DjGainStaging.limiterTargetGain(envelope)
                 val limiterAlpha =
                     if (targetLimiter < limiterGain) limiterAttack else limiterRelease
                 limiterGain += (targetLimiter - limiterGain) * limiterAlpha
@@ -450,19 +547,28 @@ class DjEqualizerProcessor : AudioProcessor {
                 val gateAlpha = if (gateTarget > gateGain) gateOpenAlpha else gateCloseAlpha
                 gateGain += (gateTarget - gateGain) * gateAlpha
                 if (!gateGain.isFinite()) gateGain = 1f
+                // Swap the current frame into the lookahead ring and take
+                // the delayed frame out (zeros until the ring first fills,
+                // i.e. 2 ms of silence when DSP engages or after a flush).
+                if (lookaheadFrames > 0 && delayBuffer.size >= lookaheadFrames * channelCount) {
+                    val base = delayIndex * channelCount
+                    for (ch in 0 until channelCount) {
+                        delayedFrame[ch] = delayBuffer[base + ch]
+                        delayBuffer[base + ch] = frame[ch]
+                    }
+                    delayIndex = (delayIndex + 1) % lookaheadFrames
+                } else {
+                    for (ch in 0 until channelCount) delayedFrame[ch] = frame[ch]
+                }
                 var mono = 0f
                 for (ch in 0 until channelCount) {
-                    val raw = frame[ch] * outputGain * limiterGain * gateGain
-                    var out = raw - dcState[ch]
-                    if (!out.isFinite()) {
-                        out = 0f
-                        dcState[ch] = 0f
-                    }
-                    dcState[ch] += out * 0.001f
-                    if (out > CEILING * 0.95f || out < -CEILING * 0.95f) {
-                        out = (CEILING * tanh((out / CEILING).toDouble())).toFloat()
-                    }
-                    out = out.coerceIn(-CEILING, CEILING)
+                    // Continuous tanh knee (identity below -3.1 dBFS,
+                    // asymptote at the -1 dB ceiling): the last safety
+                    // net, never a hard clip and never the old
+                    // discontinuous switch that notched every peak.
+                    val out = DjGainStaging.softClip(
+                        delayedFrame[ch] * limiterGain * gateGain
+                    ).coerceIn(-CEILING, CEILING)
                     mono += out
                     if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
                         outputBuffer.putFloat(out)
@@ -487,7 +593,7 @@ class DjEqualizerProcessor : AudioProcessor {
 
     /**
      * Slow input-RMS estimate from the upcoming sub-block (read-only peek,
-     * position restored), feeding DjSmartManager.normalizationDb. Quiet
+     * position restored), feeding DjGainStaging.normalizationDb. Quiet
      * sources get lifted over ~seconds; silence holds the last gain.
      */
     private fun updateNormalization(
@@ -517,29 +623,38 @@ class DjEqualizerProcessor : AudioProcessor {
         inputBuffer.position(start)
         if (samples == 0) return
         val blockRms = kotlin.math.sqrt(sumSquares / samples).toFloat()
-        inputRms += (blockRms - inputRms) * rmsAlpha
+        // RMS rises fast / falls slow and the gain ducks fast / lifts
+        // slow, so a loud track after a quiet one cannot blast through
+        // at the previous track's normalisation lift.
+        inputRms += (blockRms - inputRms) *
+            (if (blockRms > inputRms) rmsUpAlpha else rmsAlpha)
         if (!inputRms.isFinite()) inputRms = 0f
         val rmsDb = if (inputRms > 1e-6f) (20.0 * log10(inputRms.toDouble())).toFloat()
             else -60f
-        val normDb = DjSmartManager.normalizationDb(rmsDb, boostPercent)
+        // Smooth-fade maths (DjGainStaging): no target jump at the
+        // silence boundary or when boost crosses 100%.
+        val normDb = DjGainStaging.normalizationDb(rmsDb, boostPercent, currentHeadroomDb)
         statusNormalizationDb = normDb
         val targetNormGain = 10.0.pow(normDb.toDouble() / 20.0).toFloat().finiteOr(1f)
-        normalizationGain += (targetNormGain - normalizationGain) * normAlpha
+        normalizationGain += (targetNormGain - normalizationGain) *
+            (if (targetNormGain < normalizationGain) normDownAlpha else normAlpha)
         if (!normalizationGain.isFinite()) normalizationGain = 1f
     }
 
-    /** Read-only mono tap for the spectrum when DSP itself is bypassed. */
+    /**
+     * Read-only mono tap for the spectrum when DSP itself is bypassed.
+     * Every frame is written, exactly like the DSP path: the old stride
+     * decimation fed the ring at a fraction of the sample rate while the
+     * FFT still assumed full rate, shifting every bar's frequency down.
+     * Only runs while the panel is open (spectrumTapEnabled).
+     */
     private fun tapSpectrum(buffer: ByteBuffer) {
         if (passthrough || channelCount <= 0) return
         val bytesPerSample = if (encoding == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
         val frameSize = bytesPerSample * channelCount
         if (frameSize <= 0) return
-        val start = buffer.position()
         val frames = buffer.remaining() / frameSize
-        val stride = maxOf(1, frames / 2048)
-        var frameIndex = 0
-        while (frameIndex < frames) {
-            buffer.position(start + frameIndex * frameSize)
+        for (frameIndex in 0 until frames) {
             var mono = 0f
             for (ch in 0 until channelCount) {
                 mono += if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
@@ -549,12 +664,12 @@ class DjEqualizerProcessor : AudioProcessor {
                 }
             }
             spectrum.write((mono / channelCount).finiteOr(0f))
-            frameIndex += stride
         }
     }
 
     override fun queueEndOfStream() {
         inputEnded = true
+        spectrum.clear()
     }
 
     override fun getOutput(): ByteBuffer {
@@ -570,6 +685,10 @@ class DjEqualizerProcessor : AudioProcessor {
         inputEnded = false
         for (channel in state) for (band in channel) band.fill(0f)
         envelope = 0f; limiterGain = 1f; gateGain = 1f; dcState.fill(0f)
+        delayBuffer.fill(0f); delayIndex = 0
+        // Seek/stop/pause flush: drop tapped PCM so the spectrum goes
+        // flat instead of replaying the pre-seek tail.
+        spectrum.clear()
         // Keep currentOutputGain/normalisation: resetting them on every
         // seek/track change would dip the volume audibly.
     }
@@ -584,6 +703,12 @@ class DjEqualizerProcessor : AudioProcessor {
         state = emptyArray()
         currentGainDb.fill(Float.NaN)
         lastSettingsVersion = -1
+        currentPreampGain = 1f
+        targetPreampGain = 1f
+        currentHeadroomDb = 0f
+        delayBuffer = FloatArray(0)
+        lookaheadFrames = 0
+        delayIndex = 0
         currentOutputGain = 1f
         targetOutputGain = 1f
         normalizationGain = 1f

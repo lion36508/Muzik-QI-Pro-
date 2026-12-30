@@ -1,6 +1,7 @@
 package org.schabi.newpipe.dj
 
 import android.content.Context
+import android.media.AudioManager
 import androidx.preference.PreferenceManager
 import com.google.android.exoplayer2.DefaultRenderersFactory
 import java.lang.ref.WeakReference
@@ -143,6 +144,55 @@ object DjDspController {
     @Synchronized fun setSpectrumTapEnabled(enabled: Boolean) {
         spectrumTap = enabled
         forEachProcessor { it.spectrumTapEnabled = enabled }
+    }
+
+    // Raw (pre-volume) bar state, UI thread only, preallocated: volume
+    // scaling must not corrupt the analyzer's attack/release smoothing.
+    private val rawSpectrumBars = FloatArray(DjSpectrumAnalyzer.BAR_COUNT)
+
+    /**
+     * Current system media volume as 0..1 (0 when muted). No permission
+     * needed. The PCM tap sits before the device volume stage, so without
+     * this factor the spectrum dances at full height at volume 0.
+     */
+    fun systemVolumeFraction(context: Context): Float {
+        val audioManager = context.applicationContext
+            .getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return 0f
+        if (audioManager.isStreamMute(AudioManager.STREAM_MUSIC)) return 0f
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (max <= 0) return 0f
+        return (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            .toFloat() / max).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Fill [bars] with the live spectrum: real post-EQ PCM from the most
+     * recent processor, scaled by [volumeFraction]. Guaranteed flat
+     * (exact zeros) when there is no live processor, when the system
+     * volume is 0/muted, and — via the analyzer's freshness/silence
+     * gates — when paused, stopped or playing silence. Call from the UI
+     * thread at ~30 fps while the panel is visible; allocates nothing.
+     */
+    fun fillSpectrumBars(bars: FloatArray, volumeFraction: Float) {
+        val scale = if (volumeFraction.isFinite()) {
+            volumeFraction.coerceIn(0f, 1f)
+        } else 0f
+        val liveProcessor = processor
+        if (liveProcessor == null || scale <= 0f) {
+            bars.fill(0f)
+            // Let the raw smoothing state fall too, so unmuting (or a new
+            // player registering) cannot resurrect the pre-mute frame;
+            // also skips the FFT entirely while inaudible.
+            for (i in rawSpectrumBars.indices) rawSpectrumBars[i] *= 0.7f
+            return
+        }
+        liveProcessor.spectrum.computeBars(rawSpectrumBars)
+        for (i in bars.indices) {
+            bars[i] = if (i < rawSpectrumBars.size) {
+                rawSpectrumBars[i] * scale
+            } else 0f
+        }
     }
 }
 

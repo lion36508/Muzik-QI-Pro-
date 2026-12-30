@@ -2,6 +2,7 @@ package org.schabi.newpipe.player
 
 import android.util.Log
 import com.google.android.exoplayer2.Player.Events
+import org.schabi.newpipe.MuzikPlaybackHub
 import org.schabi.newpipe.R
 import org.schabi.newpipe.error.ErrorInfo
 import org.schabi.newpipe.error.ErrorUtil
@@ -67,6 +68,13 @@ class PlayerMetadataController(private val player: Player) {
 
             // A metadata copy can carry the same failure for the same queue slot.
             if (tag.errors.isNotEmpty() && (tag != previousTag || tag.errors != previousTag.errors)) {
+                if (MuzikPlaybackHub.shortsActive) {
+                    // Shorts owns its errors: no generic error toast (the
+                    // Odysee paid/disabled toast came from here); the
+                    // pager auto-retries/skips the broken Short instead.
+                    Log.w(Player.TAG, "Shorts metadata error for " + tag.url)
+                    MuzikPlaybackHub.reportShortsFailure(tag.url)
+                } else {
                 val errorInfo = ErrorInfo(
                     tag.errors,
                     UserAction.PLAY_STREAM,
@@ -74,6 +82,7 @@ class PlayerMetadataController(private val player: Player) {
                     tag.serviceId
                 )
                 ErrorUtil.createNotification(player.context, errorInfo)
+                }
             }
 
             tag.maybeStreamInfo.ifPresent { info ->

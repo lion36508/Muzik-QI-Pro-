@@ -167,16 +167,39 @@ public class App extends MultiDexApplication {
     }
 
     /**
-     * Browser-free playback uses VISIONOS only. MWEB requires browser-backed PoToken attestation.
+     * Respect the user's YouTube player-client choice; default to VISIONOS.
+     *
+     * <p>VISIONOS is the browser-free default (anonymous, no PoToken/cookies). TVHTML5
+     * (tv_samsung) is a fully supported primary in the extractor. MWEB in this app is
+     * token-less (no PoToken resolver is installed), so it can hit sign-in-to-confirm /
+     * SABR-only responses on some videos; that is now covered by the extractor's
+     * ANDROID/TVHTML5/Reel fallback chain instead of silently reverting the user's
+     * setting to VISIONOS on every start. Only a missing/invalid value is corrected
+     * (to the VISIONOS default) and persisted.</p>
      */
     public static void reconcileYoutubePlayerClient(@NonNull final Context context) {
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         final String playerClientKey = context.getString(R.string.youtube_player_client_key);
-        final String selectedClient = prefs.getString(playerClientKey, "visionos");
-        if (!"visionos".equals(selectedClient)) {
-            prefs.edit().putString(playerClientKey, "visionos").apply();
+        final String selectedClient = prefs.getString(playerClientKey, null);
+        final String client;
+        if ("visionos".equals(selectedClient)
+                || "tv_samsung".equals(selectedClient)
+                || "mweb".equals(selectedClient)) {
+            client = selectedClient;
+        } else {
+            client = "visionos";
+            if (selectedClient != null) {
+                Log.w(TAG, "Invalid YouTube player client '" + selectedClient
+                        + "', resetting to visionos");
+            }
+            prefs.edit().putString(playerClientKey, client).apply();
         }
-        NewPipe.setYoutubePlayerClient("visionos");
+        if ("mweb".equals(client)) {
+            Log.w(TAG, "YouTube player client is mweb without PoToken attestation;"
+                    + " sign-in-to-confirm failures will use the extractor fallback chain");
+        }
+        Log.i(TAG, "YouTube player client: " + client);
+        NewPipe.setYoutubePlayerClient(client);
     }
 
     /**

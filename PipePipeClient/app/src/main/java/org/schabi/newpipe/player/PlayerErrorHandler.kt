@@ -72,7 +72,9 @@ class PlayerErrorHandler(private val player: Player) {
         val item = player.playQueue?.item
         if (item == null) {
             clearRecoveryReport()
-            ErrorUtil.createNotification(player.context, buildErrorInfo(error))
+            if (!MuzikPlaybackHub.shortsActive) {
+                ErrorUtil.createNotification(player.context, buildErrorInfo(error))
+            }
             return
         }
         val previousRecovery = recovery?.takeIf { it.itemId == item.uuid }
@@ -158,7 +160,9 @@ class PlayerErrorHandler(private val player: Player) {
                 clearRecoveryReport()
                 if (recoverFromBehindLiveWindow()) {
                     recordLiveWindowEscalation {
-                        ErrorUtil.createNotification(player.context, buildErrorInfo(failure))
+                        if (!shortsOwnsError()) {
+                            ErrorUtil.createNotification(player.context, buildErrorInfo(failure))
+                        }
                     }
                 }
             }

@@ -78,3 +78,44 @@ class QPlayShortsMixTest {
         assertTrue(QPlayShortsMix.isSeen(ytItem, setOf("abcDEF123_-")))
     }
 }
+
+class QPlayShortsAssembleTailTest {
+    private fun item(serviceId: Int, id: String): StreamInfoItem =
+        StreamInfoItem(
+            serviceId, "https://example.com/$id", "title $id",
+            StreamType.VIDEO_STREAM
+        ).apply {
+            setDuration(30L)
+            setShortFormContent(true)
+        }
+
+    @org.junit.Test
+    fun assembleTailRatioBoundaryAndPrefixExclusion() {
+        val yt = ServiceList.YouTube.serviceId
+        val bi = ServiceList.BiliBili.serviceId
+        val prefix = listOf(item(yt, "shown"))
+        val tail = QPlayShortsMix.assembleTail(
+            pools = mapOf(
+                yt to listOf(item(yt, "shown")) + (1..10).map { item(yt, "y$it") },
+                QPLAY_TIKTOK_SERVICE_ID to (1..12).map {
+                    item(QPLAY_TIKTOK_SERVICE_ID, "t$it")
+                },
+                bi to (1..10).map { item(bi, "b$it") }
+            ),
+            seed = 7L,
+            seen = emptySet(),
+            shownPrefix = prefix
+        )
+        org.junit.Assert.assertFalse(tail.any { it.url.endsWith("shown") })
+        org.junit.Assert.assertTrue(tail.first().serviceId != yt)
+        tail.zipWithNext().forEach { (a, b) ->
+            org.junit.Assert.assertTrue(a.serviceId != b.serviceId)
+        }
+        val window = tail.take(10)
+        org.junit.Assert.assertEquals(
+            4, window.count { it.serviceId == QPLAY_TIKTOK_SERVICE_ID }
+        )
+        org.junit.Assert.assertEquals(3, window.count { it.serviceId == yt })
+        org.junit.Assert.assertEquals(3, window.count { it.serviceId == bi })
+    }
+}

@@ -50,6 +50,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -140,6 +144,7 @@ internal fun QPlayTransportRow(
         IconButton(
             onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRewind() },
             modifier = Modifier.size(52.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "Back 10 seconds" }
         ) {
             Text("−10", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
@@ -150,6 +155,7 @@ internal fun QPlayTransportRow(
         IconButton(
             onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onFastForward() },
             modifier = Modifier.size(52.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "Forward 10 seconds" }
         ) {
             Text("+10", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
@@ -332,18 +338,25 @@ internal fun QPlayGlassChip(
     label: String,
     active: Boolean = true,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
     onClick: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
         modifier = modifier.qplayGlassPill()
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics(mergeDescendants = true) { this.contentDescription = contentDescription; role = Role.Button }
+                } else Modifier
+            )
             .pointerInput(label) {
                 detectTapGestures {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onClick()
                 }
             }
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            // Taller padding keeps the tap target close to 48dp.
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

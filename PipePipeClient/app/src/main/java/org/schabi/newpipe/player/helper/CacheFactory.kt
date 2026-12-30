@@ -27,7 +27,7 @@ import java.io.IOException
  */
 class CacheFactory(
     private val context: Context,
-    private val transferListener: TransferListener,
+    private val transferListener: TransferListener?,
     private val upstream: DataSource.Factory,
     private val cacheKeyFactory: CacheKeyFactory? = null,
 ) : DataSource.Factory {
@@ -37,7 +37,7 @@ class CacheFactory(
 
     override fun createDataSource(): DataSource {
         val upstreamSource = DefaultDataSource.Factory(context, upstream)
-            .setTransferListener(transferListener)
+            .apply { transferListener?.let { setTransferListener(it) } }
             .createDataSource()
         return CacheDataSource(
             cache,
@@ -53,6 +53,9 @@ class CacheFactory(
     companion object {
         private const val TAG = "CacheFactory"
         private const val CACHE_FOLDER_NAME = "exoplayer"
+        private const val DEFAULT_PRELOAD_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private const val CACHE_FLAGS = CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR
 
         private var sharedCache: SimpleCache? = null
@@ -90,22 +93,56 @@ class CacheFactory(
 
         /**
          * Preloads the first [bytes] of [url] into the shared player cache
-         * (Shorts pipeline: next ~50%, next-next ~10%). Blocking; call on IO.
+         * (Shorts pipeline: next ~90%, next+1 ~50%). Blocking; call on IO.
          * [onWriter] exposes the writer so the caller can cancel far items.
-         * Cache key is the plain URL, same key playback uses for the stream,
-         * so a preloaded Short starts from disk instead of the network.
+         *
+         * [cacheKey] MUST be a key playback will use. Playback keys
+         * differ by path: ProgressiveMediaSource reads under the
+         * MediaItem customCacheKey (PlayerHelper.cacheKeyOf(info,
+         * stream); canonical URL for TikTok), while DashMediaSource
+         * ignores customCacheKey and reads under the plain segment URL
+         * (DashUtil.resolveCacheKey). YouTube/Bilibili Shorts usually
+         * play via a generated DASH manifest but can fall back to
+         * progressive, so callers pass both keys: bytes are downloaded
+         * once under [cacheKey] and the cached spans are duplicated
+         * locally under [alsoCacheKeys] (no second network fetch).
+         * [headers] must likewise match playback's request headers, or
+         * hotlink-protected CDNs (Bilibili/TikTok) refuse the preload.
+         * Already-cached ranges are skipped, so re-preloading at a higher
+         * fraction resumes from the cached bytes instead of restarting.
          */
         @JvmStatic
+        @JvmOverloads
         fun preloadBytes(
             context: Context,
             url: String,
             bytes: Long,
+            cacheKey: String? = null,
+            headers: Map<String, String> = emptyMap(),
+            alsoCacheKeys: List<String> = emptyList(),
             onWriter: (CacheWriter) -> Unit = {}
         ) {
             if (url.isEmpty() || bytes <= 0L) return
+            val key = cacheKey?.takeIf { it.isNotBlank() } ?: url
             val cache = obtainCache(context)
+            if (cache.getCachedLength(key, 0L, bytes) >= bytes) {
+                Log.d(TAG, "Preload already cached: $bytes bytes for $key")
+                alsoCacheKeys.forEach { duplicateCachedRange(cache, key, it, bytes) }
+                return
+            }
+            var userAgent = DEFAULT_PRELOAD_USER_AGENT
+            val properties = HashMap<String, String>()
+            for ((name, value) in headers) {
+                if (value.isBlank() || '\r' in value || '\n' in value) continue
+                if (name.equals("User-Agent", ignoreCase = true)) {
+                    userAgent = value
+                } else {
+                    properties[name] = value
+                }
+            }
             val upstream = DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+                .setUserAgent(userAgent)
+                .setDefaultRequestProperties(properties)
                 .setConnectTimeoutMs(12_000)
                 .setReadTimeoutMs(30_000)
                 .setAllowCrossProtocolRedirects(true)
@@ -115,11 +152,70 @@ class CacheFactory(
                 CacheDataSink(cache, PlayerHelper.getPreferredFileSize()),
                 CACHE_FLAGS, null, null
             )
-            val spec = DataSpec(Uri.parse(url), 0L, bytes)
+            val spec = DataSpec.Builder()
+                .setUri(Uri.parse(url))
+                .setPosition(0L)
+                .setLength(bytes)
+                .setKey(key)
+                .build()
             val writer = CacheWriter(dataSource, spec, null, null)
             onWriter(writer)
             writer.cache()
+            alsoCacheKeys.forEach { duplicateCachedRange(cache, key, it, bytes) }
         }
+
+        /** Copy cached spans [0, bytes) from one key to another, locally. */
+        private fun duplicateCachedRange(
+            cache: SimpleCache,
+            fromKey: String,
+            toKey: String,
+            bytes: Long
+        ) {
+            if (fromKey == toKey || toKey.isBlank()) return
+            runCatching {
+                if (cache.getCachedLength(toKey, 0L, bytes) >= bytes) return
+                for (span in cache.getCachedSpans(fromKey)) {
+                    if (!span.isCached || span.position >= bytes) continue
+                    val length = minOf(span.length, bytes - span.position)
+                    if (length <= 0L) continue
+                    if (cache.getCachedLength(toKey, span.position, length) >= length) {
+                        continue
+                    }
+                    val source = span.file ?: continue
+                    val target = cache.startFile(toKey, span.position, length)
+                    try {
+                        source.inputStream().use { input ->
+                            target.outputStream().use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                var remaining = length
+                                while (remaining > 0) {
+                                    val read = input.read(
+                                        buffer, 0,
+                                        minOf(buffer.size.toLong(), remaining).toInt()
+                                    )
+                                    if (read < 0) break
+                                    output.write(buffer, 0, read)
+                                    remaining -= read
+                                }
+                            }
+                        }
+                        cache.commitFile(target, length)
+                    } catch (failure: Exception) {
+                        runCatching { target.delete() }
+                        throw failure
+                    }
+                }
+            }.onFailure { failure ->
+                Log.w(TAG, "Could not duplicate cache range to $toKey", failure)
+            }
+        }
+
+        /** Bytes already cached under [cacheKey] in [0, length). */
+        @JvmStatic
+        fun cachedBytes(context: Context, cacheKey: String, length: Long): Long =
+            runCatching {
+                obtainCache(context).getCachedLength(cacheKey, 0L, length)
+            }.getOrDefault(0L)
 
         /** Clears media entries without destroying the process; used by cold-cache benchmarks. */
         @JvmStatic

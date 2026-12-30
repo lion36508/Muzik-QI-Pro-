@@ -22,7 +22,8 @@ import kotlin.random.Random
  *
  * Only sources whose public extractor exposes search/feed without login
  * are mixed here: YouTube, Bilibili, NicoNico, Dailymotion, Odysee and
- * Rumble. TikTok is not integrated at all; Instagram/Facebook stay
+ * Rumble, plus the TikTok lane (SG/JP gate, see tiktok package)
+ * assembled at 4 TikTok : 3 YouTube : 3 others. Instagram/Facebook stay
  * public-link-only (no feed scraping, no login/cookie bypass, nothing
  * faked). A source that fails, is switched off, is circuit-broken, or
  * returns no short/vertical-eligible items reports an honest per-source
@@ -117,72 +118,90 @@ object QPlayShortsMix {
     }
 
     /**
-     * Weighted interleave so the feed feels like a world mix, not blocks
-     * of one platform: YouTube appears most, every other available
-     * source regularly. Each source is seed-shuffled first (fresh order
-     * per session), seen/existing items are excluded, and if filtering
-     * would empty the mix the unfiltered pool is used (never blank).
+     * Assemble the unshown tail from per-platform [pools] at the
+     * 4 TikTok : 3 YouTube : 3 others ratio (see [ShortsFeedAssembler]).
+     * [shownPrefix] is immutable and excluded; its last platform seeds
+     * the no-adjacent rule at the boundary. Each pool is seed-shuffled
+     * deterministically, so re-planning the tail on new arrivals keeps a
+     * stable relative order for items already in the pool. Seen items
+     * are excluded unless that would empty the tail (never blank).
+     *
+     * Like/Dislike preference ([QPlayShortsPreference], QPlay-local):
+     * disliked videos are hard-filtered in every build; platform scores
+     * order the "others" rotation (liked platforms earlier, disliked
+     * later) without changing the 4/3/3 bucket weights; uploader scores
+     * prioritise liked uploaders inside their own platform pool.
+     */
+    fun assembleTail(
+        pools: Map<Int, List<StreamInfoItem>>,
+        seed: Long,
+        seen: Set<String>,
+        shownPrefix: List<StreamInfoItem> = emptyList(),
+        excludedKeys: Set<String> = emptySet(),
+        preference: QPlayShortsPreference = QPlayShortsPreference.EMPTY
+    ): List<StreamInfoItem> {
+        val shownKeys = shownPrefix.map { key(it) }.toSet()
+        fun build(filterSeen: Boolean): List<StreamInfoItem> {
+            val prepared = LinkedHashMap<Int, List<StreamInfoItem>>()
+            // Stable pool order: YouTube, TikTok, then the round-robin
+            // "others" in spec order adjusted by Like/Dislike platform
+            // score (stable sort: equal scores keep spec order), then
+            // anything else that showed up.
+            val otherIds = specs().map { it.service.serviceId }
+                .filter { it != ServiceList.YouTube.serviceId }
+                .sortedByDescending { preference.platformScores[it] ?: 0 }
+            val orderedIds = (listOf(
+                ServiceList.YouTube.serviceId, QPLAY_TIKTOK_SERVICE_ID
+            ) + otherIds + pools.keys).distinct()
+            for (serviceId in orderedIds) {
+                val items = pools[serviceId] ?: continue
+                val eligible = items
+                    .filter { it.serviceId == serviceId }
+                    .filter { serviceId == QPLAY_TIKTOK_SERVICE_ID || isEligible(it) }
+                    .distinctBy { key(it) }
+                    .filter { key(it) !in shownKeys && key(it) !in excludedKeys }
+                    // Disliked videos never come back, even when the
+                    // seen-filter is relaxed to avoid an empty tail.
+                    .filter { key(it) !in preference.dislikedKeys }
+                    .filter { !filterSeen || !isSeen(it, seen) }
+                    .shuffled(Random(seed + serviceId * 7919L))
+                    // Stable: liked uploaders first inside this pool,
+                    // disliked uploaders last; shuffle order otherwise.
+                    .sortedByDescending {
+                        preference.uploaderScores[
+                            QPlayShortsPreference.uploaderKey(it.serviceId, it.uploaderName)
+                        ] ?: 0
+                    }
+                if (eligible.isNotEmpty()) prepared[serviceId] = eligible
+            }
+            return ShortsFeedAssembler.assemble(
+                pools = prepared,
+                youtubeId = ServiceList.YouTube.serviceId,
+                tiktokId = QPLAY_TIKTOK_SERVICE_ID,
+                platformOf = { it.serviceId },
+                keyOf = { key(it) },
+                previousPlatform = shownPrefix.lastOrNull()?.serviceId
+            )
+        }
+        val fresh = build(filterSeen = true)
+        return if (fresh.isNotEmpty()) fresh else build(filterSeen = false)
+    }
+
+    /**
+     * Back-compat wrapper: assemble a whole feed from [itemsByService]
+     * (already-shown keys passed via [existingKeys] are excluded).
      */
     fun interleave(
         itemsByService: Map<Int, List<StreamInfoItem>>,
         seed: Long,
         seen: Set<String>,
         existingKeys: Set<String> = emptySet()
-    ): List<StreamInfoItem> {
-        val yt = ServiceList.YouTube.serviceId
-        val pattern = listOf(
-            yt,
-            ServiceList.BiliBili.serviceId,
-            yt,
-            ServiceList.NicoNico.serviceId,
-            ServiceList.Dailymotion.serviceId,
-            yt,
-            ServiceList.Odysee.serviceId,
-            ServiceList.Rumble.serviceId
-        )
-        fun build(filterSeen: Boolean): List<StreamInfoItem> {
-            val queues = itemsByService.mapValues { (serviceId, items) ->
-                ArrayDeque(
-                    items.filter { isEligible(it) }
-                        .distinctBy { key(it) }
-                        .filter { key(it) !in existingKeys }
-                        .filter { !filterSeen || !isSeen(it, seen) }
-                        .shuffled(Random(seed + serviceId * 7919L))
-                )
-            }
-            val out = mutableListOf<StreamInfoItem>()
-            val used = mutableSetOf<String>()
-            var progressed = true
-            while (progressed) {
-                progressed = false
-                for (serviceId in pattern) {
-                    val queue = queues[serviceId] ?: continue
-                    while (queue.isNotEmpty()) {
-                        val next = queue.removeFirst()
-                        if (used.add(key(next))) {
-                            out += next
-                            progressed = true
-                            break
-                        }
-                    }
-                }
-                // Any source not in the pattern still drains.
-                for ((_, queue) in queues) {
-                    while (queue.isNotEmpty()) {
-                        val next = queue.removeFirst()
-                        if (used.add(key(next))) {
-                            out += next
-                            progressed = true
-                            break
-                        }
-                    }
-                }
-            }
-            return out
-        }
-        val fresh = build(filterSeen = true)
-        return if (fresh.size >= 3) fresh else build(filterSeen = false)
-    }
+    ): List<StreamInfoItem> = assembleTail(
+        pools = itemsByService,
+        seed = seed,
+        seen = seen,
+        excludedKeys = existingKeys
+    )
 
     private fun createHandler(service: StreamingService, query: String): SearchQueryHandler {
         val factory = service.searchQHFactory

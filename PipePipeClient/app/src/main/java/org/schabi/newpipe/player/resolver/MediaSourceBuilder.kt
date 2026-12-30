@@ -10,6 +10,7 @@ import com.google.android.exoplayer2.source.dash.manifest.DashManifestParser
 import com.google.android.exoplayer2.source.hls.playlist.HlsPlaylistParser
 import com.google.android.exoplayer2.source.smoothstreaming.manifest.SsManifestParser
 import org.schabi.newpipe.App
+import org.schabi.newpipe.MuzikPlaybackHub
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.exceptions.ExtractionException
 import org.schabi.newpipe.extractor.services.youtube.ItagItem
@@ -179,8 +180,13 @@ object MediaSourceBuilder {
         val ds = request.dataSource
         val headers = request.headers
         return when (stream.deliveryMethod) {
-            DeliveryMethod.PROGRESSIVE_HTTP -> ds.progressiveFactory(headers, request.cache(false))
-                .createMediaSource(request.mediaItem())
+            // Generic progressive streams default to no cache, which made
+            // Shorts preloads write-only for those platforms: force the
+            // disk cache while the Shorts pager owns playback.
+            DeliveryMethod.PROGRESSIVE_HTTP -> ds.progressiveFactory(
+                headers,
+                if (MuzikPlaybackHub.shortsActive) true else request.cache(false)
+            ).createMediaSource(request.mediaItem())
 
             DeliveryMethod.DASH -> if (stream.isUrl) {
                 ds.dashFactory(headers, request.cache(true)).createMediaSource(request.mediaItem())
