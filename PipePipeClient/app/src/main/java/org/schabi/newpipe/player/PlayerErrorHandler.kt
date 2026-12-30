@@ -28,6 +28,7 @@ import com.google.android.exoplayer2.PlaybackException.ERROR_CODE_TIMEOUT
 import com.google.android.exoplayer2.PlaybackException.ERROR_CODE_UNSPECIFIED
 import com.google.android.exoplayer2.mediacodec.MediaCodecRenderer.DecoderInitializationException
 import com.google.android.exoplayer2.upstream.HttpDataSource.InvalidResponseCodeException
+import org.schabi.newpipe.MuzikPlaybackHub
 import org.schabi.newpipe.R
 import org.schabi.newpipe.error.ErrorInfo
 import org.schabi.newpipe.error.ErrorUtil
@@ -96,7 +97,9 @@ class PlayerErrorHandler(private val player: Player) {
         val report = buildErrorInfo(error)
         recoveryHandler.postDelayed({
             if (player.playQueue?.item?.uuid == item.uuid) {
-                ErrorUtil.createNotification(player.context, report)
+                if (!shortsOwnsError()) {
+                    ErrorUtil.createNotification(player.context, report)
+                }
             } else {
                 clearRecoveryReport()
             }
@@ -193,10 +196,20 @@ class PlayerErrorHandler(private val player: Player) {
         player.listeners.onPlayerError(failure, liveWindow)
     }
 
+    /** Shorts owns its errors: route to pager for retry/skip, no toast. */
+    private fun shortsOwnsError(): Boolean {
+        if (!MuzikPlaybackHub.shortsActive) return false
+        val url = player.playQueue?.item?.url ?: player.currentMetadata?.url ?: return false
+        MuzikPlaybackHub.reportShortsFailure(url)
+        return true
+    }
+
     private fun pauseAndReport(error: PlayerError) {
         clearRecoveryReport()
         if (!player.exoPlayerIsNull() && player.playQueue != null) player.onBufferingFailed()
-        ErrorUtil.createNotification(player.context, buildErrorInfo(error))
+        if (!shortsOwnsError()) {
+            ErrorUtil.createNotification(player.context, buildErrorInfo(error))
+        }
     }
 
     private fun terminate(error: PlayerError) {
@@ -207,6 +220,7 @@ class PlayerErrorHandler(private val player: Player) {
             player.getParentActivity()
         } else null
         player.onPlaybackShutdown()
+        if (shortsOwnsError()) return
         if (activity != null) ErrorUtil.showDialog(activity, report)
         else ErrorUtil.createNotification(player.context, report)
     }
