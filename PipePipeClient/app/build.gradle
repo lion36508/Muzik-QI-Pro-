@@ -25,6 +25,9 @@ android {
         versionCode baseVersionCode
         versionName appVersionName
         multiDexEnabled true
+        ndk {
+            abiFilters "arm64-v8a"
+        }
 
         // Remote-control (kill switch) config. PUBLIC values only: the Worker URL,
         // the ECDSA public key (X.509 SPKI base64) and the release signing-cert
@@ -223,6 +226,9 @@ dependencies {
     implementation "androidx.car.app:app:1.7.0"
 
 /** Third-party libraries **/
+    // Ready-made yt-dlp runtime used only by the optional TikTok Shorts adapter.
+    implementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
+
     implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
 
     // HTML parser
