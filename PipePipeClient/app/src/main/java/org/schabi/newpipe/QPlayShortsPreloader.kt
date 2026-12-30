@@ -7,7 +7,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.player.helper.CacheFactory
@@ -51,25 +50,35 @@ object QPlayShortsPreloader {
         val appContext = context.applicationContext
         jobs[url] = scope.launch(Dispatchers.IO) {
             try {
-                val serviceId = NewPipe.getServiceByUrl(url).serviceId
+                // Mixed-platform Shorts: extract with the item's own
+                // platform, never hardcoded YouTube.
                 val info = QPlayNetworkRequestGate.withPermit {
                     ExtractorHelper.getStreamInfo(
-                        serviceId, url, false
+                        item.serviceId, url, false
                     ).blockingGet()
                 }
                 val durationSec = info.duration.coerceIn(5L, 180L)
+                // Preload MUST match the format the player will pick,
+                // else the cache misses and the spinner returns. Player
+                // uses the default_resolution pref (720p default).
+                val targetHeight = runCatching {
+                    androidx.preference.PreferenceManager
+                        .getDefaultSharedPreferences(appContext)
+                        .getString("default_resolution", "720p")
+                        ?.filter { it.isDigit() }?.toIntOrNull()
+                }.getOrNull() ?: 720
                 // Prefer a ~720p video-only stream (what the player picks
                 // for Shorts by default) plus the best audio stream; fall
                 // back to a muxed stream when that is all there is.
                 val video = info.videoOnlyStreams
                     .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-                    .minByOrNull { kotlin.math.abs(heightOf(it.resolution) - 720) }
+                    .minByOrNull { kotlin.math.abs(heightOf(it.resolution) - targetHeight) }
                 val audio = info.audioStreams
                     .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
                     .maxByOrNull { it.averageBitrate }
                 val muxed = info.videoStreams
                     .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-                    .minByOrNull { kotlin.math.abs(heightOf(it.resolution) - 720) }
+                    .minByOrNull { kotlin.math.abs(heightOf(it.resolution) - targetHeight) }
                 val targets = mutableListOf<Pair<String, Long>>()
                 if (video != null) {
                     targets += video.content to bytesFor(
