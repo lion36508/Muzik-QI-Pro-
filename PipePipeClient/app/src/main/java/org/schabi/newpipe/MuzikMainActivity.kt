@@ -125,6 +125,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Settings
@@ -447,14 +448,18 @@ private class HomeScreenState {
 
 private class ShortsFeedState {
     val items = mutableStateOf<List<StreamInfoItem>>(emptyList())
-    val tiktokStreams = mutableStateOf<Map<String, TikTokPlayableShort>>(emptyMap())
     var visitedOnce = false
     var sessionSeed = System.nanoTime()
-    val handler = mutableStateOf<SearchQueryHandler?>(null)
-    val nextPage = mutableStateOf<Page?>(null)
+    // Per-source pagination cursors + honest per-source status for the
+    // lawful multi-platform Shorts mix (see QPlayShortsMix).
+    val cursors = mutableStateOf<List<QPlayShortsCursor>>(emptyList())
+    val sourceStatus = mutableStateOf<Map<Int, String>>(emptyMap())
     val loading = mutableStateOf(false)
     val loadingMore = mutableStateOf(false)
     val error = mutableStateOf<String?>(null)
+    // TikTok lane: canonical URL -> resolved native-playable stream.
+    // Items also appear in [items] so the pager mixes them with the rest.
+    val tiktokStreams = mutableStateOf<Map<String, TikTokPlayableShort>>(emptyMap())
     val generation = mutableStateOf(0)
     val activeJob = mutableStateOf<Job?>(null)
 }
@@ -978,10 +983,49 @@ private fun MuzikApplication() {
     var devicePlaylist by remember { mutableStateOf<List<DeviceMediaItem>>(emptyList()) }
     var devicePlaylistIndex by rememberSaveable { mutableStateOf(-1) }
 
+    // Single playback owner (Bikash device bug: opening a new YouTube song
+    // kept replaying the mobile/local song). The Player tab shows the local
+    // page whenever deviceMediaUri is set, so a stale local URI hijacked
+    // online playback and restarted the local track on every return.
+    // Clearing the URI disposes LocalDeviceMediaPlayerPage, which stops and
+    // releases its ExoPlayer; the local queue is forgotten with it.
+    fun clearLocalPlayback() {
+        deviceMediaUri = ""
+        deviceMediaTitle = ""
+        deviceMediaSubtitle = ""
+        deviceMediaIsVideo = false
+        devicePlaylist = emptyList()
+        devicePlaylistIndex = -1
+    }
+    fun claimLocalPlayback() {
+        // Local takes ownership: online service playback pauses and stays
+        // paused (its queue is replaced next time online playback starts).
+        observedPlayer?.pause()
+    }
+    // Online starts outside this shell (Shorts pager) claim ownership via
+    // the hub; forget local playback the moment that happens.
+    val onlinePlaybackClaim by MuzikPlaybackHub.onlinePlaybackClaim
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(onlinePlaybackClaim) {
+        if (onlinePlaybackClaim > 0 && deviceMediaUri.isNotBlank()) {
+            clearLocalPlayback()
+        }
+    }
+    // Leaving the Player tab releases the local ExoPlayer (dispose), so a
+    // retained URI only caused the same local song to restart on return.
+    // Forget it instead: local playback never resurrects by itself.
+    LaunchedEffect(tab) {
+        if (tab != MuzikTab.PLAYER && deviceMediaUri.isNotBlank()) {
+            clearLocalPlayback()
+        }
+    }
+
     val localMediaRequest by MuzikPlaybackHub.localMediaRequest.collectAsStateWithLifecycle()
     LaunchedEffect(localMediaRequest) {
         val request = localMediaRequest ?: return@LaunchedEffect
-        observedPlayer?.pause()
+        claimLocalPlayback()
+        devicePlaylist = emptyList()
+        devicePlaylistIndex = -1
         deviceMediaUri = request.uri
         deviceMediaTitle = request.title
         deviceMediaSubtitle = "Downloaded video or audio"
@@ -1064,6 +1108,10 @@ private fun MuzikApplication() {
 
     val playMainQueue: (PlayQueue) -> Unit = { queue ->
         playerReturnTab = tab
+        // Online takes ownership: stop/forget local playback first so the
+        // Player tab shows this online song, not the previous mobile song.
+        clearLocalPlayback()
+        MuzikPlaybackHub.claimOnlinePlayback()
         NavigationHelper.playOnMainPlayer(launcherActivity ?: context, queue, false)
         playerFullscreen = false
         tab = MuzikTab.PLAYER
@@ -1185,7 +1233,10 @@ private fun MuzikApplication() {
                         librarySection = "downloads"
                         tab = MuzikTab.LIBRARY
                     },
-                    onTogglePlayback = { observedPlayer?.playPause() },
+                    onTogglePlayback = {
+                        if (observedPlayer?.isPlaying != true) clearLocalPlayback()
+                        observedPlayer?.playPause()
+                    },
                     onOpenSearch = { openSearchPage() },
                     onOpenEqualizer = {
                         val sessionId = observedPlayer?.audioSessionId ?: 0
@@ -1251,7 +1302,10 @@ private fun MuzikApplication() {
                 serviceId = serviceId,
                 playerSnapshot = playerSnapshot,
                 onOpenPlayer = { tab = MuzikTab.PLAYER },
-                onTogglePlayback = { observedPlayer?.playPause() },
+                onTogglePlayback = {
+                    if (observedPlayer?.isPlaying != true) clearLocalPlayback()
+                    observedPlayer?.playPause()
+                },
                 onOpenShorts = {
                     playerReturnTab = MuzikTab.SHORTS
                     tab = MuzikTab.SHORTS
@@ -1360,7 +1414,16 @@ private fun MuzikApplication() {
                     },
                     onOpenPlaylist = { id -> librarySection = "playlist:$id" },
                     onOpenDeviceMedia = { item ->
-                        observedPlayer?.pause()
+                        claimLocalPlayback()
+                        // Keep the queue only when it was just set for this
+                        // exact item (device list); a stale queue from an
+                        // earlier session must not auto-play old local songs.
+                        if (devicePlaylist.getOrNull(devicePlaylistIndex)
+                                ?.uri?.toString() != item.uri.toString()
+                        ) {
+                            devicePlaylist = emptyList()
+                            devicePlaylistIndex = -1
+                        }
                         deviceMediaUri = item.uri.toString()
                         deviceMediaTitle = item.title
                         deviceMediaSubtitle = item.subtitle
@@ -1398,7 +1461,7 @@ private fun MuzikApplication() {
                     onFullscreenChange = { playerFullscreen = it },
                     onBack = {
                         playerFullscreen = false
-                        deviceMediaUri = ""
+                        clearLocalPlayback()
                         tab = playerReturnTab
                     },
                     playlist = devicePlaylist,
@@ -1798,6 +1861,12 @@ private fun ExternalDetailPage(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
+                    detailItem.playableStream?.let { stream ->
+                        QPlayPlatformIconBadge(
+                            serviceId = stream.serviceId,
+                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                        )
+                    }
                     if (detailItem.playableStream != null) {
                         Box(
                             modifier = Modifier
@@ -2035,49 +2104,51 @@ private fun Modifier.flowRibbonBackdrop(dark: Boolean): Modifier = drawWithCache
 }
 
 
-/** Platform badge: name + brand-ish dot colour, from the item's own service. */
+/** Platform badge: tiny coloured initial chip in the thumbnail corner,
+ *  icon-only (no name text) — see QPlayPlatformBadge.kt. */
 private fun qplayPlatformName(item: StreamInfoItem): String =
     ServiceList.getById(item.serviceId)?.serviceInfo?.name ?: "QPlay"
 
-private fun qplayPlatformColor(serviceId: Int): Color = when (serviceId) {
-    ServiceList.YouTube.serviceId -> Color(0xFFFF0033)
-    ServiceList.BiliBili.serviceId -> Color(0xFF00A1D6)
-    ServiceList.NicoNico.serviceId -> Color(0xFF252525)
-    ServiceList.Dailymotion.serviceId -> Color(0xFF0A0A0A)
-    ServiceList.Odysee.serviceId -> Color(0xFF2F9176)
-    ServiceList.AcFun.serviceId -> Color(0xFFFD4C5C)
-    ServiceList.Rumble.serviceId -> Color(0xFF85C742)
-    ServiceList.Vimeo.serviceId -> Color(0xFF17B3E8)
-    ServiceList.Xiaohongshu.serviceId -> Color(0xFFFF2442)
-    ServiceList.Weibo.serviceId -> Color(0xFFE6162D)
-    ServiceList.Iqiyi.serviceId -> Color(0xFF00C853)
-    ServiceList.Sohu.serviceId -> Color(0xFFFFD600)
-    ServiceList.Douyu.serviceId -> Color(0xFFFF6D00)
-    ServiceList.Instagram.serviceId -> Color(0xFFE1306C)
-    ServiceList.Facebook.serviceId -> Color(0xFF1877F2)
-    else -> Color(0xFF7C5CFF)
-}
+private fun qplayPlatformColor(serviceId: Int): Color = qplayPlatformDotColor(serviceId)
 
 @Composable
-private fun QPlayPlatformBadge(item: StreamInfoItem, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        color = Color.Black.copy(alpha = 0.56f),
-        contentColor = Color.White,
-        shape = RoundedCornerShape(50.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(Modifier.size(7.dp).background(qplayPlatformColor(item.serviceId), RoundedCornerShape(50)))
-            Text(
-                qplayPlatformName(item),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+private fun QPlayPlatformBadge(
+    item: StreamInfoItem,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 24.dp
+) {
+    QPlayPlatformIconBadge(serviceId = item.serviceId, modifier = modifier, size = size)
+}
+
+/** Thumbnail with honest fallback: blank/broken covers (e.g. AcFun)
+ *  show a branded placeholder instead of an empty white card. */
+@Composable
+private fun QPlayThumbnail(
+    item: StreamInfoItem,
+    imageLoader: ImageLoader,
+    modifier: Modifier = Modifier
+) {
+    val url = item.thumbnailUrl?.takeIf { it.isNotBlank() }
+    var failed by remember(url) { mutableStateOf(url == null) }
+    Box(modifier.background(Color(0xFF182532)), contentAlignment = Alignment.Center) {
+        if (!failed && url != null) {
+            AsyncImage(
+                model = url,
+                imageLoader = imageLoader,
+                contentDescription = item.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                onError = { failed = true }
             )
+        }
+        if (failed) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Default.VideoLibrary, contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(40.dp))
+                Text(qplayPlatformName(item), color = Color.White.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -2104,13 +2175,7 @@ private fun FlowHeroCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
     ) {
         Box(Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = item.thumbnailUrl,
-                imageLoader = imageLoader,
-                contentDescription = item.name,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            QPlayThumbnail(item, imageLoader, Modifier.fillMaxSize())
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
@@ -2118,7 +2183,7 @@ private fun FlowHeroCard(
                     )
                 )
             )
-            QPlayPlatformBadge(item, Modifier.align(Alignment.TopStart).padding(12.dp))
+            QPlayPlatformBadge(item, Modifier.align(Alignment.TopStart).padding(8.dp))
             Surface(
                 modifier = Modifier.align(Alignment.Center),
                 shape = RoundedCornerShape(50.dp),
@@ -2175,13 +2240,7 @@ private fun FlowCompactCard(
     ) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                AsyncImage(
-                    model = item.thumbnailUrl,
-                    imageLoader = imageLoader,
-                    contentDescription = item.name,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                QPlayThumbnail(item, imageLoader, Modifier.fillMaxSize())
                 QPlayPlatformBadge(item, Modifier.align(Alignment.TopStart).padding(8.dp))
             }
             Column(
@@ -2244,13 +2303,7 @@ private fun FlowFeedRow(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                AsyncImage(
-                    model = item.thumbnailUrl,
-                    imageLoader = imageLoader,
-                    contentDescription = item.name,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                QPlayThumbnail(item, imageLoader, Modifier.fillMaxSize())
                 QPlayPlatformBadge(item, Modifier.align(Alignment.TopStart).padding(8.dp))
                 if (item.duration > 0L) {
                     Surface(
@@ -2650,7 +2703,7 @@ private fun HomePage(
                 listOf(ServiceList.getById(requestedFilter) ?: ServiceList.YouTube)
             }).distinctBy { it.serviceId }
             val feedTitle = if (requestedFilter == -1) {
-                "All Mix discovery"
+                "World Video Hub · All Mix"
             } else {
                 "${selectedServices.first().serviceInfo.name} discovery"
             }
@@ -2766,7 +2819,7 @@ private fun HomePage(
     LazyColumn(
         state = homeListState,
         modifier = modifier.fillMaxSize().imePadding().flowRibbonBackdrop(isDark),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -2788,7 +2841,7 @@ private fun HomePage(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            "VIDEO  ·  MUSIC  ·  DISCOVERY",
+                            "WORLD VIDEO HUB",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.15.sp,
@@ -2800,6 +2853,11 @@ private fun HomePage(
                             tint = MaterialTheme.colorScheme.primary)
                     }
                 }
+                Text(
+                    "YouTube · Bilibili · NicoNico · Dailymotion · Odysee · Rumble · more",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (networkState.availability != QPlayNetworkAvailability.ONLINE
                     || networkState.downstreamKbps in 1..1_200
                 ) {
@@ -3136,14 +3194,21 @@ private fun HomePage(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    AsyncImage(
-                                        model = watched.thumbnailUrl,
-                                        imageLoader = imageLoader,
-                                        contentDescription = watched.name,
-                                        modifier = Modifier.size(width = 92.dp, height = 72.dp)
-                                            .clip(RoundedCornerShape(12.dp)),
-                                        contentScale = ContentScale.Crop
-                                    )
+                                    Box(Modifier.size(width = 92.dp, height = 72.dp)) {
+                                        AsyncImage(
+                                            model = watched.thumbnailUrl,
+                                            imageLoader = imageLoader,
+                                            contentDescription = watched.name,
+                                            modifier = Modifier.fillMaxSize()
+                                                .clip(RoundedCornerShape(12.dp)),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        QPlayPlatformBadge(
+                                            watched,
+                                            Modifier.align(Alignment.TopStart).padding(8.dp),
+                                            size = 20.dp
+                                        )
+                                    }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(watched.name, style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold, maxLines = 2,
@@ -3316,41 +3381,26 @@ private fun ShortsPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val tiktokNativePlayer = remember(context) { TikTokNativePlayer(context) }
-    DisposableEffect(tiktokNativePlayer) {
-        onDispose { tiktokNativePlayer.release() }
-    }
     val shortsPreferences = remember(context) {
         PreferenceManager.getDefaultSharedPreferences(context)
     }
     fun seenShortIds(): MutableSet<String> =
         (shortsPreferences.getStringSet("qplay_shorts_seen", emptySet())
             ?: emptySet()).toMutableSet()
-    fun markShortSeen(url: String) {
-        val id = qplayVideoId(url) ?: url
+    fun markShortSeen(item: StreamInfoItem) {
+        // Per-platform key: bare ids collide across platforms.
         val seen = seenShortIds()
-        if (seen.add(id)) {
+        if (seen.add(QPlayShortsMix.key(item))) {
             // Cap history so the set never grows without bound.
             val capped = if (seen.size > 600) seen.drop(seen.size - 600).toSet() else seen
             shortsPreferences.edit().putStringSet("qplay_shorts_seen", capped).apply()
         }
     }
-    fun freshShorts(items: List<StreamInfoItem>): List<StreamInfoItem> {
-        val seen = seenShortIds()
-        val unseen = items.filter { (qplayVideoId(it.url) ?: it.url) !in seen }
-        // Shuffle with a per-session seed: same page never repeats in the
-        // same order, and already-watched Shorts are excluded. If every
-        // item was seen, fall back to shuffled full list (never empty).
-        val pool = if (unseen.size >= 3) unseen else items
-        return pool.shuffled(kotlin.random.Random(feedState.sessionSeed))
-    }
     val shorts by feedState.items
-    val tiktokStreams by feedState.tiktokStreams
-    val nextPage by feedState.nextPage
+    val sourceStatus by feedState.sourceStatus
     val loading by feedState.loading
     val loadingMore by feedState.loadingMore
     val error by feedState.error
-    val handler by feedState.handler
     val pagerState = rememberPagerState(pageCount = { shorts.size })
     var lastRequestedShortUrl by remember(feedState) { mutableStateOf("") }
     var requestedAtMs by remember(feedState) { mutableStateOf(0L) }
@@ -3362,6 +3412,79 @@ private fun ShortsPage(
     // start together and buffering continues in the background.
     var gateOpenForUrl by remember(feedState) { mutableStateOf("") }
     var gateBufferPercent by remember { mutableStateOf(0) }
+    // Broken-Short handling: one alternate-quality (360p) retry with a
+    // fresh extraction, then auto-skip. No generic error toast, no
+    // stuck spinner; Hindi message only when nothing is left to play.
+    var retryCountForUrl by remember(feedState) { mutableStateOf("" to 0) }
+    var shortsHindiError by remember(feedState) { mutableStateOf<String?>(null) }
+    val brokenShortUrls = remember(feedState) { mutableSetOf<String>() }
+    val tiktokStreams by feedState.tiktokStreams
+    // Isolated ExoPlayer lane for TikTok items only; released with the page.
+    val tiktokPlayer = remember(context) { TikTokNativePlayer(context) }
+    DisposableEffect(tiktokPlayer) {
+        onDispose { runCatching { tiktokPlayer.release() } }
+    }
+    DisposableEffect(feedState) {
+        MuzikPlaybackHub.shortsActive = true
+        onDispose { MuzikPlaybackHub.shortsActive = false }
+    }
+    fun playShortItem(item: StreamInfoItem) {
+        lastRequestedShortUrl = item.url
+        requestedAtMs = SystemClock.elapsedRealtime()
+        gateOpenForUrl = ""
+        videoRestoredForUrl = ""
+        MuzikPlaybackHub.clearShortsFailure()
+        MuzikPlaybackHub.claimOnlinePlayback()
+        NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+    }
+    fun handleBrokenShort(item: StreamInfoItem) {
+        if (item.url in brokenShortUrls) return
+        val attempts = if (retryCountForUrl.first == item.url) retryCountForUrl.second else 0
+        if (attempts < 1) {
+            retryCountForUrl = item.url to attempts + 1
+            // Alternate format/quality retry: fresh extraction (drop the
+            // cached, possibly expired stream URL) at 360p.
+            runCatching {
+                org.schabi.newpipe.util.InfoCache.getInstance().removeInfo(
+                    item.serviceId, item.url,
+                    org.schabi.newpipe.extractor.InfoItem.InfoType.STREAM
+                )
+            }
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            val original = prefs.getString("default_resolution", "720p")
+            prefs.edit().putString("default_resolution", "360p").apply()
+            playShortItem(item)
+            scope.launch {
+                delay(6_000)
+                if (gateOpenForUrl == item.url || lastRequestedShortUrl != item.url) {
+                    prefs.edit().putString("default_resolution", original).apply()
+                }
+            }
+            return
+        }
+        // Still broken: remove it and move to the next Short automatically.
+        brokenShortUrls += item.url
+        val remaining = feedState.items.value.filter { it.url !in brokenShortUrls }
+        feedState.items.value = remaining
+        val next = remaining.firstOrNull { it.url != item.url }
+        if (next == null) {
+            shortsHindiError = "कोई Short चल नहीं पाया। Internet check करके फिर try करो।"
+            lastRequestedShortUrl = ""
+        } else {
+            scope.launch {
+                runCatching { pagerState.scrollToPage(0) }
+                playShortItem(next)
+            }
+        }
+    }
+    val shortsFailure by MuzikPlaybackHub.shortsFailure.collectAsState()
+    LaunchedEffect(shortsFailure) {
+        val failure = shortsFailure ?: return@LaunchedEffect
+        val item = feedState.items.value.firstOrNull {
+            qplaySameVideo(it.url, failure.url) || it.url == lastRequestedShortUrl
+        } ?: return@LaunchedEffect
+        if (gateOpenForUrl != item.url) handleBrokenShort(item)
+    }
     val latestPlayer by rememberUpdatedState(player)
     // Player state is not Compose state: tick so the pager re-checks it,
     // and loop a finished Short instead of leaving a dead frame.
@@ -3417,7 +3540,7 @@ private fun ShortsPage(
                         (preloaded && bufferedMs >= 800L)
                     // Slow-network escape: video is present but 30% is taking
                     // very long; start together rather than spin forever.
-                    val slowEscape = videoReady && waitedMs > 25_000L && bufferedMs >= 1_500L
+                    val slowEscape = videoReady && waitedMs > 12_000L && bufferedMs >= 800L
                     if (videoReady && (bufferReady || slowEscape)) {
                         gateOpenForUrl = requestedUrl
                         Log.i(
@@ -3432,6 +3555,14 @@ private fun ShortsPage(
                             runCatching { active.pause() }
                         }
                     }
+                }
+                // Watchdog: spinner must never stick. If the gate has not
+                // opened in 15s, treat as broken (retry/skip above).
+                if (gateOpenForUrl != requestedUrl && requestedAtMs > 0L &&
+                    SystemClock.elapsedRealtime() - requestedAtMs > 15_000L
+                ) {
+                    feedState.items.value.firstOrNull { it.url == requestedUrl }
+                        ?.let { handleBrokenShort(it) }
                 }
                 if (matches && active.currentState.isCompleted
                     && gateOpenForUrl == requestedUrl
@@ -3448,106 +3579,110 @@ private fun ShortsPage(
         if (refresh) {
             feedState.sessionSeed = System.nanoTime()
             feedState.items.value = emptyList()
+            feedState.cursors.value = emptyList()
+            feedState.sourceStatus.value = emptyMap()
             feedState.tiktokStreams.value = emptyMap()
-            feedState.handler.value = null
-            feedState.nextPage.value = null
             lastRequestedShortUrl = ""
             gateOpenForUrl = ""
         }
         feedState.generation.value += 1
         val generation = feedState.generation.value
+        val seed = feedState.sessionSeed
         feedState.loading.value = true
         feedState.error.value = null
         feedState.activeJob.value?.cancel()
-        feedState.activeJob.value = scope.launch {
-            try {
-                val selected = ServiceList.YouTube
-                val factory = selected.searchQHFactory
-                    ?: throw IllegalStateException("YouTube Shorts search is unavailable.")
-                val defaultFilter = factory.availableContentFilter
-                    ?.filterGroups
-                    ?.firstOrNull { it.filterItems.isNotEmpty() }
-                    ?.filterItems
-                    ?.firstOrNull()
-                    ?: throw IllegalStateException("The YouTube provider does not expose a Shorts search filter.")
-                // Rotate the seed query per session so the same old page
-                // does not come back every time Shorts is opened.
-                val seedQueries = listOf(
-                    "#shorts", "trending shorts", "viral shorts",
-                    "funny shorts", "shorts today", "new shorts"
-                )
-                val seedQuery = seedQueries[
-                    (kotlin.math.abs(feedState.sessionSeed) % seedQueries.size).toInt()
-                ]
-                val searchHandler = factory.fromQuery(seedQuery, listOf(defaultFilter), null)
-                val info = withContext(Dispatchers.IO) {
-                    QPlayNetworkRequestGate.withPermit {
-                        SearchInfo.getInfo(selected, searchHandler)
-                    }
-                }
-                val youtubeShortItems = freshShorts(
-                    info.relatedItems
-                        .filterIsInstance<StreamInfoItem>()
-                        .filter { it.isShortFormContent() }
-                        .distinctBy { it.url }
-                )
-
-                // TikTok is optional: a gate/provider failure must never fail the YouTube feed.
-                val playableTikTok = runCatching {
-                    val tiktokProvider = TikTokShortsProvider(
-                        availabilityGate = TikTokAvailabilityGate(
-                            regionProvider = AndroidTikTokNetworkRegionProvider(context),
-                            reachabilityProbe = OkHttpTikTokDirectReachabilityProbe(context)
-                        ),
-                        candidateSource = TikTokYoutubeDlCandidateSource(context),
-                        streamResolver = YoutubeDlTikTokStreamResolver(context)
-                    )
-                    tiktokProvider.loadPlayableShorts()
-                }.onFailure { failure ->
-                    Log.w("QPlayShorts", "TikTok creator feed is unavailable", failure)
-                }.getOrDefault(emptyList())
-
-                val tiktokStreamMap = playableTikTok.associateBy { it.canonicalUrl }
-                val tiktokStreamItems = freshShorts(
-                    playableTikTok.map { short ->
+        // TikTok lane (parallel, never blocks the mix): the availability
+        // gate fail-closes outside SG/JP (IN explicitly blocked) and the
+        // provider only emits items with a resolved HTTPS media URI.
+        // Resolved items join the same pager; playback uses the isolated
+        // TikTokNativePlayer instead of the main player pipeline.
+        scope.launch {
+            val playable = runCatching {
+                TikTokShortsProvider(
+                    availabilityGate = TikTokAvailabilityGate(
+                        AndroidTikTokNetworkRegionProvider(context),
+                        OkHttpTikTokDirectReachabilityProbe(context)
+                    ),
+                    candidateSource = TikTokYoutubeDlCandidateSource(context),
+                    streamResolver = YoutubeDlTikTokStreamResolver(context)
+                ).loadPlayableShorts()
+            }.onFailure { failure ->
+                Log.w("QPlayShorts", "TikTok lane unavailable", failure)
+            }.getOrDefault(emptyList())
+            if (playable.isNotEmpty() && generation == feedState.generation.value) {
+                feedState.tiktokStreams.value =
+                    feedState.tiktokStreams.value + playable.associateBy { it.canonicalUrl }
+                val shownKeys = feedState.items.value.map { it.url }.toSet()
+                val tiktokItems = playable
+                    .filter { it.canonicalUrl !in shownKeys }
+                    .map { short ->
                         StreamInfoItem(
-                            ServiceList.YouTube.serviceId,
+                            QPLAY_TIKTOK_SERVICE_ID,
                             short.canonicalUrl,
                             short.title,
                             StreamType.VIDEO_STREAM
                         ).apply {
-                            setUploaderName(short.creator)
-                            setThumbnailUrl(short.thumbnailUrl)
-                            short.durationSeconds
-                                ?.takeIf { it > 0 }
-                                ?.let { seconds -> setDuration(seconds.toLong()) }
+                            thumbnailUrl = short.thumbnailUrl
+                            uploaderName = short.creator
+                            duration = short.durationSeconds?.toLong() ?: -1L
+                            setShortFormContent(true)
                         }
                     }
-                )
-                val combinedShortItems = buildList {
-                    val count = maxOf(youtubeShortItems.size, tiktokStreamItems.size)
-                    for (index in 0 until count) {
-                        youtubeShortItems.getOrNull(index)?.let(::add)
-                        tiktokStreamItems.getOrNull(index)?.let(::add)
+                if (tiktokItems.isNotEmpty()) {
+                    // Append after already-shown items so the pager never jumps.
+                    feedState.items.value = feedState.items.value + tiktokItems
+                    feedState.error.value = null
+                }
+            }
+        }
+        // Progressive world mix: each lawful source (YouTube, Bilibili,
+        // NicoNico, Dailymotion, Odysee, Rumble) publishes as soon as it
+        // lands; a failed/off/empty source reports honest status and
+        // never blocks or empties the rest. Instagram/Facebook stay
+        // public-link-only.
+        val itemsByService = mutableMapOf<Int, List<StreamInfoItem>>()
+        feedState.activeJob.value = scope.launch {
+            try {
+                QPlayShortsMix.loadInitial(context, seed) { result ->
+                    if (generation != feedState.generation.value) return@loadInitial
+                    if (result.items.isNotEmpty()) {
+                        itemsByService[result.serviceId] = result.items
                     }
-                }.distinctBy { it.url }
-
-                if (generation == feedState.generation.value) {
-                    feedState.handler.value = searchHandler
-                    feedState.nextPage.value = info.nextPage
-                    feedState.tiktokStreams.value = tiktokStreamMap
-                    feedState.items.value = combinedShortItems
-                    feedState.error.value = if (combinedShortItems.isEmpty()) {
-                        "No Shorts are available from the enabled feeds right now. Try again when the connection is stable."
-                    } else {
-                        null
+                    result.cursor?.let { cursor ->
+                        feedState.cursors.value =
+                            (feedState.cursors.value.filter { it.serviceId != cursor.serviceId } +
+                                cursor)
                     }
+                    feedState.sourceStatus.value =
+                        if (result.status == null) {
+                            feedState.sourceStatus.value - result.serviceId
+                        } else {
+                            feedState.sourceStatus.value + (result.serviceId to result.status)
+                        }
+                    if (itemsByService.isNotEmpty()) {
+                        // Re-interleave as sources arrive; already-shown
+                        // items stay first so the pager never jumps.
+                        val shown = feedState.items.value
+                        val shownKeys = shown.map { QPlayShortsMix.key(it) }.toSet()
+                        feedState.items.value = shown + QPlayShortsMix.interleave(
+                            itemsByService, seed, seenShortIds(), shownKeys
+                        )
+                        feedState.error.value = null
+                    }
+                }
+                if (generation == feedState.generation.value &&
+                    feedState.items.value.isEmpty()
+                ) {
+                    feedState.error.value =
+                        "No short videos could be loaded from any source right now."
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Throwable) {
-                Log.w("QPlayShorts", "Could not load YouTube Shorts", failure)
-                if (generation == feedState.generation.value) {
+                Log.w("QPlayShorts", "Could not load Shorts mix", failure)
+                if (generation == feedState.generation.value &&
+                    feedState.items.value.isEmpty()
+                ) {
                     feedState.error.value = userFacingError(
                         context, failure, R.string.muzik_search_error
                     )
@@ -3562,45 +3697,52 @@ private fun ShortsPage(
     }
 
     fun loadMore() {
-        val selectedHandler = handler ?: return
-        val page = nextPage ?: return
-        if (loadingMore || loading || feedState.activeJob.value?.isActive == true) return
+        val currentCursors = feedState.cursors.value
+        if (currentCursors.isEmpty() || feedState.loadingMore.value ||
+            feedState.loading.value || feedState.activeJob.value?.isActive == true
+        ) return
         val generation = feedState.generation.value
+        val seed = feedState.sessionSeed
         feedState.loadingMore.value = true
-        feedState.error.value = null
         feedState.activeJob.value = scope.launch {
             try {
-                val more = withContext(Dispatchers.IO) {
-                    QPlayNetworkRequestGate.withPermit {
-                        SearchInfo.getMoreItems(ServiceList.YouTube, selectedHandler, page)
+                val moreByService = mutableMapOf<Int, List<StreamInfoItem>>()
+                val advancedCursors = mutableMapOf<Int, QPlayShortsCursor?>()
+                QPlayShortsMix.loadMore(currentCursors) { result ->
+                    if (generation != feedState.generation.value) return@loadMore
+                    if (result.items.isNotEmpty()) {
+                        moreByService[result.serviceId] = result.items
                     }
-                }
-                val newItems = freshShorts(
-                    more.items
-                        .filterIsInstance<StreamInfoItem>()
-                        .filter { it.isShortFormContent() }
-                        .distinctBy { it.url }
-                        .filter { item ->
-                            feedState.items.value.none { it.url == item.url }
+                    advancedCursors[result.serviceId] = result.cursor
+                    feedState.sourceStatus.value =
+                        if (result.status == null) {
+                            feedState.sourceStatus.value - result.serviceId
+                        } else {
+                            feedState.sourceStatus.value + (result.serviceId to result.status)
                         }
-                )
+                }
                 if (generation == feedState.generation.value) {
-                    feedState.items.value = (feedState.items.value + newItems)
-                        .distinctBy { it.url }
-                    feedState.nextPage.value = more.nextPage
-                    if (newItems.isEmpty() && more.nextPage == null) {
+                    val shown = feedState.items.value
+                    val shownKeys = shown.map { QPlayShortsMix.key(it) }.toSet()
+                    val newItems = QPlayShortsMix.interleave(
+                        moreByService, seed + shown.size, seenShortIds(), shownKeys
+                    )
+                    feedState.items.value = shown + newItems
+                    feedState.cursors.value = currentCursors.mapNotNull { cursor ->
+                        if (cursor.serviceId in advancedCursors) {
+                            advancedCursors[cursor.serviceId]
+                        } else {
+                            cursor
+                        }
+                    }
+                    if (newItems.isEmpty() && feedState.cursors.value.isEmpty()) {
                         feedState.error.value = "You have reached the end of the available Shorts."
                     }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Throwable) {
-                Log.w("QPlayShorts", "Could not load the next Shorts page", failure)
-                if (generation == feedState.generation.value) {
-                    feedState.error.value = userFacingError(
-                        context, failure, R.string.muzik_search_more_error
-                    )
-                }
+                Log.w("QPlayShorts", "Could not load more Shorts", failure)
             } finally {
                 if (generation == feedState.generation.value) {
                     feedState.loadingMore.value = false
@@ -3633,31 +3775,44 @@ private fun ShortsPage(
                 if (item.url != lastRequestedShortUrl) {
                     lastRequestedShortUrl = item.url
                     requestedAtMs = SystemClock.elapsedRealtime()
-                    markShortSeen(item.url)
-                    val tiktokShort = tiktokStreams[item.url]
+                    markShortSeen(item)
+                    MuzikPlaybackHub.claimOnlinePlayback()
+                    val tiktokShort = feedState.tiktokStreams.value[item.url]
                     if (tiktokShort != null) {
-                        player?.pause()
-                        tiktokNativePlayer.play(tiktokShort)
-                        QPlayShortsPreloader.retainOnly(emptySet())
-                    } else {
-                        tiktokNativePlayer.stop()
-                        NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
-                        // Keep the existing YouTube preload pipeline unchanged.
-                        val window = listOfNotNull(
-                            shorts.getOrNull(page)?.url,
-                            shorts.getOrNull(page + 1)?.url,
-                            shorts.getOrNull(page + 2)?.url
-                        ).toSet()
-                        QPlayShortsPreloader.retainOnly(window)
-                        shorts.getOrNull(page + 1)?.let { next ->
-                            QPlayShortsPreloader.preloadNext(scope, context, next, 0.5f)
+                        // TikTok lane owns this page: native player plays it,
+                        // main player pipeline stays out. Gate is considered
+                        // open so the broken-Short watchdog does not fire.
+                        gateOpenForUrl = item.url
+                        runCatching { tiktokPlayer.play(tiktokShort) }
+                            .onFailure { failure ->
+                                Log.w("QPlayShorts", "TikTok playback failed", failure)
+                            }
+                        if (shorts.size - page <= 5 &&
+                            feedState.cursors.value.isNotEmpty()
+                        ) {
+                            loadMore()
                         }
-                        shorts.getOrNull(page + 2)?.let { nextNext ->
-                            QPlayShortsPreloader.preloadNext(scope, context, nextNext, 0.1f)
-                        }
+                        return@collect
+                    }
+                    runCatching { tiktokPlayer.stop() }
+                    NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                    // 100/50/10 preload pipeline: current buffers fully in
+                    // the player, next Short ~50% and next-next ~10% are
+                    // cached ahead; anything farther is cancelled.
+                    val window = listOfNotNull(
+                        shorts.getOrNull(page)?.url,
+                        shorts.getOrNull(page + 1)?.url,
+                        shorts.getOrNull(page + 2)?.url
+                    ).toSet()
+                    QPlayShortsPreloader.retainOnly(window)
+                    shorts.getOrNull(page + 1)?.let { next ->
+                        QPlayShortsPreloader.preloadNext(scope, context, next, 0.5f)
+                    }
+                    shorts.getOrNull(page + 2)?.let { nextNext ->
+                        QPlayShortsPreloader.preloadNext(scope, context, nextNext, 0.1f)
                     }
                 }
-                if (shorts.size - page <= 5 && nextPage != null) {
+                if (shorts.size - page <= 5 && feedState.cursors.value.isNotEmpty()) {
                     loadMore()
                 }
             }
@@ -3706,7 +3861,7 @@ private fun ShortsPage(
                     )
                     if (tiktokShort != null && page == pagerState.currentPage) {
                         TikTokNativeVideoSurface(
-                            player = tiktokNativePlayer.player,
+                            player = tiktokPlayer.player,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else if (matchesPlayer && player != null) {
@@ -3732,7 +3887,7 @@ private fun ShortsPage(
                         )
                         val stuck = page == pagerState.currentPage &&
                             requestedAtMs > 0L &&
-                            SystemClock.elapsedRealtime() - requestedAtMs > 20_000L
+                            SystemClock.elapsedRealtime() - requestedAtMs > 15_000L
                         Box(
                             Modifier.align(Alignment.Center)
                                 .background(Color(0xA8000000), RoundedCornerShape(30.dp))
@@ -3745,7 +3900,7 @@ private fun ShortsPage(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        "This Short could not load.",
+                                        "ये Short चल नहीं पाया।",
                                         color = Color.White,
                                         style = MaterialTheme.typography.bodyMedium
                                     )
@@ -3754,14 +3909,11 @@ private fun ShortsPage(
                                         gateOpenForUrl = ""
                                         videoRestoredForUrl = ""
                                         requestedAtMs = SystemClock.elapsedRealtime()
-                                        if (tiktokShort != null) {
-                                            tiktokNativePlayer.play(tiktokShort, forceReload = true)
-                                        } else {
-                                            NavigationHelper.playOnMainPlayer(
-                                                context, SinglePlayQueue(item), false
-                                            )
-                                        }
-                                    }) { Text("Retry") }
+                                        MuzikPlaybackHub.claimOnlinePlayback()
+                                        NavigationHelper.playOnMainPlayer(
+                                            context, SinglePlayQueue(item), false
+                                        )
+                                    }) { Text("फिर try करो") }
                                 }
                             } else {
                                 CircularProgressIndicator(
@@ -3780,6 +3932,13 @@ private fun ShortsPage(
                                     listOf(Color.Transparent, Color(0xCC000000), Color(0xF0000000))
                                 )
                             )
+                    )
+                    // Tiny platform icon badge, top-left corner; icon only,
+                    // no text overlay on Shorts.
+                    QPlayPlatformBadge(
+                        item,
+                        Modifier.align(Alignment.TopStart).padding(8.dp),
+                        size = 20.dp
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth()
@@ -3827,48 +3986,56 @@ private fun ShortsPage(
                         // Share + Save only: no Like/Subscribe (no login).
                         var shortSaved by remember(item.url) { mutableStateOf(false) }
                         var shortSaving by remember(item.url) { mutableStateOf(false) }
-                        if (tiktokShort == null) {
-                            LaunchedEffect(item.url) {
-                                shortSaved = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        MuzikPlaylistRepository.isFavorite(context, item)
-                                    }.getOrDefault(false)
-                                }
+                        LaunchedEffect(item.url) {
+                            shortSaved = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    MuzikPlaylistRepository.isFavorite(context, item)
+                                }.getOrDefault(false)
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                IconButton(
-                                    onClick = {
-                                        if (!shortSaving) {
-                                            shortSaving = true
-                                            scope.launch {
-                                                shortSaved = withContext(Dispatchers.IO) {
-                                                    runCatching {
-                                                        MuzikPlaylistRepository.toggleFavorite(context, item)
-                                                    }.getOrDefault(shortSaved)
-                                                }
-                                                shortSaving = false
-                                                Toast.makeText(
-                                                    context,
-                                                    if (shortSaved) "Saved to Library"
-                                                    else "Removed from Library",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(
+                                onClick = {
+                                    if (!shortSaving) {
+                                        shortSaving = true
+                                        scope.launch {
+                                            shortSaved = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    MuzikPlaylistRepository.toggleFavorite(context, item)
+                                                }.getOrDefault(shortSaved)
                                             }
+                                            shortSaving = false
+                                            Toast.makeText(
+                                                context,
+                                                if (shortSaved) "Saved to Library"
+                                                else "Removed from Library",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
-                                    },
-                                    enabled = !shortSaving
-                                ) {
-                                    Icon(
-                                        if (shortSaved) Icons.Default.Favorite
-                                        else Icons.Default.BookmarkBorder,
-                                        contentDescription = if (shortSaved) "Saved" else "Save Short",
-                                        tint = Color.White, modifier = Modifier.size(27.dp)
-                                    )
-                                }
+                                    }
+                                },
+                                enabled = !shortSaving
+                            ) {
+                                Icon(
+                                    if (shortSaved) Icons.Default.Favorite
+                                    else Icons.Default.BookmarkBorder,
+                                    contentDescription = if (shortSaved) "Saved" else "Save Short",
+                                    tint = Color.White, modifier = Modifier.size(27.dp)
+                                )
                             }
                         }
                     }
 
+                    shortsHindiError?.let { message ->
+                        Box(
+                            Modifier.align(Alignment.Center)
+                                .background(Color(0xCC000000), RoundedCornerShape(16.dp))
+                                .padding(16.dp)
+                        ) {
+                            Text(message, color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                     if (loadingMore && page == shorts.lastIndex) {
                         LinearProgressIndicator(
                             modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
@@ -3905,12 +4072,31 @@ private fun ShortsPage(
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+                // Honest per-source status: which platforms could not
+                // contribute short videos, and why. No source is faked.
+                Text(
+                    "Shorts mix: " + QPlayShortsMix.sourceNames().joinToString(" · "),
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                sourceStatus.values.distinct().forEach { status ->
+                    Text(
+                        status,
+                        color = Color.White.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Text(
+                    "Instagram/Facebook: paste a public link to watch.",
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Button(onClick = {
                     feedState.items.value = emptyList()
-                    feedState.tiktokStreams.value = emptyMap()
-                    feedState.handler.value = null
-                    feedState.nextPage.value = null
+                    feedState.cursors.value = emptyList()
+                    feedState.sourceStatus.value = emptyMap()
                     feedState.error.value = null
+                    feedState.sessionSeed = System.nanoTime()
                     loadInitial()
                 }) {
                     Icon(Icons.Default.Refresh, contentDescription = null)
@@ -4768,13 +4954,20 @@ private fun SearchResultItemCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AsyncImage(
-                    model = item.thumbnailUrl,
-                    contentDescription = item.name,
-                    imageLoader = imageLoader,
-                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)),
-                    contentScale = ContentScale.Crop
-                )
+                Box(Modifier.size(72.dp)) {
+                    AsyncImage(
+                        model = item.thumbnailUrl,
+                        contentDescription = item.name,
+                        imageLoader = imageLoader,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    QPlayPlatformIconBadge(
+                        serviceId = item.serviceId,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                        size = 20.dp
+                    )
+                }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -4820,16 +5013,20 @@ private fun StreamResultCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = item.thumbnailUrl,
-                contentDescription = item.name,
-                imageLoader = imageLoader,
-                modifier = Modifier
-                    .width(116.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
+            Box(Modifier.width(116.dp).aspectRatio(16f / 9f)) {
+                AsyncImage(
+                    model = item.thumbnailUrl,
+                    contentDescription = item.name,
+                    imageLoader = imageLoader,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
+                QPlayPlatformBadge(
+                    item,
+                    Modifier.align(Alignment.TopStart).padding(8.dp),
+                    size = 20.dp
+                )
+            }
             Column(
                 modifier = Modifier.weight(1f).padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -5620,6 +5817,7 @@ private fun SettingsPage(
         item { LibraryAction("Appearance", "Dark / White theme with subtle glass colour", Icons.Default.Settings) { onOpenSection("appearance") } }
         item { LibraryAction("Downloads & storage", "Download preferences and local storage", Icons.Default.Download) { onOpenSection("downloads") } }
         item { LibraryAction("Privacy", "Watch history and on-device data controls", Icons.Default.Info) { onOpenSection("privacy") } }
+        item { LibraryAction("VPN (WireGuard)", "Your own server config; only QPlay traffic goes through it", Icons.Default.Lock) { onOpenSection("vpn") } }
         item { LibraryAction("Terms & Privacy Policy", "Re-read the terms, remote config and anonymous usage stats", Icons.Default.Info) { onOpenSection("terms") } }
         item { LibraryAction("About Muzik", "App information, licences and open-source engines", Icons.Default.Info) { onOpenSection("about") } }
     }
@@ -5907,7 +6105,7 @@ private fun SettingsSectionPage(
                     )
                     Text("QPlay", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("A unified video discovery and playback app with a custom-designed interface.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("QPlay is a world video hub: watch and discover videos and Shorts from YouTube, Bilibili, NicoNico, Dailymotion, Odysee, Rumble and more in one place, plus your own local videos and DJ player.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Open-source extraction and playback components remain engine-only dependencies; their original application screens are not part of the Muzik navigation.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 item {
@@ -6294,13 +6492,24 @@ private fun LibrarySectionPage(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AsyncImage(
-                            model = item.thumbnailUrl,
-                            imageLoader = imageLoader,
-                            contentDescription = item.title,
-                            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop
-                        )
+                        Box(Modifier.size(88.dp)) {
+                            AsyncImage(
+                                model = item.thumbnailUrl,
+                                imageLoader = imageLoader,
+                                contentDescription = item.title,
+                                modifier = Modifier.fillMaxSize()
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                            if (!item.localDeviceMedia && item.url != null) {
+                                QPlayPlatformIconBadge(
+                                    serviceId = item.serviceId,
+                                    modifier = Modifier.align(Alignment.TopStart)
+                                        .padding(8.dp),
+                                    size = 20.dp
+                                )
+                            }
+                        }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(item.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -7015,6 +7224,7 @@ private fun NowPlayingPage(
     } else {
         val metadata = player.currentMetadata
         val currentStreamInfo = player.currentStreamInfo.orElse(null)
+        val playerServiceId = currentStreamInfo?.serviceId ?: -1
         val mediaQuality = metadata?.maybeQuality?.orElse(null)
         val availableVideoStreams = mediaQuality?.sortedVideoStreams.orEmpty()
         val selectedVideoStream = mediaQuality?.selectedVideoStream
@@ -7105,6 +7315,13 @@ private fun NowPlayingPage(
                     )
                 }
 
+                // Platform glass badge; hides together with the controls.
+                if (!isPictureInPicture && fullscreenControlsVisible) {
+                    QPlayPlatformIconBadge(
+                        serviceId = playerServiceId,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                    )
+                }
                 if (!isPictureInPicture && fullscreenControlsVisible) {
                     Column(Modifier.fillMaxSize()) {
                         Row(
@@ -7112,7 +7329,7 @@ private fun NowPlayingPage(
                                 .background(Brush.verticalGradient(
                                     listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
                                 ))
-                                .padding(horizontal = 6.dp),
+                                .padding(start = 56.dp, end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
@@ -7266,6 +7483,13 @@ private fun NowPlayingPage(
                         )
                     }
 
+                    // Platform glass badge; hides together with the controls.
+                    if (!isPictureInPicture && inlineControlsVisible) {
+                        QPlayPlatformIconBadge(
+                            serviceId = playerServiceId,
+                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                        )
+                    }
                     if (!isPictureInPicture && !audioOnlyMode) {
                         // This transparent gesture layer sits above the video but below the
                         // buttons, so tapping Play/Pause never toggles the overlay itself.
@@ -7318,7 +7542,8 @@ private fun NowPlayingPage(
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 Text("PiP", color = Color.White,
-                                    modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
+                                    modifier = Modifier.align(Alignment.TopStart)
+                                        .padding(start = 56.dp, top = 8.dp)
                                         .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                                         .clickable { pipAction() }.padding(horizontal = 10.dp, vertical = 6.dp))
                             }
@@ -7467,10 +7692,18 @@ private fun NowPlayingPage(
                                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    AsyncImage(model = item.thumbnailUrl, imageLoader = imageLoader,
-                                        contentDescription = null,
-                                        modifier = Modifier.width(96.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(9.dp)),
-                                        contentScale = ContentScale.Crop)
+                                    Box(Modifier.width(96.dp).aspectRatio(16f / 9f)) {
+                                        AsyncImage(model = item.thumbnailUrl, imageLoader = imageLoader,
+                                            contentDescription = null,
+                                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp)),
+                                            contentScale = ContentScale.Crop)
+                                        QPlayPlatformIconBadge(
+                                            serviceId = item.serviceId,
+                                            modifier = Modifier.align(Alignment.TopStart)
+                                                .padding(8.dp),
+                                            size = 20.dp
+                                        )
+                                    }
                                     Column(Modifier.weight(1f)) {
                                         Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                             fontWeight = FontWeight.Medium)

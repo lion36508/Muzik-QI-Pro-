@@ -49,6 +49,32 @@ object MuzikPlaybackHub {
     internal fun clearLocalMediaRequest() {
         mutableLocalMediaRequest.value = null
     }
+
+    // Single playback owner: starting online (YouTube/Shorts/detail) must
+    // stop and forget local device playback, and vice versa. Online starts
+    // that happen outside the shell (Shorts pager) claim ownership here;
+    // the shell collects this and clears its local-player state/queue, so
+    // the Player tab can never resurrect the previous mobile song.
+    private val mutableOnlinePlaybackClaim = MutableStateFlow(0)
+    val onlinePlaybackClaim: StateFlow<Int> = mutableOnlinePlaybackClaim.asStateFlow()
+
+    internal fun claimOnlinePlayback() {
+        mutableOnlinePlaybackClaim.value += 1
+    }
+
+    // Shorts failure routing: while the Shorts pager owns playback, a
+    // player error must NOT become the generic "An error occurred, see
+    // the notification" toast. The error handler reports it here and
+    // ShortsPage auto-retries (alternate quality) then auto-skips the
+    // broken Short; Hindi message only if everything fails.
+    @Volatile var shortsActive: Boolean = false
+    data class ShortsFailure(val url: String, val atMs: Long)
+    private val mutableShortsFailure = MutableStateFlow<ShortsFailure?>(null)
+    val shortsFailure: StateFlow<ShortsFailure?> = mutableShortsFailure.asStateFlow()
+    fun reportShortsFailure(url: String) {
+        mutableShortsFailure.value = ShortsFailure(url, System.currentTimeMillis())
+    }
+    fun clearShortsFailure() { mutableShortsFailure.value = null }
 }
 
 /**

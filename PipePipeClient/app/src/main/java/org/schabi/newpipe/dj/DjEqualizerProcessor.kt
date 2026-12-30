@@ -5,29 +5,43 @@ import com.google.android.exoplayer2.audio.AudioProcessor
 import com.google.android.exoplayer2.audio.AudioProcessor.AudioFormat as ProcessorAudioFormat
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.log10
-import kotlin.math.max
 import kotlin.math.tanh
 
 /**
  * QPlay's own 39-band DJ equalizer: a cascade of RBJ peaking biquads running
  * inside ExoPlayer's audio pipeline (Qiume DJ design, 2026-12-26).
  *
- * Why not DynamicsProcessing / system Equalizer: the system Equalizer exposes
- * ~5 device-dependent bands and DynamicsProcessing depends on the OEM audio
- * HAL. This processor behaves identically on every phone, needs no
- * permission, and costs ~2-4% (flat bands skipped) of one core at 48 kHz stereo (estimate; to be
- * measured on device after build).
- *
- * Bass/Treble are macros over the same bands (one source of truth, they never
- * fight the faders). 3D is mid-side stereo widening (1.0..1.5). Auto-headroom
- * subtracts the largest positive band gain so boosting cannot clip; a soft
- * clipper catches any remaining peaks.
+ * Gain staging (2026-12-28 loudness + quality fix, Bikash device reports:
+ * "300% real me badh nahi raha, app ka sound bahut kam hai", degraded
+ * quality, EQ control stuck/not smooth):
+ *  - 100% boost = unity, exactly as loud as the phone with no DSP. Boost
+ *    only ADDS gain on top of the existing sound (200% = +6.0 dB,
+ *    300% = +9.5 dB broadband). The old chain subtracted the full stacked
+ *    EQ peak as headroom AND capped boost by the same peak, subtracting
+ *    it twice, so a hot preset at 300% could net ~0 dB.
+ *  - Only partial headroom now (see DjSmartManager.partialHeadroomDb);
+ *    a peak limiter catches actual peaks. There is NO broadband 4:1
+ *    compressor squashing dynamics below the ceiling any more.
+ *  - Slow per-source loudness normalisation lifts quiet sources.
+ *  - Smoothness: settings are copy-on-write snapshots swapped atomically
+ *    (UI thread never tears a half-updated curve into the audio thread),
+ *    coefficient/gain smoothing is time-constant based and updated every
+ *    256-frame sub-block, output gain and widening are interpolated
+ *    per-sample inside the sub-block (no zipper steps), and the audio
+ *    thread allocates nothing per block (preallocated frame/gain/active
+ *    arrays, cached macro weights) so rapid fader/preset changes cannot
+ *    GC-stall into buffer underruns or a stuck sound. A state watchdog
+ *    resets any biquad whose state runs away instead of ringing forever.
  *
  * Bypass: master off (or everything flat) and spectrum tap off => the input
  * buffer is handed through untouched, zero DSP cost.
@@ -45,33 +59,86 @@ class DjEqualizerProcessor : AudioProcessor {
         const val MAX_BOOST_PERCENT = 300f
         // Speaker-safety ceiling: -1 dBFS. Nothing leaves hotter, ever.
         private const val CEILING = 0.89f
-        private const val COMP_THRESHOLD = 0.70f // ~-3.1 dBFS, compressor knee start
+        // Frames per control sub-block: smoothing updates ~187x/sec at
+        // 48 kHz regardless of how large ExoPlayer's buffers are.
+        private const val SUB_BLOCK_FRAMES = 256
+        // Macro weights cached once (were ln() per band per block).
+        private val BASS_WEIGHTS = FloatArray(BAND_COUNT) { band ->
+            val hz = FREQUENCIES_HZ[band].toDouble()
+            when {
+                hz <= 100.0 -> 1f
+                hz >= 500.0 -> 0f
+                else -> (ln(500.0 / hz) / ln(5.0)).toFloat()
+            }
+        }
+        private val TREBLE_WEIGHTS = FloatArray(BAND_COUNT) { band ->
+            val hz = FREQUENCIES_HZ[band].toDouble()
+            when {
+                hz >= 8000.0 -> 1f
+                hz <= 2000.0 -> 0f
+                else -> (ln(hz / 2000.0) / ln(4.0)).toFloat()
+            }
+        }
     }
 
     // ---- user settings (written from UI thread, read on audio thread) ----
     @Volatile var masterEnabled: Boolean = false
+        set(value) { field = value; settingsVersion.incrementAndGet() }
     @Volatile var spectrumTapEnabled: Boolean = false
-    private val bandGainDb = FloatArray(BAND_COUNT)
+    @Volatile var smartMode: Boolean = true
+        set(value) { field = value; settingsVersion.incrementAndGet() }
+    // Live status for the panel (written on audio thread, read on UI).
+    @Volatile var statusStackedPeakDb: Float = 0f
+        private set
+    @Volatile var statusHeadroomDb: Float = 0f
+        private set
+    @Volatile var statusManagedBoostPercent: Float = 100f
+        private set
+    @Volatile var statusEffectiveBoostPercent: Float = 100f
+        private set
+    @Volatile var statusNormalizationDb: Float = 0f
+        private set
+    @Volatile var statusLimiterGain: Float = 1f
+        private set
+
+    // Copy-on-write band gains: the audio thread always sees one complete
+    // curve, never a half-applied preset. 39-float copy per UI change is
+    // trivial; the audio thread never locks.
+    private val bandGainRef = AtomicReference(FloatArray(BAND_COUNT))
+    private val bandWriteLock = Any()
+    private val settingsVersion = AtomicInteger(0)
     @Volatile private var bassDb = 0f
     @Volatile private var trebleDb = 0f
     @Volatile private var widenTarget = 1f
-    @Volatile private var boostPercent = 100f // 100 = unity, 300 = max safe boost
+    @Volatile private var boostPercent = 100f // 100 = unity, 300 = +9.5 dB on top
 
-    // coerceIn() passes NaN straight through, and one NaN would poison the
-    // biquad state / limiter for the rest of the stream: sanitise first.
     private fun Float.finiteOr(fallback: Float): Float = if (isFinite()) this else fallback
 
     fun setBandGainDb(index: Int, db: Float) {
-        if (index in 0 until BAND_COUNT) {
-            bandGainDb[index] = db.finiteOr(0f).coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB)
+        if (index !in 0 until BAND_COUNT) return
+        synchronized(bandWriteLock) {
+            val next = bandGainRef.get().copyOf()
+            next[index] = db.finiteOr(0f).coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB)
+            bandGainRef.set(next)
         }
+        settingsVersion.incrementAndGet()
     }
 
-    fun setBassDb(db: Float) { bassDb = db.finiteOr(0f).coerceIn(0f, MAX_GAIN_DB) }
-    fun setTrebleDb(db: Float) { trebleDb = db.finiteOr(0f).coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB) }
-    fun setWiden(factor: Float) { widenTarget = factor.finiteOr(1f).coerceIn(1f, 1.5f) }
+    fun setBassDb(db: Float) {
+        bassDb = db.finiteOr(0f).coerceIn(0f, MAX_GAIN_DB)
+        settingsVersion.incrementAndGet()
+    }
+    fun setTrebleDb(db: Float) {
+        trebleDb = db.finiteOr(0f).coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB)
+        settingsVersion.incrementAndGet()
+    }
+    fun setWiden(factor: Float) {
+        widenTarget = factor.finiteOr(1f).coerceIn(1f, 1.5f)
+        settingsVersion.incrementAndGet()
+    }
     fun setBoostPercent(percent: Float) {
         boostPercent = percent.finiteOr(100f).coerceIn(0f, MAX_BOOST_PERCENT)
+        settingsVersion.incrementAndGet()
     }
     /** Legacy dB entry point, mapped onto the 0..300% boost scale. */
     fun setLevelDb(db: Float) {
@@ -86,77 +153,76 @@ class DjEqualizerProcessor : AudioProcessor {
     private var channelCount = 0
     private var encoding = 0
     private var configured = false
-    // Unsupported format (non-PCM16/float, bad rate/channels): hand buffers
-    // through untouched instead of throwing and killing playback.
     private var passthrough = false
-    // Compressor envelope coefficients, precomputed in configure() from the
-    // sample rate instead of exp() per frame on the audio thread.
-    private var attackCoeff = 0f
-    private var releaseCoeff = 0f
+    // Time-constant coefficients precomputed in configure() from sample rate.
+    private var coeffAlpha = 0.2f       // band-gain smoothing, tau ~30 ms
+    private var gainUpAlpha = 0.1f      // output gain rise, tau ~60 ms
+    private var gainDownAlpha = 0.3f    // output gain fall, tau ~20 ms
+    private var widenAlpha = 0.1f       // widening, tau ~50 ms
+    private var envelopeRelease = 0.999f // peak envelope decay, tau ~120 ms
+    private var limiterAttack = 0.02f   // limiter gain fall, tau ~1 ms
+    private var limiterRelease = 0.0002f // limiter gain recovery, tau ~100 ms
+    private var gateOpenAlpha = 0.01f
+    private var gateCloseAlpha = 0.0002f
+    private var rmsAlpha = 0.001f       // input RMS estimate, tau ~2 s
+    private var normAlpha = 0.002f      // normalisation gain, tau ~1 s
 
-    // coefficients[band] = b0,b1,b2,a1,a2 (a0 normalised to 1)
     private val coefficients = Array(BAND_COUNT) { FloatArray(5) }
     private val currentGainDb = FloatArray(BAND_COUNT) { Float.NaN }
-    // state[channel][band] = x1,x2,y1,y2
+    private val targetGainDb = FloatArray(BAND_COUNT)
     private var state: Array<Array<FloatArray>> = emptyArray()
-    private var activeBands = IntArray(0) // only non-flat bands run (39-band cost control)
+    private val activeBandIndices = IntArray(BAND_COUNT)
+    private var activeBandCount = 0
+    private val frame = FloatArray(32)
+    private var lastSettingsVersion = -1
+    private var smoothingSettled = true
     private var currentWiden = 1f
     private var currentOutputGain = 1f
+    private var targetOutputGain = 1f
     private var limiterGain = 1f
     private var envelope = 0f
     private var gateGain = 1f
     private var hissRisk = false
+    private var inputRms = 0f
+    private var normalizationGain = 1f
     private var ditherState = 0x2545F491
-    private var dcState = FloatArray(0) // per-channel DC-blocker memory
+    private var dcState = FloatArray(0)
 
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
     private var inputEnded = false
 
     private fun isBypassed(): Boolean {
         if (!masterEnabled) return true
-        if (bassDb != 0f || trebleDb != 0f || widenTarget != 1f || boostPercent != 100f) return false
-        for (gain in bandGainDb) if (gain != 0f) return false
-        return true
+        return !DjSmartManager.hasAudibleEffect(
+            bandGainRef.get(), bassDb, trebleDb, widenTarget, boostPercent
+        )
     }
 
     /** Effective per-band gain: fader + bass/treble macro weights, clamped. */
-    private fun effectiveGainDb(band: Int): Float {
-        // Bass macro: full weight <=100 Hz, tapering to 0 at 500 Hz.
-        // Treble macro: 0 at 2 kHz, full weight >=8 kHz. Log-frequency taper.
-        val hz = FREQUENCIES_HZ[band].toDouble()
-        val bassWeight = when {
-            hz <= 100.0 -> 1f
-            hz >= 500.0 -> 0f
-            else -> (kotlin.math.ln(500.0 / hz) / kotlin.math.ln(5.0)).toFloat()
-        }
-        val trebleWeight = when {
-            hz >= 8000.0 -> 1f
-            hz <= 2000.0 -> 0f
-            else -> (kotlin.math.ln(hz / 2000.0) / kotlin.math.ln(4.0)).toFloat()
-        }
-        var gain = (bandGainDb[band] + bassDb * bassWeight + trebleDb * trebleWeight)
-            .coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB)
-        // Hiss guard: the top bands sit where source hiss/codec noise
-        // lives and 39 overlapping peaking filters stack there, so positive
-        // gain is capped harder the higher the band (air bands max +3 dB).
-        // This was the dangerous background-noise cause at treble +12.
+    private fun effectiveGainDb(band: Int, rawBands: FloatArray, smart: Boolean): Float {
+        var gain = DjSmartManager.softLimitGainDb(
+            DjSmartManager.smoothedBandGainDb(rawBands, band, smart) +
+                DjSmartManager.managedMacroDb(bassDb, smart) * BASS_WEIGHTS[band] +
+                DjSmartManager.managedMacroDb(trebleDb, smart) * TREBLE_WEIGHTS[band],
+            smart
+        ).coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB)
+        val hz = FREQUENCIES_HZ[band]
+        // Hiss guard: positive gain capped harder the higher the band.
         if (gain > 0f) {
             val hissCap = when {
-                hz >= 16000.0 -> 3f
-                hz >= 12000.0 -> 5f
-                hz >= 8000.0 -> 8f
+                hz >= 16000 -> 3f
+                hz >= 12000 -> 5f
+                hz >= 8000 -> 8f
                 else -> MAX_GAIN_DB
             }
             if (gain > hissCap) gain = hissCap
         }
-        // Speaker protection: deep-bass boost is what blows small phone
-        // speakers, so positive low-frequency gain is capped harder as the
-        // overall boost rises (<=100%: +12 dB, 200%: +6 dB, 300%: +3 dB below
-        // 100 Hz, tapering out by 250 Hz). Cuts are never limited.
-        if (gain > 0f && hz < 250.0 && boostPercent > 100f) {
-            val capAtBoost = (12f - (boostPercent - 100f) / 200f * 9f).coerceAtLeast(3f)
-            val lowWeight = if (hz <= 100.0) 1f
-                else (kotlin.math.ln(250.0 / hz) / kotlin.math.ln(2.5)).toFloat()
+        // Speaker protection: deep-bass cap as boost rises (<=100%: +12 dB,
+        // 300%: +5 dB below 100 Hz, tapering out by 250 Hz). Cuts unlimited.
+        if (gain > 0f && hz < 250 && boostPercent > 100f) {
+            val capAtBoost = (12f - (boostPercent - 100f) / 200f * 7f).coerceAtLeast(5f)
+            val lowWeight = if (hz <= 100) 1f
+                else (ln(250.0 / hz) / ln(2.5)).toFloat()
             val cap = MAX_GAIN_DB - (MAX_GAIN_DB - capAtBoost) * lowWeight
             if (gain > cap) gain = cap
         }
@@ -184,48 +250,63 @@ class DjEqualizerProcessor : AudioProcessor {
         c[4] = (a2 / a0).toFloat()
     }
 
-    /** Smooth gain changes per block to avoid zipper noise; recompute only on change. */
-    private fun updateCoefficientsIfNeeded() {
-        for (band in 0 until BAND_COUNT) {
-            val target = effectiveGainDb(band)
-            val current = currentGainDb[band]
-            val next = if (current.isNaN()) target else current + (target - current) * 0.2f
-            if (current.isNaN() || abs(next - current) > 0.02f) {
-                currentGainDb[band] = next
-                computeCoefficients(band, next)
+    /**
+     * One control step per sub-block. Targets are recomputed only when a
+     * setting actually changed; smoothing then glides current gains to the
+     * targets with a fixed time constant, so rapid fader/preset changes
+     * merge into one smooth move instead of zipper steps or stuck state.
+     */
+    private fun controlStep() {
+        val version = settingsVersion.get()
+        if (version != lastSettingsVersion) {
+            lastSettingsVersion = version
+            val rawBands = bandGainRef.get()
+            val smart = smartMode
+            for (band in 0 until BAND_COUNT) {
+                targetGainDb[band] = effectiveGainDb(band, rawBands, smart)
             }
+            val stackedPeak = DjSmartManager.stackedPeakDb(targetGainDb)
+            val managedBoost = DjSmartManager.managedBoostPercent(
+                boostPercent, stackedPeak, smart
+            )
+            statusStackedPeakDb = stackedPeak
+            statusHeadroomDb = DjSmartManager.partialHeadroomDb(stackedPeak)
+            statusManagedBoostPercent = managedBoost
+            statusEffectiveBoostPercent =
+                DjSmartManager.effectiveBoostPercent(managedBoost, stackedPeak)
+            hissRisk = managedBoost > 130f || stackedPeak > 6f
+            // Loudness-first gain: boost on top of unity, partial headroom
+            // only. 100% flat = exactly 1.0, same loudness as no DSP.
+            val gainDb = DjSmartManager.outputGainDb(managedBoost, stackedPeak)
+            targetOutputGain = 10.0.pow(gainDb.toDouble() / 20.0).toFloat().finiteOr(1f)
+            smoothingSettled = false
         }
-        activeBands = (0 until BAND_COUNT).filter { abs(currentGainDb[it]) > 0.01f }.toIntArray()
-        currentWiden += (widenTarget - currentWiden) * 0.2f
-        // Auto-headroom: subtract largest positive effective gain, then level.
-        // Cumulative headroom: neighbouring peaking bands overlap, so the
-        // real peak gain is the weighted sum around each band, not the
-        // single largest fader. Subtracting only maxGain left +12-everywhere
-        // ~10 dB hot into the limiter, which pumped hiss up audibly.
-        var maxGain = 0f
-        val gains = FloatArray(BAND_COUNT) { effectiveGainDb(it) }
-        for (band in 0 until BAND_COUNT) {
-            var stacked = 0f
-            for (offset in -2..2) {
-                val idx = band + offset
-                if (idx in 0 until BAND_COUNT && gains[idx] > 0f) {
-                    stacked += gains[idx] * when (kotlin.math.abs(offset)) {
-                        0 -> 1f; 1 -> 0.5f; else -> 0.25f
-                    }
+        if (!smoothingSettled) {
+            var maxDelta = 0f
+            for (band in 0 until BAND_COUNT) {
+                val current = currentGainDb[band]
+                val next = if (current.isNaN()) targetGainDb[band]
+                    else current + (targetGainDb[band] - current) * coeffAlpha
+                if (current.isNaN() || abs(next - current) > 0.005f) {
+                    currentGainDb[band] = next
+                    computeCoefficients(band, next)
                 }
+                val delta = abs(targetGainDb[band] - currentGainDb[band])
+                if (delta > maxDelta) maxDelta = delta
             }
-            if (stacked > maxGain) maxGain = stacked
+            // Rebuild active list in place (no allocation).
+            var count = 0
+            for (band in 0 until BAND_COUNT) {
+                if (abs(currentGainDb[band]) > 0.01f) activeBandIndices[count++] = band
+            }
+            activeBandCount = count
+            if (maxDelta < 0.02f) smoothingSettled = true
         }
-        hissRisk = boostPercent > 130f || maxGain > 6f
-        // Makeup gain: boost% minus auto-headroom for EQ peaks. The limiter
-        // below is the real safety net; headroom keeps it from pumping.
-        val boostDb = if (boostPercent <= 0f) -60.0 else 20.0 * log10(boostPercent.toDouble() / 100.0)
-        val targetGain = 10.0.pow((boostDb - maxGain.toDouble()) / 20.0).toFloat().finiteOr(1f)
-        if (!currentOutputGain.isFinite()) currentOutputGain = 1f
+        currentWiden += (widenTarget - currentWiden) * widenAlpha
         if (!currentWiden.isFinite()) currentWiden = 1f
-        // Gradual ramp up (speaker/ear safety), fast ramp down.
-        val ramp = if (targetGain > currentOutputGain) 0.05f else 0.35f
-        currentOutputGain += (targetGain - currentOutputGain) * ramp
+        if (!currentOutputGain.isFinite()) currentOutputGain = 1f
+        val ramp = if (targetOutputGain > currentOutputGain) gainUpAlpha else gainDownAlpha
+        currentOutputGain += (targetOutputGain - currentOutputGain) * ramp
     }
 
     override fun configure(inputAudioFormat: ProcessorAudioFormat): ProcessorAudioFormat {
@@ -236,21 +317,38 @@ class DjEqualizerProcessor : AudioProcessor {
             encoding == AudioFormat.ENCODING_PCM_FLOAT) &&
             sampleRate > 0 && channelCount in 1..32)
         if (passthrough) {
-            // e.g. PCM 24/32-bit or an encoded/passthrough format: play it
-            // untouched rather than throwing UnhandledAudioFormatException.
             state = emptyArray()
             dcState = FloatArray(0)
         } else {
             state = Array(channelCount) { Array(BAND_COUNT) { FloatArray(4) } }
             dcState = FloatArray(channelCount)
-            // Fast attack ~1 ms, slow release ~120 ms (see safety chain).
-            attackCoeff = (1.0 - kotlin.math.exp(-1.0 / (0.001 * sampleRate))).toFloat()
-            releaseCoeff = (1.0 - kotlin.math.exp(-1.0 / (0.120 * sampleRate))).toFloat()
+            // alpha for a one-pole with time constant tau, stepped per
+            // sub-block (control) or per sample (limiter/gate).
+            fun subAlpha(tauSec: Double) =
+                (1.0 - exp(-SUB_BLOCK_FRAMES / (tauSec * sampleRate))).toFloat()
+            fun sampleAlpha(tauSec: Double) =
+                (1.0 - exp(-1.0 / (tauSec * sampleRate))).toFloat()
+            coeffAlpha = subAlpha(0.030)
+            gainUpAlpha = subAlpha(0.060)
+            gainDownAlpha = subAlpha(0.020)
+            widenAlpha = subAlpha(0.050)
+            rmsAlpha = subAlpha(2.0)
+            normAlpha = subAlpha(1.0)
+            envelopeRelease = exp(-1.0 / (0.120 * sampleRate)).toFloat()
+            limiterAttack = sampleAlpha(0.001)
+            limiterRelease = sampleAlpha(0.100)
+            gateOpenAlpha = sampleAlpha(0.005)
+            gateCloseAlpha = sampleAlpha(0.300)
             spectrum.sampleRate = sampleRate
         }
         currentGainDb.fill(Float.NaN)
+        lastSettingsVersion = -1
+        smoothingSettled = false
         envelope = 0f
         limiterGain = 1f
+        gateGain = 1f
+        inputRms = 0f
+        normalizationGain = 1f
         configured = true
         return inputAudioFormat
     }
@@ -263,127 +361,171 @@ class DjEqualizerProcessor : AudioProcessor {
         if (!configured || passthrough || channelCount <= 0 || sampleRate <= 0 ||
             state.size != channelCount
         ) {
-            // Not configured (or unsupported format): untouched pass-through,
-            // never divide by a zero frame size or index empty DSP state.
             outputBuffer = inputBuffer
             return
         }
         if (isBypassed()) {
             if (spectrumTapEnabled) tapSpectrum(inputBuffer.duplicate())
-            // Untouched pass-through: zero DSP cost when bypassed.
             outputBuffer = inputBuffer
             return
         }
-        updateCoefficientsIfNeeded()
         if (outputBuffer.capacity() < remaining) {
             outputBuffer = ByteBuffer.allocateDirect(remaining).order(ByteOrder.nativeOrder())
         }
         outputBuffer.clear()
-        val order = inputBuffer.order()
-        outputBuffer.order(order)
+        outputBuffer.order(inputBuffer.order())
         val bytesPerSample = if (encoding == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
         val frameSize = bytesPerSample * channelCount
-        val frames = remaining / frameSize
-        val frame = FloatArray(channelCount)
-        for (i in 0 until frames) {
-            for (ch in 0 until channelCount) {
-                var sample = (if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
-                    inputBuffer.float
-                } else {
-                    inputBuffer.short / 32768f
-                }).finiteOr(0f)
-                val channelState = state[ch]
-                for (band in activeBands) {
-                    val c = coefficients[band]
-                    val s = channelState[band]
-                    // Sanitise: a NaN/Inf here would poison this band's
-                    // state (and every later sample) permanently.
-                    val y = (c[0] * sample + c[1] * s[0] + c[2] * s[1] -
-                        c[3] * s[2] - c[4] * s[3]).finiteOr(0f)
-                    // Flush denormal tails: they ring as faint hiss and
-                    // can be very slow on some ARM cores.
-                    val flushed = if (abs(y) < 1e-15f) 0f else y
-                    s[1] = s[0]; s[0] = sample
-                    s[3] = s[2]; s[2] = flushed
-                    sample = flushed
+        val totalFrames = remaining / frameSize
+        var framesDone = 0
+        while (framesDone < totalFrames) {
+            val blockFrames = minOf(SUB_BLOCK_FRAMES, totalFrames - framesDone)
+            // Per-sample interpolation endpoints for this sub-block: gain
+            // and widening glide sample by sample, no zipper steps.
+            val gainStart = currentOutputGain * normalizationGain
+            val widenStart = currentWiden
+            controlStep()
+            updateNormalization(inputBuffer, blockFrames, frameSize, bytesPerSample)
+            val gainEnd = currentOutputGain * normalizationGain
+            val widenEnd = currentWiden
+            for (i in 0 until blockFrames) {
+                val t = (i + 1).toFloat() / blockFrames
+                val outputGain = gainStart + (gainEnd - gainStart) * t
+                val widen = widenStart + (widenEnd - widenStart) * t
+                for (ch in 0 until channelCount) {
+                    var sample = (if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                        inputBuffer.float
+                    } else {
+                        inputBuffer.short / 32768f
+                    }).finiteOr(0f)
+                    val channelState = state[ch]
+                    for (a in 0 until activeBandCount) {
+                        val band = activeBandIndices[a]
+                        val c = coefficients[band]
+                        val s = channelState[band]
+                        var y = (c[0] * sample + c[1] * s[0] + c[2] * s[1] -
+                            c[3] * s[2] - c[4] * s[3]).finiteOr(0f)
+                        if (abs(y) < 1e-15f) y = 0f // flush denormal tails
+                        if (abs(y) > 4f) {
+                            // Watchdog: runaway/ringing state (rapid preset
+                            // slams at low frequencies) resets this band
+                            // instead of sticking/buzzing forever.
+                            s.fill(0f)
+                            y = sample.coerceIn(-1f, 1f)
+                        } else {
+                            s[1] = s[0]; s[0] = sample
+                            s[3] = s[2]; s[2] = y
+                        }
+                        sample = y
+                    }
+                    frame[ch] = sample
                 }
-                frame[ch] = sample
-            }
-            if (channelCount == 2 && currentWiden != 1f) {
-                val mid = (frame[0] + frame[1]) * 0.5f
-                val side = (frame[0] - frame[1]) * 0.5f * currentWiden
-                frame[0] = mid + side
-                frame[1] = mid - side
-            }
-            // --- Premium safety chain: compressor -> limiter -> soft clip ---
-            // Peak envelope (fast attack ~1 ms, slow release ~120 ms).
-            var peak = 0f
-            for (ch in 0 until channelCount) {
-                val v = abs(frame[ch] * currentOutputGain)
-                if (v > peak) peak = v
-            }
-            envelope += (peak - envelope) *
-                if (peak > envelope) attackCoeff else releaseCoeff
-            if (!envelope.isFinite()) envelope = 0f
-            if (!limiterGain.isFinite()) limiterGain = 1f
-            // 4:1 soft-knee compression above threshold, then hard ceiling:
-            // gain reduction aims to land peaks at CEILING, never above.
-            var targetLimiter = 1f
-            if (envelope > COMP_THRESHOLD) {
-                val compressed = COMP_THRESHOLD +
-                    (envelope - COMP_THRESHOLD) / 4f
-                targetLimiter = (compressed / envelope).coerceAtMost(1f)
-                if (envelope * targetLimiter > CEILING) {
-                    targetLimiter = CEILING / envelope
+                if (channelCount == 2 && widen != 1f) {
+                    val mid = (frame[0] + frame[1]) * 0.5f
+                    val side = (frame[0] - frame[1]) * 0.5f * widen
+                    frame[0] = mid + side
+                    frame[1] = mid - side
+                }
+                // --- Peak limiter only (no broadband compressor) ---
+                // Envelope: instant attack, ~120 ms release. Gain reduction
+                // happens only when peaks would cross the -1 dB ceiling,
+                // so dynamics below it pass untouched (no pumping).
+                var peak = 0f
+                for (ch in 0 until channelCount) {
+                    val v = abs(frame[ch] * outputGain)
+                    if (v > peak) peak = v
+                }
+                envelope = maxOf(peak, envelope * envelopeRelease)
+                if (!envelope.isFinite()) envelope = 0f
+                if (!limiterGain.isFinite()) limiterGain = 1f
+                val targetLimiter =
+                    if (envelope > CEILING) CEILING / envelope else 1f
+                val limiterAlpha =
+                    if (targetLimiter < limiterGain) limiterAttack else limiterRelease
+                limiterGain += (targetLimiter - limiterGain) * limiterAlpha
+                statusLimiterGain = limiterGain
+                // Gentle noise guard: only true silence (< -60 dBFS) under
+                // hiss risk eases down to 50% (-6 dB), never chopping tails.
+                val gateTarget = if (!hissRisk || envelope > 0.001f) 1f else 0.5f
+                val gateAlpha = if (gateTarget > gateGain) gateOpenAlpha else gateCloseAlpha
+                gateGain += (gateTarget - gateGain) * gateAlpha
+                if (!gateGain.isFinite()) gateGain = 1f
+                var mono = 0f
+                for (ch in 0 until channelCount) {
+                    val raw = frame[ch] * outputGain * limiterGain * gateGain
+                    var out = raw - dcState[ch]
+                    if (!out.isFinite()) {
+                        out = 0f
+                        dcState[ch] = 0f
+                    }
+                    dcState[ch] += out * 0.001f
+                    if (out > CEILING * 0.95f || out < -CEILING * 0.95f) {
+                        out = (CEILING * tanh((out / CEILING).toDouble())).toFloat()
+                    }
+                    out = out.coerceIn(-CEILING, CEILING)
+                    mono += out
+                    if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                        outputBuffer.putFloat(out)
+                    } else {
+                        ditherState = ditherState * 1103515245 + 12345
+                        val dither = ((ditherState ushr 16) and 0xFF) / 255f - 0.5f
+                        outputBuffer.putShort(
+                            (out.coerceIn(-1f, 1f) * 32767f + dither).toInt()
+                                .coerceIn(-32768, 32767).toShort()
+                        )
+                    }
+                }
+                if (spectrumTapEnabled && channelCount > 0) {
+                    spectrum.write((mono / channelCount).finiteOr(0f))
                 }
             }
-            val limiterRamp = if (targetLimiter < limiterGain) 0.5f else 0.002f
-            limiterGain += (targetLimiter - limiterGain) * limiterRamp
-            // Soft noise gate / downward expander, only when hiss risk is
-            // real (high boost or heavy EQ): quiet passages below about
-            // -52 dBFS are eased down to 18% so amplified hiss between
-            // sounds drops away; opens fast on real signal, closes slowly
-            // so it never chops reverb tails audibly.
-            val gateTarget = if (!hissRisk || envelope > 0.0025f) 1f else 0.18f
-            val gateCoeff = if (gateTarget > gateGain) 0.01f else 0.00014f
-            gateGain += (gateTarget - gateGain) * gateCoeff
-            if (!gateGain.isFinite()) gateGain = 1f
-            var mono = 0f
-            for (ch in 0 until channelCount) {
-                // DC blocker: removes subsonic offset that wastes excursion.
-                val raw = frame[ch] * currentOutputGain * limiterGain * gateGain
-                var out = raw - dcState[ch]
-                if (!out.isFinite()) {
-                    out = 0f
-                    dcState[ch] = 0f
-                }
-                dcState[ch] += out * 0.001f
-                // Soft clip into the ceiling; tanh never exceeds it.
-                if (out > CEILING * 0.9f || out < -CEILING * 0.9f) {
-                    out = (CEILING * tanh((out / CEILING).toDouble())).toFloat()
-                }
-                out = out.coerceIn(-CEILING, CEILING)
-                mono += out
-                if (encoding == AudioFormat.ENCODING_PCM_FLOAT) {
-                    outputBuffer.putFloat(out)
-                } else {
-                    // TPDF dither at +-0.5 LSB: plain truncation turns
-                    // quiet tails into correlated quantization hiss.
-                    ditherState = ditherState * 1103515245 + 12345
-                    val dither = ((ditherState ushr 16) and 0xFF) / 255f - 0.5f
-                    outputBuffer.putShort(
-                        (out.coerceIn(-1f, 1f) * 32767f + dither).toInt()
-                            .coerceIn(-32768, 32767).toShort()
-                    )
-                }
-            }
-            if (spectrumTapEnabled && channelCount > 0) {
-                spectrum.write((mono / channelCount).finiteOr(0f))
-            }
+            framesDone += blockFrames
         }
-        // Consume any trailing partial frame bytes so the decoder buffer drains.
         inputBuffer.position(inputBuffer.limit())
         outputBuffer.flip()
+    }
+
+    /**
+     * Slow input-RMS estimate from the upcoming sub-block (read-only peek,
+     * position restored), feeding DjSmartManager.normalizationDb. Quiet
+     * sources get lifted over ~seconds; silence holds the last gain.
+     */
+    private fun updateNormalization(
+        inputBuffer: ByteBuffer,
+        blockFrames: Int,
+        frameSize: Int,
+        bytesPerSample: Int
+    ) {
+        if (blockFrames <= 0 || channelCount <= 0) return
+        val start = inputBuffer.position()
+        var sumSquares = 0.0
+        var samples = 0
+        val stride = maxOf(1, blockFrames / 64)
+        var f = 0
+        while (f < blockFrames) {
+            inputBuffer.position(start + f * frameSize)
+            for (ch in 0 until channelCount) {
+                val v = if (bytesPerSample == 4) inputBuffer.float
+                    else inputBuffer.short / 32768f
+                if (v.isFinite()) {
+                    sumSquares += v.toDouble() * v
+                    samples++
+                }
+            }
+            f += stride
+        }
+        inputBuffer.position(start)
+        if (samples == 0) return
+        val blockRms = kotlin.math.sqrt(sumSquares / samples).toFloat()
+        inputRms += (blockRms - inputRms) * rmsAlpha
+        if (!inputRms.isFinite()) inputRms = 0f
+        val rmsDb = if (inputRms > 1e-6f) (20.0 * log10(inputRms.toDouble())).toFloat()
+            else -60f
+        val normDb = DjSmartManager.normalizationDb(rmsDb, boostPercent)
+        statusNormalizationDb = normDb
+        val targetNormGain = 10.0.pow(normDb.toDouble() / 20.0).toFloat().finiteOr(1f)
+        normalizationGain += (targetNormGain - normalizationGain) * normAlpha
+        if (!normalizationGain.isFinite()) normalizationGain = 1f
     }
 
     /** Read-only mono tap for the spectrum when DSP itself is bypassed. */
@@ -394,9 +536,6 @@ class DjEqualizerProcessor : AudioProcessor {
         if (frameSize <= 0) return
         val start = buffer.position()
         val frames = buffer.remaining() / frameSize
-        // Stride so a big buffer cannot stall the audio thread for the tap.
-        // Index by absolute frame: the old relative skip overshot the limit
-        // (BufferUnderflow) when frames was not a multiple of the stride.
         val stride = maxOf(1, frames / 2048)
         var frameIndex = 0
         while (frameIndex < frames) {
@@ -431,18 +570,23 @@ class DjEqualizerProcessor : AudioProcessor {
         inputEnded = false
         for (channel in state) for (band in channel) band.fill(0f)
         envelope = 0f; limiterGain = 1f; gateGain = 1f; dcState.fill(0f)
+        // Keep currentOutputGain/normalisation: resetting them on every
+        // seek/track change would dip the volume audibly.
     }
 
     override fun reset() {
         flush()
         configured = false
         passthrough = false
-        attackCoeff = 0f
-        releaseCoeff = 0f
         sampleRate = 0
         channelCount = 0
         encoding = 0
         state = emptyArray()
         currentGainDb.fill(Float.NaN)
+        lastSettingsVersion = -1
+        currentOutputGain = 1f
+        targetOutputGain = 1f
+        normalizationGain = 1f
+        inputRms = 0f
     }
 }

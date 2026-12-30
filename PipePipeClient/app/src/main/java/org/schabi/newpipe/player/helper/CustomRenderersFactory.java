@@ -51,16 +51,24 @@ public final class CustomRenderersFactory extends DefaultRenderersFactory {
      * old DynamicsProcessing + Visualizer path: the spectrum reacts only to
      * QPlay's internal sound, never the microphone, so no RECORD_AUDIO
      * permission is needed. Non-PCM/passthrough formats pass through the
-     * processor untouched. Only the processor is supplied here:
-     * DefaultRenderersFactory.buildAudioSink() then keeps
-     * AudioCapabilities (surround/passthrough) and the float /
-     * playback-params flags, which a hand-built DefaultAudioSink dropped.
+     * processor untouched. Quality fix (2026-12-28): the old hand-built
+     * sink silently dropped float output, AudioCapabilities
+     * (surround/passthrough) and playback params, forcing a 16-bit path;
+     * they are now forwarded and float output is enabled so the DSP chain
+     * stays in float until AudioTrack.
      */
     @Override
     protected AudioSink buildAudioSink(final Context context, final boolean enableFloatOutput, final boolean enableAudioTrackPlaybackParams, final boolean enableOffload) {
         final DjEqualizerProcessor processor = new DjEqualizerProcessor();
         DjDspController.INSTANCE.register(processor);
         return new DefaultAudioSink.Builder()
+                .setAudioCapabilities(
+                    com.google.android.exoplayer2.audio.AudioCapabilities.getCapabilities(context))
+                .setEnableFloatOutput(true)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setOffloadMode(enableOffload
+                        ? DefaultAudioSink.OFFLOAD_MODE_ENABLED_GAPLESS_NOT_REQUIRED
+                        : DefaultAudioSink.OFFLOAD_MODE_DISABLED)
                 .setAudioProcessors(new com.google.android.exoplayer2.audio.AudioProcessor[]{processor})
                 .build();
     }
