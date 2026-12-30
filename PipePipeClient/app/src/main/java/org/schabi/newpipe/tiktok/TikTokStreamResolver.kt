@@ -11,7 +11,8 @@ data class TikTokVideoCandidate(
     val canonicalUrl: String,
     val title: String,
     val creator: String,
-    val thumbnailUrl: String?
+    val thumbnailUrl: String?,
+    val durationSeconds: Int? = null
 )
 
 /**
@@ -32,7 +33,8 @@ data class TikTokPlayableShort(
     val creator: String,
     val thumbnailUrl: String?,
     val mediaUri: URI,
-    val requestHeaders: Map<String, String>
+    val requestHeaders: Map<String, String>,
+    val durationSeconds: Int? = null
 )
 
 /** Candidate metadata source, such as a future user-authorized official API adapter. */
