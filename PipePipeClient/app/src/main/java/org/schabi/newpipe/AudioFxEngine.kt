@@ -19,36 +19,47 @@ data class AudioFxBand(
 
 enum class AudioFxPreset(
     val displayName: String,
+    /** Short Hindi line under the mode name (Yuki wording) so a new user
+     *  understands the sound without hearing it first. */
+    val description: String,
+    /** True for the 7 names a new user cannot guess (Flat, Fog, Treble,
+     *  Loudness, Lo-Fi Warm, EDM, Acoustic): their line must always stay
+     *  visible next to the name, never hidden behind selection/expansion. */
+    val alwaysShowDescription: Boolean,
     internal val gainsDb: List<Pair<Int, Float>>,
     val bassBoostPercent: Int,
     val virtualizerPercent: Int
 ) {
-    FLAT("Flat", emptyList(), 0, 0),
-    PARTY("Party", listOf(60 to 4f, 230 to 1f, 910 to -1f, 3600 to 2f, 14000 to 2f), 45, 30),
-    FOG("Fog", listOf(60 to 2f, 230 to 2f, 910 to 0f, 3600 to -2f, 14000 to -4f), 20, 25),
-    FOLK("Folk", listOf(60 to 1f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 0f), 10, 8),
-    BASS_BOOST("Bass Boost", listOf(60 to 5f, 230 to 2f, 910 to 0f, 3600 to 0f, 14000 to 0f), 50, 10),
-    TREBLE_SPARKLE("Treble", listOf(60 to -1f, 230 to 0f, 910 to 1f, 3600 to 3f, 14000 to 3f), 0, 10),
-    POP("Pop", listOf(60 to 2f, 230 to 0f, 910 to 2f, 3600 to 2f, 14000 to 1f), 20, 15),
-    DANCE("Dance", listOf(60 to 4f, 230 to 1f, 910 to -1f, 3600 to 2f, 14000 to 2f), 45, 28),
-    METAL("Metal", listOf(60 to 3f, 230 to 0f, 910 to -2f, 3600 to 3f, 14000 to 2f), 30, 12),
-    CHILL("Chill", listOf(60 to 2f, 230 to 1f, 910 to 1f, 3600 to 0f, 14000 to -1f), 15, 18),
-    MOVIE("Movie", listOf(60 to 4f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 1f), 40, 35),
-    GAMING("Gaming", listOf(60 to 2f, 230 to 0f, 910 to 2f, 3600 to 3f, 14000 to 2f), 25, 35),
-    LOUDNESS("Loudness", listOf(60 to 3f, 230 to 1f, 910 to 0f, 3600 to 1f, 14000 to 2f), 35, 15),
-    DEEP_BASS("Deep Bass", listOf(60 to 5f, 230 to 3f, 910 to 0f, 3600 to -1f, 14000 to 1f), 50, 18),
-    CLEAR_VOCALS("Vocal", listOf(60 to -2f, 230 to -1f, 910 to 2f, 3600 to 3f, 14000 to 1f), 8, 12),
-    LO_FI_WARM("Lo-Fi Warm", listOf(60 to 3f, 230 to 2f, 910 to -1f, 3600 to -2f, 14000 to -3f), 28, 8),
-    ANIME_JPOP("Anime / J-Pop", listOf(60 to 2f, 230 to 0f, 910 to 1f, 3600 to 3f, 14000 to 3f), 25, 22),
-    CLUB_PUNCH("Club Punch", listOf(60 to 5f, 230 to 2f, 910 to -1f, 3600 to 2f, 14000 to 2f), 50, 35),
-    EDM_FESTIVAL("EDM", listOf(60 to 4f, 230 to 2f, 910 to -1f, 3600 to 2f, 14000 to 3f), 45, 35),
-    DRUM_AND_BASS("Drum & Bass", listOf(60 to 5f, 230 to 1f, 910 to -2f, 3600 to 2f, 14000 to 2f), 50, 24),
-    HIP_HOP("Hip-Hop", listOf(60 to 4f, 230 to 3f, 910 to -1f, 3600 to 1f, 14000 to 1f), 45, 12),
-    ROCK_LIVE("Rock", listOf(60 to 3f, 230 to 1f, 910 to 1f, 3600 to 3f, 14000 to 2f), 28, 18),
-    JAZZ("Jazz", listOf(60 to 1f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 2f), 10, 10),
-    CLASSICAL("Classical", listOf(60 to 0f, 230 to 0f, 910 to 1f, 3600 to 1f, 14000 to 2f), 0, 8),
-    ACOUSTIC("Acoustic", listOf(60 to 1f, 230 to 0f, 910 to 2f, 3600 to 2f, 14000 to 1f), 8, 8),
-    NIGHT_LISTENING("Night", listOf(60 to -2f, 230 to 0f, 910 to 1f, 3600 to 0f, 14000 to -2f), 0, 0)
+    FLAT("Flat", "जैसी आवाज़, वैसी ही", true, emptyList(), 0, 0),
+    // Party/Dance/Club Punch/EDM deliberately differ in sound, not just name:
+    // Party=warm broad V+sparkle, Dance=tight kick/scooped mid, Club=deepest
+    // chest thump+presence snap, EDM=sub+hollow mid+bright synth/wide.
+    // Peak anchor stays <=5 dB so existing auto-headroom/limiter margin holds.
+    PARTY("Party", "तेज़ bass, full मस्ती", false, listOf(60 to 3.5f, 230 to 2f, 910 to 0f, 3600 to 2f, 14000 to 3f), 40, 30),
+    FOG("Fog", "नरम, धुंधली आवाज़", true, listOf(60 to 2f, 230 to 2f, 910 to 0f, 3600 to -2f, 14000 to -4f), 20, 25),
+    FOLK("Folk", "लोक गीत, साफ़ आवाज़", false, listOf(60 to 1f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 0f), 10, 8),
+    BASS_BOOST("Bass Boost", "bass और ज़्यादा", false, listOf(60 to 5f, 230 to 2f, 910 to 0f, 3600 to 0f, 14000 to 0f), 50, 10),
+    TREBLE_SPARKLE("Treble", "ऊपर की आवाज़ तेज़", true, listOf(60 to -1f, 230 to 0f, 910 to 1f, 3600 to 3f, 14000 to 3f), 0, 10),
+    POP("Pop", "गाना साफ़, bass हल्का", false, listOf(60 to 2f, 230 to 0f, 910 to 2f, 3600 to 2f, 14000 to 1f), 20, 15),
+    DANCE("Dance", "beat पर ज़ोर", false, listOf(60 to 4.5f, 230 to 0.5f, 910 to -1.5f, 3600 to 1f, 14000 to 1.5f), 48, 20),
+    METAL("Metal", "guitar तेज़, आवाज़ भारी", false, listOf(60 to 3f, 230 to 0f, 910 to -2f, 3600 to 3f, 14000 to 2f), 30, 12),
+    CHILL("Chill", "हल्की, सुकून वाली आवाज़", false, listOf(60 to 2f, 230 to 1f, 910 to 1f, 3600 to 0f, 14000 to -1f), 15, 18),
+    MOVIE("Movie", "dialogue साफ़, धमाका गहरा", false, listOf(60 to 4f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 1f), 40, 35),
+    GAMING("Gaming", "कदम और गोली साफ़ सुनें", false, listOf(60 to 2f, 230 to 0f, 910 to 2f, 3600 to 3f, 14000 to 2f), 25, 35),
+    LOUDNESS("Loudness", "धीमी आवाज़ भी भारी लगे", true, listOf(60 to 3f, 230 to 1f, 910 to 0f, 3600 to 1f, 14000 to 2f), 35, 15),
+    DEEP_BASS("Deep Bass", "पेट तक bass की गूँज", false, listOf(60 to 5f, 230 to 3f, 910 to 0f, 3600 to -1f, 14000 to 1f), 50, 18),
+    CLEAR_VOCALS("Vocal", "गायक की आवाज़ आगे", false, listOf(60 to -2f, 230 to -1f, 910 to 2f, 3600 to 3f, 14000 to 1f), 8, 12),
+    LO_FI_WARM("Lo-Fi Warm", "पुरानी tape जैसी नरम आवाज़", true, listOf(60 to 3f, 230 to 2f, 910 to -1f, 3600 to -2f, 14000 to -3f), 28, 8),
+    ANIME_JPOP("Anime / J-Pop", "आवाज़ मीठी, ऊपर चमक", false, listOf(60 to 2f, 230 to 0f, 910 to 1f, 3600 to 3f, 14000 to 3f), 25, 22),
+    CLUB_PUNCH("Club Punch", "हर beat पर धक्का", false, listOf(60 to 5f, 230 to 2.5f, 910 to -2f, 3600 to 2.5f, 14000 to 1f), 50, 35),
+    EDM_FESTIVAL("EDM", "electronic beat, तेज़ bass", true, listOf(60 to 4f, 230 to -0.5f, 910 to -2f, 3600 to 3f, 14000 to 3.5f), 42, 40),
+    DRUM_AND_BASS("Drum & Bass", "तेज़ drum, गहरी bass", false, listOf(60 to 5f, 230 to 1f, 910 to -2f, 3600 to 2f, 14000 to 2f), 50, 24),
+    HIP_HOP("Hip-Hop", "rap साफ़, bass भारी", false, listOf(60 to 4f, 230 to 3f, 910 to -1f, 3600 to 1f, 14000 to 1f), 45, 12),
+    ROCK_LIVE("Rock", "guitar और drum आगे", false, listOf(60 to 3f, 230 to 1f, 910 to 1f, 3600 to 3f, 14000 to 2f), 28, 18),
+    JAZZ("Jazz", "नरम, साफ़, खुली आवाज़", false, listOf(60 to 1f, 230 to 1f, 910 to 2f, 3600 to 1f, 14000 to 2f), 10, 10),
+    CLASSICAL("Classical", "हर साज़ साफ़, कोई ज़ोर नहीं", false, listOf(60 to 0f, 230 to 0f, 910 to 1f, 3600 to 1f, 14000 to 2f), 0, 8),
+    ACOUSTIC("Acoustic", "बिना बिजली वाले साज़ साफ़", true, listOf(60 to 1f, 230 to 0f, 910 to 2f, 3600 to 2f, 14000 to 1f), 8, 8),
+    NIGHT_LISTENING("Night", "रात के लिए धीमी, नरम", false, listOf(60 to -2f, 230 to 0f, 910 to 1f, 3600 to 0f, 14000 to -2f), 0, 0)
 }
 
 /**

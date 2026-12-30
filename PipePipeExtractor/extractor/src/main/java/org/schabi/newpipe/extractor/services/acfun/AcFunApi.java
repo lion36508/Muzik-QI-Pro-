@@ -118,8 +118,20 @@ public final class AcFunApi {
             return null;
         }
         // Article/text posts share the ranking shape; require a video hint.
-        final String cover = firstStr(obj, "coverUrl", "cover", "thumbnail",
-                "picUrl", "image");
+        String cover = firstStr(obj, "coverUrl", "cover", "thumbnail",
+                "picUrl", "image", "coverImage", "imgUrl", "imageUrl",
+                "poster", "pic", "firstFrame", "videoCover");
+        if (cover == null) {
+            // Cover sometimes nested: {"cover": {"url": ...}} / coverInfo.
+            for (final String nest : new String[]{"cover", "coverInfo", "imageInfo"}) {
+                final JsonObject nested = HubJson.obj(obj, nest);
+                cover = firstStr(nested, "url", "coverUrl", "src", "imageUrl");
+                if (cover != null) {
+                    break;
+                }
+            }
+        }
+        cover = normalizeCover(cover);
         final long durationMs = firstLong(obj, "durationMillis", "durationMs");
         final long durationSec = firstLong(obj, "duration", "durationSeconds");
         if (cover == null && durationMs <= 0 && durationSec <= 0) {
@@ -181,6 +193,21 @@ public final class AcFunApi {
             }
         }
         return -1;
+    }
+
+    /** Protocol-relative / http covers load blank in Coil: force https. */
+    @Nullable
+    public static String normalizeCover(@Nullable final String cover) {
+        if (cover == null) {
+            return null;
+        }
+        String url = cover.trim().replace("\\/", "/");
+        if (url.startsWith("//")) {
+            url = "https:" + url;
+        } else if (url.startsWith("http://")) {
+            url = "https://" + url.substring("http://".length());
+        }
+        return url.startsWith("https://") ? url : null;
     }
 
     public static String stripTags(@Nullable final String text) {

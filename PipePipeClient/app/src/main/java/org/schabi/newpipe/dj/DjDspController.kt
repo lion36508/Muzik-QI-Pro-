@@ -33,6 +33,9 @@ object DjDspController {
         Collections.newSetFromMap(WeakHashMap())
 
     private var masterEnabled = false
+    // Smart management default ON (2026-12-28): auto gain-staging, soft
+    // limits, loudness-first boost, auto DSP on/off. Persisted as .smart.
+    private var smartMode = true
     private val bandGainDb = FloatArray(DjEqualizerProcessor.BAND_COUNT)
     private var bassDb = 0f
     private var trebleDb = 0f
@@ -50,7 +53,11 @@ object DjDspController {
     @Synchronized
     fun unregister(oldProcessor: DjEqualizerProcessor) {
         processors.remove(oldProcessor)
-        if (latestProcessor?.get() === oldProcessor) latestProcessor = null
+        if (latestProcessor?.get() === oldProcessor) {
+            // Fall back to another live pipeline (e.g. online player after
+            // local playback closes) so the spectrum does not go flat.
+            latestProcessor = processors.firstOrNull()?.let { WeakReference(it) }
+        }
     }
 
     /**
@@ -64,15 +71,16 @@ object DjDspController {
             context.applicationContext
         )
         val key = "muzik_dj_audio_fx"
+        smartMode = prefs.getBoolean(key + ".smart", true)
         masterEnabled = prefs.getBoolean(key + ".enabled", false)
         for (i in bandGainDb.indices) {
             bandGainDb[i] = prefs.getInt(key + ".eq39." + i, 0) / 100f
         }
-        bassDb = prefs.getInt(key + ".bass", 0) / 100f * 12f
+        bassDb = prefs.getInt(key + ".bass", 0) / 100f * 6f
         trebleDb = if (prefs.contains(key + ".treble")) {
-            (prefs.getInt(key + ".treble", 50) - 50) / 50f * 12f
+            (prefs.getInt(key + ".treble", 50) - 50) / 50f * 6f
         } else 0f
-        widen = 1f + prefs.getInt(key + ".surround", 0) / 100f * 0.5f
+        widen = 1f + prefs.getInt(key + ".surround", 0) / 100f * 0.35f
         boostPercent = if (prefs.contains(key + ".boostPercent")) {
             prefs.getInt(key + ".boostPercent", 100).toFloat()
         } else if (prefs.contains(key + ".level")) {
@@ -87,6 +95,7 @@ object DjDspController {
     }
 
     private fun applyTo(p: DjEqualizerProcessor) {
+        p.smartMode = smartMode
         p.masterEnabled = masterEnabled
         for (i in bandGainDb.indices) p.setBandGainDb(i, bandGainDb[i])
         p.setBassDb(bassDb)
@@ -94,6 +103,11 @@ object DjDspController {
         p.setWiden(widen)
         p.setBoostPercent(boostPercent)
         p.spectrumTapEnabled = spectrumTap
+    }
+
+    @Synchronized fun setSmartMode(enabled: Boolean) {
+        smartMode = enabled
+        forEachProcessor { it.smartMode = enabled }
     }
 
     @Synchronized fun setMasterEnabled(enabled: Boolean) {
@@ -150,9 +164,26 @@ class DjRenderersFactory(
         DjDspController.register(processor)
     }
 
-    // Only supply the processor: DefaultRenderersFactory.buildAudioSink()
-    // then keeps AudioCapabilities (surround/passthrough) and the float /
-    // playback-params flags, which a hand-built DefaultAudioSink dropped.
+    // Quality fix (2026-12-28): the old hand-built sink silently dropped
+    // float output, AudioCapabilities (surround/passthrough) and playback
+    // params, forcing a 16-bit path. Float output keeps the whole DSP
+    // chain in float until AudioTrack; capabilities/params are forwarded.
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean, enableOffload: Boolean): AudioSink =
-        DefaultAudioSink.Builder().setAudioProcessors(arrayOf(processor)).build()
+        DefaultAudioSink.Builder()
+            .setAudioCapabilities(
+                com.google.android.exoplayer2.audio.AudioCapabilities.getCapabilities(context)
+            )
+            .setEnableFloatOutput(true)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setOffloadMode(
+                if (enableOffload) {
+                    com.google.android.exoplayer2.audio.DefaultAudioSink
+                        .OFFLOAD_MODE_ENABLED_GAPLESS_NOT_REQUIRED
+                } else {
+                    com.google.android.exoplayer2.audio.DefaultAudioSink
+                        .OFFLOAD_MODE_DISABLED
+                }
+            )
+            .setAudioProcessors(arrayOf(processor))
+            .build()
 }

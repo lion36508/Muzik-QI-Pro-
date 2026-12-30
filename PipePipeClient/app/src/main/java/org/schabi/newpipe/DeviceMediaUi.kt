@@ -90,6 +90,7 @@ import com.google.android.exoplayer2.PlaybackParameters
 import com.google.android.exoplayer2.Player as ExoPlayerState
 import com.google.android.exoplayer2.ui.AspectRatioFrameLayout
 import com.google.android.exoplayer2.MediaItem as MediaStoreMediaItem
+import com.google.android.exoplayer2.audio.AudioAttributes as MediaStoreAudioAttributes
 import com.google.android.exoplayer2.ui.PlayerView as MediaStorePlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -357,6 +358,16 @@ fun LocalDeviceMediaPlayerPage(
     }
     val exoPlayer = remember(uri) {
         MediaStoreExoPlayer.Builder(context)
+            // Handle audio focus like the online player: if online playback
+            // (or another app) takes focus, this local player pauses instead
+            // of two songs playing over each other.
+            .setAudioAttributes(
+                MediaStoreAudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true
+            )
             .setRenderersFactory(
                 org.schabi.newpipe.dj.DjRenderersFactory(context, djProcessor)
             )
@@ -446,6 +457,11 @@ fun LocalDeviceMediaPlayerPage(
                 w.attributes = w.attributes.apply { screenBrightness = -1f }
             }
             org.schabi.newpipe.dj.DjDspController.unregister(djProcessor)
+            // Explicit stop + queue clear before release: nothing of this
+            // local track may keep playing or repeat after ownership moves
+            // to online playback.
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
             exoPlayer.release()
         }
     }
