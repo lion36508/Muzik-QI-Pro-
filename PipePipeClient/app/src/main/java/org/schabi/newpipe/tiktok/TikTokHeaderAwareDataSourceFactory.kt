@@ -26,7 +26,7 @@ object TikTokHeaderAwareDataSourceFactory {
                     key.equals("Accept-Language", true)
             }
             .filterValues { value ->
-                value.isNotBlank() && value.none { it.code == 10 || it.code == 13 }
+                value.isNotBlank() && '\r' !in value && '\n' !in value
             }
 
         return OkHttpDataSource.Factory(callFactory)
