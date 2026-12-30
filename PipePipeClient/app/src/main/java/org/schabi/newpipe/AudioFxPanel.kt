@@ -1,6 +1,8 @@
 package org.schabi.newpipe
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -22,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -57,7 +58,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.ln
-import kotlin.math.sqrt
 
 private val DjPanel = Color(0xFF20252D)
 private val DjPanelRaised = Color(0xFF303741)
@@ -78,16 +78,25 @@ fun AudioFxPanel(
     val context = LocalContext.current
     val preferences = remember(context) { PreferenceManager.getDefaultSharedPreferences(context) }
     val settingsKey = "muzik_dj_audio_fx"
-    // Both players: own 39-band biquad DSP in the audio pipeline (Qiume
-    // design). Spectrum = tap on the app's own decoded PCM only, never the
-    // microphone; no Visualizer API, no RECORD_AUDIO prompt. DJ presets/jog
-    // stay local-only via showDjPresets.
+    // Both players: own 39-band biquad DSP in the audio pipeline. Spectrum =
+    // tap on the app's own decoded PCM only, never the microphone; no
+    // Visualizer API, no RECORD_AUDIO prompt. DJ presets/jog stay local-only
+    // via showDjPresets.
     val useOwnDsp = true
     val engine = remember(audioSessionId) {
         if (useOwnDsp) null else AudioFxEngine.create(audioSessionId)
     }
     val bands = remember(engine) { engine?.bands().orEmpty() }
 
+    // SMART AUTO management, default ON (2026-12-28 redesign after Bikash's
+    // device video: overlapped MASTER/toggle, clipped "39 BANDS", cramped
+    // knobs, faders jumping +12/-12, no smart handling). Smart = auto DSP
+    // on/off, soft-limited smoothed gains, capped macros, loudness-first
+    // boost (never pulled down), peak limiter + noise guard always armed.
+    var smartEnabled by remember(audioSessionId) {
+        mutableStateOf(preferences.getBoolean(settingsKey + ".smart", true))
+    }
+    var manualExpanded by remember { mutableStateOf(false) }
     var masterEnabled by remember(audioSessionId) {
         mutableStateOf(preferences.getBoolean(settingsKey + ".enabled", false))
     }
@@ -106,7 +115,6 @@ fun AudioFxPanel(
             if (preferences.contains(settingsKey + ".boostPercent")) {
                 preferences.getInt(settingsKey + ".boostPercent", 100) / 3f
             } else if (preferences.contains(settingsKey + ".level")) {
-                // Migrate old -12..+12 dB level onto the boost scale.
                 val oldDb = (preferences.getInt(settingsKey + ".level", 50) - 50) / 50f * 12f
                 (100f * Math.pow(10.0, oldDb / 20.0).toFloat()).coerceIn(0f, 300f) / 3f
             } else {
@@ -152,13 +160,94 @@ fun AudioFxPanel(
         )
     }
 
+    // ---- Smart status shown to the user (same DjSmartManager maths the
+    // processor runs, so display and sound can never disagree) ----
+    val bassDbNow = bassStrength / 100f * 6f
+    val trebleDbNow = (trebleStrength - 50f) / 50f * 6f
+    val rawBandDb = FloatArray(eq12Bands.size) { (eq12Levels[it] ?: 0) / 100f }
+    val hasEffect = org.schabi.newpipe.dj.DjSmartManager.hasAudibleEffect(
+        rawBandDb, bassDbNow, trebleDbNow,
+        1f + spaceStrength / 100f * 0.35f, boostPercent
+    )
+    val effectiveGainsDb = FloatArray(eq12Bands.size) { i ->
+        val hz = eq12Bands[i].centerFrequencyHz.toDouble()
+        val bassWeight = when {
+            hz <= 100.0 -> 1f
+            hz >= 500.0 -> 0f
+            else -> (ln(500.0 / hz) / ln(5.0)).toFloat()
+        }
+        val trebleWeight = when {
+            hz >= 8000.0 -> 1f
+            hz <= 2000.0 -> 0f
+            else -> (ln(hz / 2000.0) / ln(4.0)).toFloat()
+        }
+        org.schabi.newpipe.dj.DjSmartManager.softLimitGainDb(
+            org.schabi.newpipe.dj.DjSmartManager.smoothedBandGainDb(rawBandDb, i, smartEnabled) +
+                org.schabi.newpipe.dj.DjSmartManager.managedMacroDb(bassDbNow, smartEnabled) * bassWeight +
+                org.schabi.newpipe.dj.DjSmartManager.managedMacroDb(trebleDbNow, smartEnabled) * trebleWeight,
+            smartEnabled
+        )
+    }
+    val stackedPeakDb = org.schabi.newpipe.dj.DjSmartManager.stackedPeakDb(effectiveGainsDb)
+    val managedBoostPercent = org.schabi.newpipe.dj.DjSmartManager.managedBoostPercent(
+        boostPercent, stackedPeakDb, smartEnabled
+    )
+    // Loudness-first (2026-12-28): Smart never pulls boost down; effective
+    // is requested minus only partial headroom, shown honestly to the user.
+    val effectiveBoostPercent = org.schabi.newpipe.dj.DjSmartManager
+        .effectiveBoostPercent(managedBoostPercent, stackedPeakDb)
+    val effectiveBoostDb = org.schabi.newpipe.dj.DjSmartManager
+        .outputGainDb(managedBoostPercent, stackedPeakDb)
+    val dspLabel = when {
+        !masterEnabled -> "BYPASS"
+        hasEffect -> "DSP ON"
+        else -> "AUTO BYPASS"
+    }
+
+    fun setMaster(enabled: Boolean) {
+        masterEnabled = enabled
+        preferences.edit().putBoolean(settingsKey + ".enabled", enabled).apply()
+        if (useOwnDsp) {
+            org.schabi.newpipe.dj.DjDspController.setMasterEnabled(enabled)
+        } else {
+            engine?.setEnabled(enabled)
+        }
+    }
+
+    // Automatic DSP on/off: in Smart mode any control leaving neutral turns
+    // the DSP on by itself, and returning everything to flat/neutral
+    // auto-bypasses it. The user never has to hunt for a master switch.
+    fun syncAutoDsp(effectPresent: Boolean, smart: Boolean? = null) {
+        if ((smart ?: smartEnabled) && masterEnabled != effectPresent) {
+            setMaster(effectPresent)
+        }
+    }
+
+    fun effectWith(
+        levels: Map<Int, Int>? = null,
+        bass: Float? = null,
+        treble: Float? = null,
+        space: Float? = null,
+        boost: Float? = null
+    ): Boolean {
+        val useLevels = levels ?: eq12Levels
+        return org.schabi.newpipe.dj.DjSmartManager.hasAudibleEffect(
+            FloatArray(eq12Bands.size) { (useLevels[it] ?: 0) / 100f },
+            (bass ?: bassStrength) / 100f * 6f,
+            ((treble ?: trebleStrength) - 50f) / 50f * 6f,
+            1f + (space ?: spaceStrength) / 100f * 0.35f,
+            boost ?: boostPercent
+        )
+    }
+
     LaunchedEffect(engine, bands) {
         if (useOwnDsp) {
             val dsp = org.schabi.newpipe.dj.DjDspController
+            dsp.setSmartMode(smartEnabled)
             eq12Levels.forEach { (index, level) -> dsp.setBandGainDb(index, level / 100f) }
-            dsp.setBassDb(bassStrength / 100f * 12f)
-            dsp.setTrebleDb((trebleStrength - 50f) / 50f * 12f)
-            dsp.setWiden(1f + spaceStrength / 100f * 0.5f)
+            dsp.setBassDb(bassStrength / 100f * 6f)
+            dsp.setTrebleDb((trebleStrength - 50f) / 50f * 6f)
+            dsp.setWiden(1f + spaceStrength / 100f * 0.35f)
             dsp.setBoostPercent(levelStrength * 3f)
             dsp.setMasterEnabled(masterEnabled)
         }
@@ -190,13 +279,15 @@ fun AudioFxPanel(
         // Manual fader move = custom curve; no preset chip stays selected.
         if (!applyingPreset) selectedPreset = null
         val bounded = levelMb.coerceIn(-1200, 1200)
-        eq12Levels = eq12Levels + (index to bounded)
+        val updated = eq12Levels + (index to bounded)
+        eq12Levels = updated
         preferences.edit().putInt(settingsKey + ".eq39." + index, bounded).apply()
         if (useOwnDsp) {
             org.schabi.newpipe.dj.DjDspController.setBandGainDb(index, bounded / 100f)
         } else {
             engine?.setEq12BandLevel(index, bounded)
         }
+        if (!applyingPreset) syncAutoDsp(effectWith(levels = updated))
     }
 
     fun applyLevel(value: Float) {
@@ -207,14 +298,36 @@ fun AudioFxPanel(
         } else {
             engine?.setBoostPercent(levelStrength * 3f)
         }
+        syncAutoDsp(effectWith(boost = levelStrength * 3f))
+    }
+
+    fun applyBass(value: Float) {
+        bassStrength = value.coerceIn(0f, 100f)
+        preferences.edit().putInt(settingsKey + ".bass", bassStrength.toInt()).apply()
+        if (useOwnDsp) {
+            org.schabi.newpipe.dj.DjDspController.setBassDb(bassStrength / 100f * 6f)
+        } else {
+            engine?.setBassStrength(bassStrength.toInt())
+        }
+        syncAutoDsp(effectWith(bass = bassStrength))
+    }
+
+    fun applySpace(value: Float) {
+        spaceStrength = value.coerceIn(0f, 100f)
+        preferences.edit().putInt(settingsKey + ".surround", spaceStrength.toInt()).apply()
+        if (useOwnDsp) {
+            org.schabi.newpipe.dj.DjDspController.setWiden(1f + spaceStrength / 100f * 0.35f)
+        } else {
+            engine?.setVirtualizerStrength(spaceStrength.toInt())
+        }
+        syncAutoDsp(effectWith(space = spaceStrength))
     }
 
     fun applyTreble(value: Float) {
         trebleStrength = value.coerceIn(0f, 100f)
         if (useOwnDsp) {
-            // Macro over the top bands; faders keep their own values.
             org.schabi.newpipe.dj.DjDspController.setTrebleDb(
-                (trebleStrength - 50f) / 50f * 12f
+                (trebleStrength - 50f) / 50f * 6f
             )
         } else {
             val gainMb = (((trebleStrength - 50f) / 50f) * 1200f).toInt()
@@ -226,6 +339,7 @@ fun AudioFxPanel(
             }
         }
         preferences.edit().putInt(settingsKey + ".treble", trebleStrength.toInt()).apply()
+        syncAutoDsp(effectWith(treble = trebleStrength))
     }
 
     fun applyPreset(preset: AudioFxPreset) {
@@ -246,6 +360,14 @@ fun AudioFxPanel(
             .putInt(settingsKey + ".bass", preset.bassBoostPercent)
             .putInt(settingsKey + ".surround", preset.virtualizerPercent)
             .apply()
+        if (preset == AudioFxPreset.FLAT) {
+            // Flat means truly flat: boost back to unity too, then Smart
+            // auto-bypasses the DSP (untouched audio, zero cost).
+            levelStrength = 100f / 3f
+            preferences.edit().putInt(settingsKey + ".boostPercent", 100).apply()
+            if (useOwnDsp) org.schabi.newpipe.dj.DjDspController.setBoostPercent(100f)
+            else engine?.setBoostPercent(100f)
+        }
         engine?.bands().orEmpty().forEach { band ->
             saveBand(band.index, band.currentLevelMb)
         }
@@ -274,11 +396,16 @@ fun AudioFxPanel(
         if (useOwnDsp) {
             val dsp = org.schabi.newpipe.dj.DjDspController
             dsp.setTrebleDb(0f)
-            dsp.setBassDb(preset.bassBoostPercent / 100f * 12f)
-            dsp.setWiden(1f + preset.virtualizerPercent / 100f * 0.5f)
-            dsp.setMasterEnabled(masterEnabled)
+            dsp.setBassDb(preset.bassBoostPercent / 100f * 6f)
+            dsp.setWiden(1f + preset.virtualizerPercent / 100f * 0.35f)
         }
-        if (masterEnabled) engine?.setEnabled(true)
+        // One tap must just work: a real mode auto-enables the DSP, Flat
+        // auto-bypasses it in Smart mode.
+        if (preset == AudioFxPreset.FLAT) {
+            syncAutoDsp(false)
+        } else if (!masterEnabled) {
+            setMaster(true)
+        }
         applyingPreset = false
     }
 
@@ -289,97 +416,282 @@ fun AudioFxPanel(
         titleContentColor = DjText,
         textContentColor = DjText,
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+            // Clean header: title block takes the flexible width, status is
+            // one small pill. No MASTER text, no switch here to overlap.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            "EQUALIZER",
-                            color = DjText,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.1.sp
-                        )
-                        Text(
-                            if (useOwnDsp) "OWN DSP  ·  39-BAND BIQUAD"
-                            else if (engine == null) "Hardware DSP unavailable"
-                            else "HARDWARE DSP  ·  SESSION " + audioSessionId,
-                            color = DjMuted,
-                            style = MaterialTheme.typography.labelSmall,
-                            letterSpacing = 0.7.sp
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                if (masterEnabled) "DSP ON" else "BYPASS",
-                                color = if (masterEnabled) DjGreen else DjMuted,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text("MASTER", color = DjMuted,
-                                style = MaterialTheme.typography.labelSmall)
-                        }
-                        Switch(
-                            checked = masterEnabled,
-                            onCheckedChange = {
-                                masterEnabled = it
-                                preferences.edit().putBoolean(settingsKey + ".enabled", it).apply()
-                                if (useOwnDsp) {
-                                    org.schabi.newpipe.dj.DjDspController.setMasterEnabled(it)
-                                } else {
-                                    engine?.setEnabled(it)
-                                }
-                            },
-                            enabled = useOwnDsp || (engine != null && (
-                                engine.hasEqualizer || engine.hasBassBoost
-                                || engine.hasVirtualizer || engine.hasLimiter
-                            ))
-                        )
-                    }
+                    Text(
+                        "EQUALIZER",
+                        color = DjText,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.1.sp,
+                        maxLines = 1
+                    )
+                    Text(
+                        if (useOwnDsp) "Smart sound · 39-band"
+                        else if (engine == null) "Hardware DSP unavailable"
+                        else "Hardware DSP · session " + audioSessionId,
+                        color = DjMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (dspLabel == "DSP ON") DjGreen.copy(alpha = 0.18f)
+                        else DjPanelRaised,
+                    border = BorderStroke(
+                        1.dp,
+                        if (dspLabel == "DSP ON") DjGreen else DjMuted.copy(alpha = 0.4f)
+                    )
+                ) {
+                    Text(
+                        dspLabel,
+                        color = if (dspLabel == "DSP ON") DjGreen else DjMuted,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
                 }
             }
         },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .heightIn(max = 590.dp)
+                    .heightIn(max = 620.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // 1) SMART AUTO management card (default ON).
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = DjPanelRaised,
+                    border = BorderStroke(
+                        1.dp,
+                        if (smartEnabled) DjGreen.copy(alpha = 0.65f)
+                        else Color(0xFF354252)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    "SMART AUTO",
+                                    color = DjText,
+                                    fontWeight = FontWeight.Black,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    letterSpacing = 0.9.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    if (smartEnabled)
+                                        "Sab kuch auto manage hai — noise, distortion aur speaker safety apne aap. Bas mode tap karo."
+                                    else
+                                        "Manual mode: raw values chalengi. Safety limiter phir bhi hamesha on rahega.",
+                                    color = DjMuted,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Switch(
+                                checked = smartEnabled,
+                                onCheckedChange = { enabled ->
+                                    smartEnabled = enabled
+                                    preferences.edit()
+                                        .putBoolean(settingsKey + ".smart", enabled)
+                                        .apply()
+                                    if (useOwnDsp) {
+                                        org.schabi.newpipe.dj.DjDspController
+                                            .setSmartMode(enabled)
+                                    }
+                                    // Turning Smart on immediately settles the
+                                    // DSP state: effect = on, flat = bypass.
+                                    if (enabled) syncAutoDsp(hasEffect, smart = true)
+                                }
+                            )
+                        }
+                        if (smartEnabled) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                SmartStatusChip(
+                                    "Boost " + boostPercent.toInt() + "% → effective " +
+                                        effectiveBoostPercent.toInt() + "% (" +
+                                        "%+.1f".format(Locale.ROOT, effectiveBoostDb) + " dB)"
+                                )
+                                SmartStatusChip(
+                                    "100% = phone jitni awaaz, boost sirf upar add karta hai"
+                                )
+                                SmartStatusChip("Noise guard ON")
+                                SmartStatusChip("Limiter ready")
+                            }
+                            Text(
+                                when {
+                                    !hasEffect ->
+                                        "Abhi sab flat hai, isliye DSP auto-bypass hai. Koi mode tap karte hi khud on ho jayega."
+                                    else ->
+                                        "Boost awaaz ko kam nahi karta: 100% par phone jitni hi awaaz, upar sirf extra gain. Limiter sirf peak pakadta hai."
+                                },
+                                color = DjMuted,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        "DSP (manual)",
+                                        color = DjText,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                    Text(
+                                        "Smart off hai, isliye DSP khud on/off karo.",
+                                        color = DjMuted,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Switch(
+                                    checked = masterEnabled,
+                                    onCheckedChange = { setMaster(it) },
+                                    enabled = useOwnDsp || (engine != null && (
+                                        engine.hasEqualizer || engine.hasBassBoost
+                                            || engine.hasVirtualizer || engine.hasLimiter
+                                        ))
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2) One-tap smart presets, prominent, right under Smart.
+                run {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "EQ MODES",
+                            color = DjText,
+                            fontWeight = FontWeight.Black,
+                            style = MaterialTheme.typography.labelLarge,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SmartStatusChip("26 ready · tap one")
+                    }
+                    Text(
+                        "Party, Fog, Folk, Bass, Vocal aur baaki modes pehle se set hain. Ek tap, kaam khatm.",
+                        color = DjMuted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    // Mode cards: name + Yuki's short Hindi line under it.
+                    // Every line always shows (never selection-only), so the
+                    // 7 unclear names stay understandable.
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AudioFxPreset.values().forEach { preset ->
+                            val selected = selectedPreset == preset
+                            val enabled = useOwnDsp || engine != null
+                            Surface(
+                                modifier = Modifier.width(132.dp)
+                                    .clickable(enabled = enabled) { applyPreset(preset) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) DjBlue.copy(alpha = 0.28f) else DjPanelRaised,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) DjBlue else DjMuted.copy(alpha = 0.35f)
+                                )
+                            ) {
+                                Column(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        preset.displayName,
+                                        color = if (enabled) DjText else DjMuted,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        preset.description,
+                                        color = DjMuted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (showDjPresets && onJogSeek != null) {
+                        DjJogWheel(onJogSeek = onJogSeek)
+                    }
+                }
+
+                // 3) Clean compact spectrum (own PCM only, never the mic).
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     color = Color(0xFF0B1119),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF344252))
+                    border = BorderStroke(1.dp, Color(0xFF344252))
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 "LIVE SPECTRUM",
                                 color = DjText,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium,
-                                letterSpacing = 1.sp
+                                letterSpacing = 1.sp,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
-                                if (masterEnabled) "DSP ACTIVE" else "DSP BYPASSED",
-                                color = if (masterEnabled) DjGreen else DjMuted,
+                                dspLabel,
+                                color = if (dspLabel == "DSP ON") DjGreen else DjMuted,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                         PcmSpectrumVisualizer()
@@ -394,93 +706,77 @@ fun AudioFxPanel(
                     }
                 }
 
+                // 4) Simple knobs, roomy 2x2. Always touchable: moving one
+                // auto-enables the DSP in Smart mode.
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     color = DjPanelRaised,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF354252))
+                    border = BorderStroke(1.dp, Color(0xFF354252))
                 ) {
-                    Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 7.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DjRotaryControl(
-                            title = "BOOST",
-                            value = levelStrength,
-                            valueLabel = boostPercent.toInt().toString() + "%",
-                            accent = when {
-                                boostPercent > 200f -> Color(0xFFFF5252)
-                                boostPercent > 130f -> Color(0xFFFFB300)
-                                else -> DjGreen
-                            },
-                            enabled = masterEnabled && (useOwnDsp || engine?.hasLevel == true),
-                            onValueChange = { applyLevel(it) }
-                        )
-                        DjRotaryControl(
-                            title = "3D SOUND",
-                            value = spaceStrength,
-                            valueLabel = spaceStrength.toInt().toString() + "%",
-                            accent = DjBlue,
-                            enabled = masterEnabled && (useOwnDsp || engine?.hasVirtualizer == true),
-                            onValueChange = {
-                                spaceStrength = it
-                                preferences.edit().putInt(settingsKey + ".surround", it.toInt()).apply()
-                                if (useOwnDsp) {
-                                    org.schabi.newpipe.dj.DjDspController.setWiden(
-                                        1f + it / 100f * 0.5f
-                                    )
-                                } else {
-                                    engine?.setVirtualizerStrength(it.toInt())
-                                }
-                            }
-                        )
-                    }
-                    if (boostPercent > 130f) {
-                        Text(
-                            "⚠ Speaker protection ON: limiter + compressor active, " +
-                                "deep-bass capped, volume ramps slowly. " +
-                                "High boost can still damage hearing/speaker at max volume.",
-                            color = Color(0xFFFFB300),
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 7.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DjRotaryControl(
-                            title = "BASS",
-                            value = bassStrength,
-                            valueLabel = bassStrength.toInt().toString() + "%",
-                            accent = DjBlue,
-                            enabled = masterEnabled && (useOwnDsp || engine?.hasBassBoost == true),
-                            onValueChange = {
-                                bassStrength = it
-                                preferences.edit().putInt(settingsKey + ".bass", it.toInt()).apply()
-                                if (useOwnDsp) {
-                                    org.schabi.newpipe.dj.DjDspController.setBassDb(
-                                        it / 100f * 12f
-                                    )
-                                } else {
-                                    engine?.setBassStrength(it.toInt())
-                                }
-                            }
-                        )
-                        DjRotaryControl(
-                            title = "TREBLE",
-                            value = trebleStrength,
-                            valueLabel = "%+.1f dB".format(
-                                Locale.ROOT, (trebleStrength - 50f) / 50f * 12f
-                            ),
-                            accent = DjGold,
-                            enabled = masterEnabled && (useOwnDsp || engine?.hasEqualizer == true),
-                            onValueChange = { applyTreble(it) }
-                        )
-                    }
+                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(vertical = 8.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DjRotaryControl(
+                                modifier = Modifier.weight(1f),
+                                title = "BOOST",
+                                value = levelStrength,
+                                valueLabel = boostPercent.toInt().toString() + "%",
+                                accent = when {
+                                    managedBoostPercent > 200f -> Color(0xFFFF5252)
+                                    managedBoostPercent > 130f -> Color(0xFFFFB300)
+                                    else -> DjGreen
+                                },
+                                enabled = useOwnDsp || engine?.hasLevel == true,
+                                onValueChange = { applyLevel(it) }
+                            )
+                            DjRotaryControl(
+                                modifier = Modifier.weight(1f),
+                                title = "3D SOUND",
+                                value = spaceStrength,
+                                valueLabel = spaceStrength.toInt().toString() + "%",
+                                accent = DjBlue,
+                                enabled = useOwnDsp || engine?.hasVirtualizer == true,
+                                onValueChange = { applySpace(it) }
+                            )
+                        }
+                        if (managedBoostPercent > 130f) {
+                            Text(
+                                "Speaker protection on hai: peak limiter active, deep-bass capped. Zyada boost par kaan/speaker ka dhyaan rakho.",
+                                color = Color(0xFFFFB300),
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(vertical = 8.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DjRotaryControl(
+                                modifier = Modifier.weight(1f),
+                                title = "BASS",
+                                value = bassStrength,
+                                valueLabel = bassStrength.toInt().toString() + "%",
+                                accent = DjBlue,
+                                enabled = useOwnDsp || engine?.hasBassBoost == true,
+                                onValueChange = { applyBass(it) }
+                            )
+                            DjRotaryControl(
+                                modifier = Modifier.weight(1f),
+                                title = "TREBLE",
+                                value = trebleStrength,
+                                valueLabel = "%+.1f dB".format(
+                                    Locale.ROOT, (trebleStrength - 50f) / 50f * 6f
+                                ),
+                                accent = DjGold,
+                                enabled = useOwnDsp || engine?.hasEqualizer == true,
+                                onValueChange = { applyTreble(it) }
+                            )
+                        }
                     }
                 }
                 if (!useOwnDsp && (engine?.hasBassBoost != true || engine?.hasVirtualizer != true)) {
@@ -491,149 +787,173 @@ fun AudioFxPanel(
                     )
                 }
 
+                // 5) Manual advanced faders, collapsed by default. Smart
+                // still soft-limits extremes even from here.
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     color = DjPanelRaised,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF354252))
+                    border = BorderStroke(1.dp, Color(0xFF354252))
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { manualExpanded = !manualExpanded },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
-                                    "FREQUENCY MIXER",
+                                    "MANUAL FADERS",
                                     color = DjText,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.titleSmall,
-                                    letterSpacing = 0.9.sp
+                                    letterSpacing = 0.9.sp,
+                                    maxLines = 1
                                 )
                                 Text(
-                                    if (useOwnDsp) "39-band own DSP faders (every phone, same sound)"
-                                    else if (engine?.has12BandEq == true) "39-band DJ DSP faders" else "Vertical hardware-band faders",
+                                    if (smartEnabled)
+                                        "Advanced hai. Smart galat extreme ko bhi safe rakhega."
+                                    else "Advanced hai. Raw fader values chalengi.",
                                     color = DjMuted,
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
-                            Text(
-                                (if (useOwnDsp || engine?.has12BandEq == true) eq12Bands.size else bands.size).toString() + " BANDS",
-                                color = DjBlue,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
+                            Spacer(Modifier.width(10.dp))
+                            // One-line pill, flexible title beside it: this can
+                            // never wrap vertically or clip at the edge again.
+                            SmartStatusChip(
+                                (if (useOwnDsp || engine?.has12BandEq == true)
+                                    eq12Bands.size else bands.size).toString() +
+                                    " BANDS · " + if (manualExpanded) "HIDE" else "SHOW"
                             )
                         }
-                        if (useOwnDsp || engine?.has12BandEq == true) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                eq12Bands.forEach { band ->
-                                    val group = when {
-                                        band.centerFrequencyHz < 250 -> "LOW"
-                                        band.centerFrequencyHz < 2000 -> "MID"
-                                        band.centerFrequencyHz < 8000 -> "HIGH"
-                                        else -> "AIR"
-                                    }
-                                    if (band.index == 0 || group != when {
-                                            eq12Bands[band.index - 1].centerFrequencyHz < 250 -> "LOW"
-                                            eq12Bands[band.index - 1].centerFrequencyHz < 2000 -> "MID"
-                                            eq12Bands[band.index - 1].centerFrequencyHz < 8000 -> "HIGH"
+                        if (manualExpanded) {
+                            if (useOwnDsp || engine?.has12BandEq == true) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    eq12Bands.forEach { band ->
+                                        val group = when {
+                                            band.centerFrequencyHz < 250 -> "LOW"
+                                            band.centerFrequencyHz < 2000 -> "MID"
+                                            band.centerFrequencyHz < 8000 -> "HIGH"
                                             else -> "AIR"
-                                        }) {
-                                        Column(
-                                            modifier = Modifier.width(30.dp).height(150.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
-                                        ) {
-                                            Text(group, color = DjBlue, fontWeight = FontWeight.Bold,
-                                                style = MaterialTheme.typography.labelSmall)
                                         }
+                                        if (band.index == 0 || group != when {
+                                                eq12Bands[band.index - 1].centerFrequencyHz < 250 -> "LOW"
+                                                eq12Bands[band.index - 1].centerFrequencyHz < 2000 -> "MID"
+                                                eq12Bands[band.index - 1].centerFrequencyHz < 8000 -> "HIGH"
+                                                else -> "AIR"
+                                            }) {
+                                            Column(
+                                                modifier = Modifier.width(28.dp).height(150.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Center
+                                            ) {
+                                                Text(
+                                                    group,
+                                                    color = DjBlue,
+                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        DjVerticalFader(
+                                            band = band,
+                                            levelMb = eq12Levels[band.index] ?: 0,
+                                            enabled = true,
+                                            onLevelChange = { saveEq12Band(band.index, it) }
+                                        )
                                     }
-                                    DjVerticalFader(
-                                        band = band,
-                                        levelMb = eq12Levels[band.index] ?: 0,
-                                        enabled = masterEnabled,
-                                        onLevelChange = { saveEq12Band(band.index, it) }
-                                    )
                                 }
-                            }
-                        } else if (bands.isEmpty()) {
-                            Text(
-                                "This device does not expose a controllable multiband equalizer for this player session.",
-                                color = DjMuted,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                bands.forEach { band ->
-                                    val level = bandLevels[band.index] ?: band.currentLevelMb
-                                    DjVerticalFader(
-                                        band = band,
-                                        levelMb = level,
-                                        enabled = masterEnabled && engine?.hasEqualizer == true,
-                                        onLevelChange = { saveBand(band.index, it) }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Drag = dheere-dheere badlega, tap = chhota step. Ekdum +12/-12 jump nahi hoga.",
+                                        color = DjMuted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    Spacer(Modifier.width(8.dp))
+                                    TextButton(onClick = {
+                                        eq12Bands.forEach { saveEq12Band(it.index, 0) }
+                                    }) { Text("Flat karo") }
+                                }
+                            } else if (bands.isEmpty()) {
+                                Text(
+                                    "This device does not expose a controllable multiband equalizer for this player session.",
+                                    color = DjMuted,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    bands.forEach { band ->
+                                        val level = bandLevels[band.index] ?: band.currentLevelMb
+                                        DjVerticalFader(
+                                            band = band,
+                                            levelMb = level,
+                                            enabled = engine?.hasEqualizer == true,
+                                            onLevelChange = { saveBand(band.index, it) }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                run {
-                    Text("EQ MODES · 26 READY · TAP ONE", color = DjText, fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
-                    Text("Party, Fog, Folk, Bass, Vocal aur baaki modes pehle se set hain. Faders se khud bhi badal sakte ho.",
-                        color = DjMuted, style = MaterialTheme.typography.labelSmall)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AudioFxPreset.values().forEach { preset ->
-                            FilterChip(
-                                selected = selectedPreset == preset,
-                                onClick = { applyPreset(preset) },
-                                label = { Text(preset.displayName) },
-                                enabled = useOwnDsp || engine != null
-                            )
-                        }
-                    }
-                    if (showDjPresets && onJogSeek != null) {
-                        DjJogWheel(onJogSeek = onJogSeek)
-                    }
-                }
+                // 6) Protection status: limiter is part of Smart management,
+                // not a switch the user can forget to turn on.
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     color = DjPanelRaised
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("DYNAMICS LIMITER", color = DjText, fontWeight = FontWeight.Bold)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
-                                if (useOwnDsp) "Built into own DSP · auto-headroom + soft clip"
-                                else if (engine?.hasLimiter == true) "Peak control · Android DynamicsProcessing"
+                                "SMART PROTECTION",
+                                color = DjText,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                if (useOwnDsp)
+                                    "Peak limiter + noise guard hamesha ready, awaaz dabti nahi. Ceiling -1 dB, isse upar peak ja hi nahi sakta."
+                                else if (engine?.hasLimiter == true)
+                                    "Peak control · Android DynamicsProcessing"
                                 else "Not available on this Android device",
                                 color = DjMuted,
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
+                        Spacer(Modifier.width(10.dp))
                         Switch(
-                            checked = limiterEnabled,
+                            checked = useOwnDsp || limiterEnabled,
                             onCheckedChange = {
                                 limiterEnabled = it
                                 preferences.edit().putBoolean(settingsKey + ".limiter", it).apply()
@@ -644,8 +964,10 @@ fun AudioFxPanel(
                     }
                 }
                 Text(
-                    if (useOwnDsp) "Premium DJ DSP: 39 bands, boost to 300% with compressor + limiter + soft-clip ceiling (-1 dB), speaker protection caps deep bass at high boost. Bypass = untouched audio."
-                    else "Changes are applied directly to the active player audio session. Hardware effect availability and band count depend on the phone.",
+                    if (useOwnDsp)
+                        "39 bands, boost 300% tak: 100% = phone jitni awaaz, upar sirf extra. Flat = bilkul untouched awaaz."
+                    else
+                        "Changes are applied directly to the active player audio session. Hardware effect availability and band count depend on the phone.",
                     color = DjMuted,
                     style = MaterialTheme.typography.labelSmall
                 )
@@ -656,21 +978,33 @@ fun AudioFxPanel(
         },
         dismissButton = {
             TextButton(
-                onClick = {
-                    if (useOwnDsp) {
-                        org.schabi.newpipe.dj.DjDspController.setMasterEnabled(false)
-                    }
-                    engine?.setEnabled(false)
-                    masterEnabled = false
-                    preferences.edit().putBoolean(settingsKey + ".enabled", false).apply()
-                }
+                onClick = { setMaster(false) }
             ) { Text("Bypass all") }
         }
     )
 }
 
 @Composable
+private fun SmartStatusChip(text: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = DjPanel,
+        border = BorderStroke(1.dp, DjMuted.copy(alpha = 0.35f))
+    ) {
+        Text(
+            text,
+            color = DjText,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
 private fun DjRotaryControl(
+    modifier: Modifier = Modifier,
     title: String,
     value: Float,
     valueLabel: String,
@@ -681,17 +1015,17 @@ private fun DjRotaryControl(
     val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     Column(
-        modifier = Modifier.width(142.dp).padding(horizontal = 3.dp),
+        modifier = modifier.padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Canvas(
-            modifier = Modifier.size(116.dp)
+            modifier = Modifier.size(94.dp)
                 .pointerInput(enabled) {
                     if (enabled) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
-                            currentOnValueChange((currentValue - dragAmount.y * 0.72f).coerceIn(0f, 100f))
+                            currentOnValueChange((currentValue - dragAmount.y * 0.38f).coerceIn(0f, 100f))
                         }
                     }
                 }
@@ -699,7 +1033,7 @@ private fun DjRotaryControl(
                     if (enabled) {
                         detectTapGestures { tap ->
                             val direction = if (tap.x > size.width / 2f) 1f else -1f
-                            currentOnValueChange((currentValue + direction * 5f).coerceIn(0f, 100f))
+                            currentOnValueChange((currentValue + direction * 2f).coerceIn(0f, 100f))
                         }
                     }
                 }
@@ -785,7 +1119,7 @@ private fun DjRotaryControl(
                 center = center,
                 style = Stroke(1.dp.toPx())
             )
-            val pointerAngle = (startAngle + sweep * 0.5f) * PI / 180.0
+            val pointerAngle = (startAngle + sweep) * PI / 180.0
             drawLine(
                 color = if (enabled) accent else DjMuted,
                 start = center,
@@ -802,8 +1136,6 @@ private fun DjRotaryControl(
             style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp)
         Text(valueLabel, color = if (enabled) accent else DjMuted,
             fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleSmall)
-        Text("DRAG TO ADJUST", color = DjMuted, style = MaterialTheme.typography.labelSmall,
-            fontSize = 8.sp, letterSpacing = 0.7.sp)
     }
 }
 
@@ -815,10 +1147,11 @@ private fun DjVerticalFader(
     onLevelChange: (Int) -> Unit
 ) {
     val currentOnLevelChange by rememberUpdatedState(onLevelChange)
+    val currentLevelMb by rememberUpdatedState(levelMb)
     val range = (band.maximumLevelMb - band.minimumLevelMb).coerceAtLeast(1)
     val fraction = ((levelMb - band.minimumLevelMb).toFloat() / range).coerceIn(0f, 1f)
     Column(
-        modifier = Modifier.width(48.dp),
+        modifier = Modifier.width(44.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -829,26 +1162,42 @@ private fun DjVerticalFader(
             fontWeight = FontWeight.Bold
         )
         Canvas(
-            modifier = Modifier.width(42.dp).height(150.dp)
+            modifier = Modifier.width(40.dp).height(142.dp)
                 .pointerInput(enabled, range) {
                     if (enabled) {
+                        // Relative drag only: the fader follows the finger's
+                        // movement from wherever it is. Touching the top or
+                        // bottom can no longer slam it to +12/-12 in one jump
+                        // (Bikash device video). 0.6x = fine, smooth control.
+                        var accumulatedMb = 0f
                         detectDragGestures(
-                            onDragStart = { start ->
-                                val f = (1f - start.y / size.height).coerceIn(0f, 1f)
-                                currentOnLevelChange((band.minimumLevelMb + f * range).toInt())
-                            }
-                        ) { change, _ ->
+                            onDragStart = { accumulatedMb = 0f }
+                        ) { change, dragAmount ->
                             change.consume()
-                            val f = (1f - change.position.y / size.height).coerceIn(0f, 1f)
-                            currentOnLevelChange((band.minimumLevelMb + f * range).toInt())
+                            accumulatedMb += -dragAmount.y / size.height * range * 0.6f
+                            val stepMb = accumulatedMb.toInt()
+                            if (stepMb != 0) {
+                                accumulatedMb -= stepMb
+                                currentOnLevelChange(
+                                    (currentLevelMb + stepMb)
+                                        .coerceIn(band.minimumLevelMb, band.maximumLevelMb)
+                                )
+                            }
                         }
                     }
                 }
                 .pointerInput(enabled, range) {
                     if (enabled) {
                         detectTapGestures { tap ->
+                            // Tap moves at most 3 dB toward the tapped point,
+                            // never an instant extreme jump.
                             val f = (1f - tap.y / size.height).coerceIn(0f, 1f)
-                            currentOnLevelChange((band.minimumLevelMb + f * range).toInt())
+                            val target = (band.minimumLevelMb + f * range).toInt()
+                            val step = (target - currentLevelMb).coerceIn(-300, 300)
+                            currentOnLevelChange(
+                                (currentLevelMb + step)
+                                    .coerceIn(band.minimumLevelMb, band.maximumLevelMb)
+                            )
                         }
                     }
                 }
@@ -1021,21 +1370,21 @@ private fun PcmSpectrumVisualizer() {
             kotlinx.coroutines.delay(33)
         }
     }
-    Canvas(modifier = Modifier.fillMaxWidth().height(112.dp)) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(84.dp)) {
         @Suppress("UNUSED_EXPRESSION") spectrumFrame
         val barCount = bars.size
         val slot = size.width / barCount
         val barWidth = slot * 0.62f
         bars.forEachIndexed { index, value ->
             val x = slot * index + (slot - barWidth) / 2f
-            val segments = 14
+            val segments = 10
             val lit = (value * segments).toInt()
             for (segment in 0 until segments) {
                 val segmentHeight = size.height / segments
                 val y = size.height - segmentHeight * (segment + 1)
                 val color = when {
-                    segment >= segments - 2 -> Color(0xFFFF5252)
-                    segment >= segments - 5 -> DjGold
+                    segment >= segments - 1 -> Color(0xFFFF5252)
+                    segment >= segments - 3 -> DjGold
                     else -> DjGreen
                 }
                 drawRoundRect(
