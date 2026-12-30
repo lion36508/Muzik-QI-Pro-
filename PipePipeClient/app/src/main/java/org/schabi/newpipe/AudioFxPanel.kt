@@ -346,9 +346,10 @@ fun AudioFxPanel(
         applyingPreset = true
         selectedPreset = preset
         // One tap must just work: turn the DSP on if it was bypassed.
-        if (!masterEnabled) {
-            masterEnabled = true
-            preferences.edit().putBoolean(settingsKey + ".enabled", true).apply()
+        // Must go through setMaster so DjDspController actually enables
+        // the processor; setting the UI field alone left sound unchanged.
+        if (!masterEnabled && preset != AudioFxPreset.FLAT) {
+            setMaster(true)
         }
         engine?.applyPreset(preset)
         trebleStrength = 50f

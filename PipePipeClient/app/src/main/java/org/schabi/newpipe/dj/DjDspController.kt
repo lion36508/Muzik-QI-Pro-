@@ -53,7 +53,11 @@ object DjDspController {
     @Synchronized
     fun unregister(oldProcessor: DjEqualizerProcessor) {
         processors.remove(oldProcessor)
-        if (latestProcessor?.get() === oldProcessor) latestProcessor = null
+        if (latestProcessor?.get() === oldProcessor) {
+            // Fall back to another live pipeline (e.g. online player after
+            // local playback closes) so the spectrum does not go flat.
+            latestProcessor = processors.firstOrNull()?.let { WeakReference(it) }
+        }
     }
 
     /**
