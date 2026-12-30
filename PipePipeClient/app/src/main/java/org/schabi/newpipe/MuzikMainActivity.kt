@@ -263,9 +263,9 @@ import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.plugin.PluginRepository
 import org.schabi.newpipe.player.Player
 import org.schabi.newpipe.extractor.stream.StreamType
-import org.schabi.newpipe.tiktok.AndroidTikTokRegionSignalsProvider
-import org.schabi.newpipe.tiktok.OkHttpTikTokDirectReachabilityProbe
-import org.schabi.newpipe.tiktok.TikTokAvailabilityGate
+import org.schabi.newpipe.tiktok.TIKTOK_UNAVAILABLE_MESSAGE
+import org.schabi.newpipe.tiktok.TikTokFailureClassifier
+import org.schabi.newpipe.tiktok.TikTokLaneState
 import org.schabi.newpipe.tiktok.TikTokPlayableShort
 import org.schabi.newpipe.tiktok.TikTokShortsProvider
 import org.schabi.newpipe.tiktok.TikTokYoutubeDlCandidateSource
@@ -3814,13 +3814,14 @@ private fun ShortsPage(
         feedState.error.value = null
         feedState.activeJob.value?.cancel()
 
-        // TikTok lane (parallel, never blocks the mix): SG/JP gate with
-        // IP-region primary, progressive batches merged into the pools
-        // and re-planned into the tail at the 4/3/3 ratio. The job is
-        // stored in feedState and runs on the session scope, so leaving
-        // the tab or refreshing does not discard its results. Honest
-        // status (loading / N videos / blocked reason) is always written
-        // to sourceStatus instead of failing silently.
+        // TikTok lane (parallel, never blocks the mix): no country
+        // detection and no gate — it simply tries to fetch. If TikTok
+        // is banned/blocked where the phone is, the lane produces
+        // nothing and the mix fills from the platforms that work, with
+        // no error shown in the feed. Progressive batches merge into
+        // the pools and re-plan into the tail at the 4/3/3 ratio. The
+        // job is stored in feedState and runs on the session scope, so
+        // leaving the tab or refreshing does not discard its results.
         if (!QPlaySourceSettings.isEnabled(context, QPLAY_TIKTOK_SERVICE_ID)) {
             setSourceStatus(
                 QPLAY_TIKTOK_SERVICE_ID, "TikTok is turned off in Platforms."
@@ -3831,10 +3832,6 @@ private fun ShortsPage(
             feedState.tiktokJob.value = feedState.sessionScope.launch {
                 try {
                     TikTokShortsProvider(
-                        availabilityGate = TikTokAvailabilityGate(
-                            AndroidTikTokRegionSignalsProvider(context),
-                            OkHttpTikTokDirectReachabilityProbe(context)
-                        ),
                         candidateSource = TikTokYoutubeDlCandidateSource(context),
                         streamResolver = YoutubeDlTikTokStreamResolver(context)
                     ).loadPlayableShorts(
@@ -4200,12 +4197,14 @@ private fun ShortsPage(
                                 )
                             )
                     )
-                    // Honest TikTok lane status (loading / blocked /
-                    // turned off) instead of silent absence. Success
-                    // ("TikTok: N videos") stays in sourceStatus only.
+                    // TikTok lane status in the mix: only the brief
+                    // loading note. If TikTok is banned/blocked here it
+                    // simply does not appear — no error chip in the
+                    // feed; the unavailable message lives on the
+                    // Platforms screen when TikTok is tapped there.
                     val tiktokStatus = sourceStatus[QPLAY_TIKTOK_SERVICE_ID]
-                    if (page == pagerState.currentPage && tiktokStatus != null &&
-                        !tiktokStatus.matches(Regex("TikTok: \\d+ videos"))
+                    if (page == pagerState.currentPage &&
+                        tiktokStatus == "TikTok: loading…"
                     ) {
                         Box(
                             Modifier.align(Alignment.TopCenter)
@@ -4582,12 +4581,18 @@ private fun ShortsPage(
                 // Honest per-source status: which platforms could not
                 // contribute short videos, and why. No source is faked.
                 Text(
-                    "Shorts mix: TikTok (SG/JP) · " +
+                    "Shorts mix: TikTok · " +
                         QPlayShortsMix.sourceNames().joinToString(" · "),
                     color = Color.White.copy(alpha = 0.72f),
                     style = MaterialTheme.typography.bodySmall
                 )
-                sourceStatus.values.distinct().forEach { status ->
+                sourceStatus.entries
+                    .filter { (id, status) ->
+                        id != QPLAY_TIKTOK_SERVICE_ID ||
+                            status == "TikTok: loading…" ||
+                            status.matches(Regex("TikTok: \\d+ videos"))
+                    }
+                    .map { it.value }.distinct().forEach { status ->
                     Text(
                         status,
                         color = Color.White.copy(alpha = 0.72f),
@@ -6060,17 +6065,42 @@ private fun PlatformsAndPluginsPage(
                         }
                     }
                     // TikTok has no extractor service; it is a Shorts-only
-                    // lane behind the SG/JP gate, with the same per-source
-                    // switch (synthetic id -1001, checked at lane launch).
+                    // lane with the same per-source switch (synthetic id
+                    // -1001, checked at lane launch). No country rules:
+                    // tapping the row tries TikTok directly and reports
+                    // plainly if its videos are not available here.
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().clickable {
+                            status = "Checking TikTok…"
+                            scope.launch {
+                                status = try {
+                                    val found = TikTokYoutubeDlCandidateSource(context)
+                                        .loadCandidates()
+                                    if (found.isEmpty()) {
+                                        "TikTok: no videos returned right now."
+                                    } else {
+                                        "TikTok is available."
+                                    }
+                                } catch (cancel: CancellationException) {
+                                    throw cancel
+                                } catch (failure: Throwable) {
+                                    if (TikTokFailureClassifier.classify(failure) ==
+                                        TikTokLaneState.UNAVAILABLE_IN_COUNTRY
+                                    ) {
+                                        TIKTOK_UNAVAILABLE_MESSAGE
+                                    } else {
+                                        "TikTok videos could not be loaded right now."
+                                    }
+                                }
+                            }
+                        },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text("TikTok", fontWeight = FontWeight.SemiBold)
                             Text(
-                                "Shorts only (SG/JP)",
+                                "Shorts only · tap to check availability",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

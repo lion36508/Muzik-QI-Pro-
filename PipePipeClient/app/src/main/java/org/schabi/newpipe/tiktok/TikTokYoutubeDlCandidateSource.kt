@@ -96,13 +96,14 @@ class TikTokYoutubeDlCandidateSource(
         val feedUrls = readFeedUrls()
         Log.i(TAG, "Loading candidates from ${feedUrls.size} creators (parallel $PARALLELISM)")
         val semaphore = Semaphore(PARALLELISM)
-        val perCreator = coroutineScope {
+        val outcomes = coroutineScope {
             feedUrls.map { feedUrl ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit { loadCreator(feedUrl) }
                 }
             }.awaitAll()
         }
+        val perCreator = outcomes.map { it.items }
         // Round-robin across creators so one prolific account cannot fill
         // the whole lane, then cap the total supply.
         val merged = mutableListOf<TikTokVideoCandidate>()
@@ -120,10 +121,36 @@ class TikTokYoutubeDlCandidateSource(
             index++
         }
         Log.i(TAG, "Candidates ready: ${merged.size} from ${feedUrls.size} creators")
+        if (merged.isEmpty()) {
+            // Direct try, no country rules: if every fetch was refused,
+            // say so plainly instead of returning a silent empty list.
+            // The caller decides how to present it (mix: just skip
+            // TikTok; Platforms tap: unavailable-in-this-country).
+            val errors = outcomes.mapNotNull { it.error }
+            if (errors.isNotEmpty()) {
+                val state = errors
+                    .map(TikTokFailureClassifier::classify)
+                    .firstOrNull { it == TikTokLaneState.UNAVAILABLE_IN_COUNTRY }
+                    ?: TikTokLaneState.LOAD_FAILED
+                throw TikTokFetchException(
+                    state,
+                    if (state == TikTokLaneState.UNAVAILABLE_IN_COUNTRY) {
+                        TIKTOK_UNAVAILABLE_MESSAGE
+                    } else {
+                        "TikTok videos could not be loaded right now."
+                    }
+                )
+            }
+        }
         return merged
     }
 
-    private suspend fun loadCreator(feedUrl: String): List<TikTokVideoCandidate> {
+    private data class CreatorOutcome(
+        val items: List<TikTokVideoCandidate>,
+        val error: String? = null
+    )
+
+    private suspend fun loadCreator(feedUrl: String): CreatorOutcome {
         // yt-dlp execute() blocks and ignores cancellation, so run it in
         // a detached scope and abandon the await on timeout: one stuck
         // creator must not hold the lane hostage.
@@ -138,19 +165,24 @@ class TikTokYoutubeDlCandidateSource(
                     .addOption("--socket-timeout", "15")
                     .addOption("--playlist-end", MAX_PER_CREATOR)
                 val output = YoutubeDL.getInstance().execute(request).out
-                parseFlatPlaylist(output, feedUrl)
+                CreatorOutcome(parseFlatPlaylist(output, feedUrl))
             }.onFailure { failure ->
                 if (failure is CancellationException) throw failure
                 Log.w(TAG, "Unable to load public TikTok creator feed: $feedUrl", failure)
-            }.getOrDefault(emptyList())
+            }.getOrElse { failure ->
+                CreatorOutcome(
+                    emptyList(),
+                    "${failure.javaClass.simpleName} ${failure.message.orEmpty()}"
+                )
+            }
         }
-        val items = withTimeoutOrNull(CREATOR_TIMEOUT_MS) { deferred.await() }
-        if (items == null) {
+        val outcome = withTimeoutOrNull(CREATOR_TIMEOUT_MS) { deferred.await() }
+        if (outcome == null) {
             Log.w(TAG, "Creator feed timed out after ${CREATOR_TIMEOUT_MS}ms: $feedUrl")
-            return emptyList()
+            return CreatorOutcome(emptyList(), "creator feed timed out")
         }
-        Log.i(TAG, "Creator $feedUrl -> ${items.size} candidates")
-        return items
+        Log.i(TAG, "Creator $feedUrl -> ${outcome.items.size} candidates")
+        return outcome
     }
 
     private fun readFeedUrls(): List<String> {

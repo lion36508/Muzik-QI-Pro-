@@ -22,7 +22,7 @@ import kotlin.random.Random
  *
  * Only sources whose public extractor exposes search/feed without login
  * are mixed here: YouTube, Bilibili, NicoNico, Dailymotion, Odysee and
- * Rumble, plus the TikTok lane (SG/JP gate, see tiktok package)
+ * Rumble, plus the TikTok lane (direct try, no country gate; see tiktok package)
  * assembled at 4 TikTok : 3 YouTube : 3 others. Instagram/Facebook stay
  * public-link-only (no feed scraping, no login/cookie bypass, nothing
  * faked). A source that fails, is switched off, is circuit-broken, or
