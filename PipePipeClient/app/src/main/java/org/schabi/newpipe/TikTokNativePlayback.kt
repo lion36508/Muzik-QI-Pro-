@@ -35,7 +35,9 @@ class TikTokNativePlayer(context: Context) {
         // allows instead of stopping at the 50s default.
         .setLoadControl(
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(30_000, 180_000, 1_000, 2_000)
+                // Start after ~0.5s of buffer (was 1s/2s): Shorts must
+                // feel instant; rebuffering still has the 30s floor.
+                .setBufferDurationsMs(30_000, 180_000, 500, 1_000)
                 .build()
         )
         .build()
@@ -46,6 +48,23 @@ class TikTokNativePlayer(context: Context) {
 
     var currentUrl: String? = null
         private set
+
+    /**
+     * True while the current TikTok item has not reached a playable
+     * state (idle before prepare, or buffering). Drives the Shorts
+     * spinner overlay and the no-progress watchdog in the pager: a
+     * TikTok page must never sit on a frozen frame with no feedback
+     * and no auto-skip.
+     */
+    val isWaitingForPlayback: Boolean
+        get() = currentUrl != null && player.playWhenReady &&
+            (player.playbackState == Player.STATE_BUFFERING ||
+                player.playbackState == Player.STATE_IDLE)
+
+    /** Current position, or 0 before the player reports one. */
+    fun positionMs(): Long =
+        runCatching { player.currentPosition }.getOrDefault(0L)
+            .coerceAtLeast(0L)
 
     fun play(short: TikTokPlayableShort, forceReload: Boolean = false) {
         if (!forceReload && currentUrl == short.canonicalUrl) {

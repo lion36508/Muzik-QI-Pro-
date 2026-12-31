@@ -7,7 +7,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
@@ -26,9 +29,10 @@ import java.util.concurrent.ConcurrentHashMap
  * from its cached bytes, not restarting — and a new next+1 enters at 50%.
  *
  * One sequential priority writer: next always downloads before next+1, so
- * preloads never compete with each other (and the caller only starts them
- * after the current item's buffer gate opens, so they don't compete with
- * the current stream either). Jobs outside the window are cancelled.
+ * preloads never compete with each other. The caller schedules them as
+ * soon as a page settles (not after the current item's buffer gate
+ * opens — that left the next item cold on every swipe). Jobs outside
+ * the window are cancelled.
  *
  * Cache-key and header parity with playback is essential. Progressive
  * playback reads under PlayerHelper.cacheKeyOf(info, stream) (TikTok:
@@ -69,6 +73,16 @@ object QPlayShortsPreloader {
         var priority: Int,
         val sequence: Long
     )
+
+    /**
+     * Detached scope for stream extraction. Extraction is a blocking
+     * call that cannot be interrupted once started; running it here
+     * lets the worker abandon a hung extraction after a timeout
+     * instead of stalling the whole preload queue (and holding the
+     * worker) behind it. The abandoned call keeps its network permit
+     * until it eventually returns, but the queue moves on.
+     */
+    private val extractionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val lock = Any()
     private val queue = mutableListOf<Request>()
@@ -200,21 +214,46 @@ object QPlayShortsPreloader {
         while (isWanted(request)) {
             val fraction = request.fraction
             if ((completedFraction[request.itemUrl] ?: 0f) >= fraction) return
+            // Only mark the fraction whose bytes are verified in the
+            // cache. preloadBytes returns the cached byte count; a
+            // short/EOF stream or a rejected (HTML) response must not
+            // be recorded as a full preload the gate then trusts.
+            var achievedRatio = 1f
             for (target in targets) {
                 if (!isWanted(request)) return
-                CacheFactory.preloadBytes(
-                    appContext, target.url, target.bytesFor(fraction),
+                val requestedBytes = target.bytesFor(fraction)
+                val verifiedBytes = CacheFactory.preloadBytes(
+                    appContext, target.url, requestedBytes,
                     cacheKey = target.cacheKey, headers = target.headers,
                     alsoCacheKeys = target.alsoCacheKeys
                 ) { writer ->
                     synchronized(lock) { activeWriter = writer }
                 }
+                if (verifiedBytes <= 0L) {
+                    Log.w(
+                        TAG,
+                        "Preload wrote no verified bytes for ${request.itemUrl}"
+                    )
+                    return
+                }
+                if (requestedBytes > 0L) {
+                    achievedRatio = minOf(
+                        achievedRatio,
+                        (verifiedBytes.toFloat() / requestedBytes.toFloat())
+                            .coerceIn(0f, 1f)
+                    )
+                }
             }
-            completedFraction[request.itemUrl] = fraction
+            val achieved = fraction * achievedRatio
+            val previous = completedFraction[request.itemUrl] ?: 0f
+            if (achieved > previous) {
+                completedFraction[request.itemUrl] = achieved
+            }
             Log.i(
                 TAG,
-                "Preloaded ${(fraction * 100).toInt()}% of ${request.itemUrl} " +
-                    "(${targets.size} streams)"
+                "Preloaded ${(achieved * 100).toInt()}% of ${request.itemUrl} " +
+                    "(${targets.size} streams, target " +
+                    "${(fraction * 100).toInt()}%)"
             )
             if (request.fraction <= fraction) return
         }
@@ -239,19 +278,33 @@ object QPlayShortsPreloader {
         }
         val item = request.item ?: return emptyList()
         // Mixed-platform Shorts: extract with the item's own platform.
-        val info = QPlayNetworkRequestGate.withPermit {
-            ExtractorHelper.getStreamInfo(item.serviceId, item.url, false).blockingGet()
+        // blockingGet() cannot be interrupted and previously held both
+        // the preload worker and a network permit indefinitely on a
+        // hung extraction. Run it detached and abandon it after 8s:
+        // the queue moves to the next item; the abandoned call keeps
+        // its permit only until it eventually returns/fails.
+        val extraction = extractionScope.async {
+            QPlayNetworkRequestGate.withPermit {
+                ExtractorHelper.getStreamInfo(item.serviceId, item.url, false)
+                    .blockingGet()
+            }
         }
+        val info = withTimeoutOrNull(8_000L) { extraction.await() }
+            ?: run {
+                Log.w(TAG, "Preload extraction timed out for ${request.itemUrl}")
+                return emptyList()
+            }
         val durationSec = info.duration.coerceIn(5L, 180L)
         // Preload must match the format the player will pick, else the
         // cache key differs and the preload is wasted. The player uses
         // the default_resolution pref (720p default).
         val targetHeight = runCatching {
-            androidx.preference.PreferenceManager
-                .getDefaultSharedPreferences(appContext)
-                .getString("default_resolution", "720p")
-                ?.filter { it.isDigit() }?.toIntOrNull()
-        }.getOrNull() ?: 720
+            heightOf(
+                androidx.preference.PreferenceManager
+                    .getDefaultSharedPreferences(appContext)
+                    .getString("default_resolution", "720p")
+            )
+        }.getOrDefault(720)
 
         // DASH delivery only where content is the media file itself
         // (YouTube/Bilibili single-segment); elsewhere it is a manifest
@@ -339,6 +392,21 @@ object QPlayShortsPreloader {
         return headers
     }
 
-    private fun heightOf(resolution: String?): Int =
-        resolution?.filter { it.isDigit() }?.toIntOrNull() ?: 720
+    /**
+     * Height from a resolution label. The old digit-filter turned
+     * "720p60" into 72060, so 60fps streams never matched the target
+     * height and the wrong format was preloaded. Handles "720p",
+     * "720p60", "1280x720" and bare numbers.
+     */
+    private fun heightOf(resolution: String?): Int {
+        if (resolution.isNullOrBlank()) return 720
+        Regex("""(\d{3,4})\s*p""", RegexOption.IGNORE_CASE)
+            .find(resolution)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?.let { return it }
+        Regex("""\d{3,4}\s*x\s*(\d{3,4})""", RegexOption.IGNORE_CASE)
+            .find(resolution)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?.let { return it }
+        return resolution.filter { it.isDigit() }.toIntOrNull()
+            ?.takeIf { it in 144..4320 } ?: 720
+    }
 }

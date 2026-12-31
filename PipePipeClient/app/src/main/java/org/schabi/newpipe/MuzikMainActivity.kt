@@ -1,5 +1,6 @@
 package org.schabi.newpipe
 
+import okio.Path.Companion.toOkioPath
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
@@ -215,10 +216,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil3.EventListener
 import coil3.ImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.compose.AsyncImage
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import okhttp3.Cache
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
@@ -245,7 +253,6 @@ import java.net.UnknownHostException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
-import org.schabi.newpipe.DownloaderImpl
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.about.AboutActivity
 import org.schabi.newpipe.extractor.ServiceList
@@ -950,24 +957,47 @@ private fun MuzikApplication() {
         }
     }
     val imageLoader = remember(context) {
-        val downloader = checkNotNull(DownloaderImpl.getInstance()) {
-            "Downloader must be initialized before the Compose launcher."
+        // Dedicated image client. Thumbnails previously rode the
+        // extractor OkHttp client: no call timeout (a hung thumbnail
+        // host held its slot forever), the extractor's small per-host
+        // limit, and no disk cache, so home thumbnails sat as black
+        // boxes and re-downloaded on every scroll. Images now get
+        // their own dispatcher/timeouts/caches; only the service
+        // image-header logic (AcFun/Douyu Referer etc.) is shared.
+        val imageDispatcher = Dispatcher().apply {
+            maxRequests = 32
+            maxRequestsPerHost = 8
         }
+        val imageClient = OkHttpClient.Builder()
+            .dispatcher(imageDispatcher)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.SECONDS)
+            .cache(
+                Cache(
+                    File(context.cacheDir, "qplay-image-http"),
+                    32L * 1024 * 1024
+                )
+            )
+            .addInterceptor(PicassoHelper.serviceImageHeadersInterceptor())
+            .build()
         ImageLoader.Builder(context)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.25)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(context.cacheDir, "qplay-image-cache").toOkioPath())
+                    .maxSizeBytes(64L * 1024 * 1024)
+                    .build()
+            }
             .components {
                 add(
                     OkHttpNetworkFetcherFactory(
-                        callFactory = {
-                            // Same service image-header logic as legacy
-                            // Picasso (AcFun/Douyu Referer etc.); the raw
-                            // downloader client left hotlink-protected
-                            // thumbnails blank in Compose.
-                            downloader.getClient().newBuilder()
-                                .addInterceptor(
-                                    PicassoHelper.serviceImageHeadersInterceptor()
-                                )
-                                .build()
-                        }
+                        callFactory = { imageClient }
                     )
                 )
             }
@@ -2179,28 +2209,55 @@ private fun QPlayPlatformBadge(
     )
 }
 
-/** Thumbnail with honest fallback: blank/broken covers (e.g. AcFun)
- *  show a branded placeholder instead of an empty white card. */
+/** Thumbnail with honest fallback: while loading, a shimmering
+ *  gradient + icon placeholder (never a black box); blank/broken
+ *  covers (e.g. AcFun) keep the branded placeholder. The request is
+ *  size-capped so a full-resolution cover is not decoded for a card. */
 @Composable
 private fun QPlayThumbnail(
     item: StreamInfoItem,
     imageLoader: ImageLoader,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val url = item.thumbnailUrl?.takeIf { it.isNotBlank() }
     var failed by remember(url) { mutableStateOf(url == null) }
-    Box(modifier.background(Color(0xFF182532)), contentAlignment = Alignment.Center) {
-        if (!failed && url != null) {
-            AsyncImage(
-                model = url,
-                imageLoader = imageLoader,
-                contentDescription = item.name,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                onError = { failed = true }
-            )
+    var loaded by remember(url) { mutableStateOf(false) }
+    val request = remember(url) {
+        url?.let {
+            ImageRequest.Builder(context)
+                .data(it)
+                .size(720, 720)
+                .build()
         }
-        if (failed) {
+    }
+    Box(modifier.background(Color(0xFF182532)), contentAlignment = Alignment.Center) {
+        if (!loaded) {
+            // Loading/failed placeholder behind (and instead of) the
+            // image: animated gradient sweep + platform icon.
+            val shimmer = rememberInfiniteTransition(label = "thumbShimmer")
+            val sweep by shimmer.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1_400),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "thumbSweep"
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF1D3550),
+                            Color(0xFF2E5A86),
+                            Color(0xFF1D3550)
+                        ),
+                        start = Offset(sweep * 900f - 450f, 0f),
+                        end = Offset(sweep * 900f + 450f, 450f)
+                    )
+                )
+            )
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.VideoLibrary, contentDescription = null,
@@ -2208,6 +2265,17 @@ private fun QPlayThumbnail(
                 Text(qplayPlatformName(item), color = Color.White.copy(alpha = 0.85f),
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
+        }
+        if (!failed && request != null) {
+            AsyncImage(
+                model = request,
+                imageLoader = imageLoader,
+                contentDescription = item.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                onError = { failed = true }
+            )
         }
     }
 }
@@ -3473,19 +3541,54 @@ private fun ShortsPage(
     var requestedAtMs by remember(feedState) { mutableStateOf(0L) }
     var playerTick by remember { mutableStateOf(0) }
     var videoRestoredForUrl by remember(feedState) { mutableStateOf("") }
-    // Buffering gate: audio must never start before the video. Playback stays
-    // paused until the video track is rendering AND roughly 30% of the Short
-    // is buffered (capped so long Shorts do not wait forever); after that both
-    // start together and buffering continues in the background.
+    // Buffering gate: audio must never start before the video, but the
+    // gate must open fast. It opens when the video track is rendering
+    // and ~1.2s is buffered, or 10% is buffered, or the item was
+    // preloaded with ~0.5s ready; after 6s it escapes with 0.5s
+    // buffered even if no video size was ever reported (player READY
+    // is enough). The old 30%-buffered gate spun 2-10s on every item.
     var gateOpenForUrl by remember(feedState) { mutableStateOf("") }
     var gateBufferPercent by remember { mutableStateOf(0) }
+    // Post-gate stall tracking: last position that advanced, and when.
+    var lastProgressPositionMs by remember(feedState) { mutableStateOf(-1L) }
+    var lastProgressAtMs by remember(feedState) { mutableStateOf(0L) }
+    // TikTok page settle/progress tracking for its no-progress
+    // watchdog (TikTok pages pre-open the gate, so they need their
+    // own 7s bound instead of spinning/freezing forever).
+    var tiktokSettledUrl by remember(feedState) { mutableStateOf("") }
+    var tiktokSettledAtMs by remember(feedState) { mutableStateOf(0L) }
+    var tiktokLastPositionMs by remember(feedState) { mutableStateOf(-1L) }
+    var tiktokLastProgressAtMs by remember(feedState) { mutableStateOf(0L) }
+    // TikTok lane status chip: shown for loading/failed/unavailable
+    // even when the mix has items; tap dismisses, failures also
+    // auto-dismiss (see LaunchedEffect below).
+    var dismissedTiktokStatus by remember(feedState) {
+        mutableStateOf<String?>(null)
+    }
     // Broken-Short handling: one alternate-quality (360p) retry with a
-    // fresh extraction, then auto-skip. No generic error toast, no
-    // stuck spinner; Hindi message only when nothing is left to play.
+    // fresh extraction on an explicit failure event only, then
+    // auto-skip. The 7s watchdog skips without retrying, and a retry
+    // never extends the total wait past the original request. No
+    // generic error toast, no stuck spinner; Hindi message only when
+    // nothing is left to play.
     var retryCountForUrl by remember(feedState) { mutableStateOf("" to 0) }
     var shortsHindiError by remember(feedState) { mutableStateOf<String?>(null) }
     val brokenShortUrls = remember(feedState) { mutableSetOf<String>() }
     val tiktokStreams by feedState.tiktokStreams
+    // TikTok status chip lifetime: loading stays until it resolves;
+    // a settled status (videos found / failed / unavailable) shows
+    // briefly, then dismisses itself so it never blocks the feed.
+    val tiktokLaneStatus = sourceStatus[QPLAY_TIKTOK_SERVICE_ID]
+    LaunchedEffect(tiktokLaneStatus) {
+        if (tiktokLaneStatus == null ||
+            tiktokLaneStatus == "TikTok: loading…"
+        ) {
+            dismissedTiktokStatus = null
+        } else {
+            delay(8_000)
+            dismissedTiktokStatus = tiktokLaneStatus
+        }
+    }
     // Isolated ExoPlayer lane for TikTok items only; released with the page.
     val tiktokPlayer = remember(context) { TikTokNativePlayer(context) }
     DisposableEffect(tiktokPlayer) {
@@ -3537,13 +3640,10 @@ private fun ShortsPage(
         )
         feedState.items.value = prefix + tail
         if (feedState.items.value.isNotEmpty()) feedState.error.value = null
-        // The next item may have changed under the current page; if its
-        // gate is already open, point the preload window at the new next.
-        val current = feedState.items.value.getOrNull(pagerState.currentPage)
-        if (current != null &&
-            (gateOpenForUrl == current.url ||
-                feedState.tiktokStreams.value[current.url] != null)
-        ) {
+        // The next item may have changed under the current page; point
+        // the preload window at the new next immediately, gate or not.
+        // Waiting for the gate left every swipe landing on a cold item.
+        if (feedState.items.value.getOrNull(pagerState.currentPage) != null) {
             schedulePreloads(pagerState.currentPage)
         }
     }
@@ -3572,18 +3672,31 @@ private fun ShortsPage(
         requestedAtMs = SystemClock.elapsedRealtime()
         gateOpenForUrl = ""
         videoRestoredForUrl = ""
+        lastProgressPositionMs = -1L
+        lastProgressAtMs = 0L
         MuzikPlaybackHub.clearShortsFailure()
         MuzikPlaybackHub.claimOnlinePlayback()
         NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
     }
-    fun handleBrokenShort(item: StreamInfoItem) {
+    fun handleBrokenShort(item: StreamInfoItem, allowRetry: Boolean = true) {
         if (item.url in brokenShortUrls) return
         val attempts = if (retryCountForUrl.first == item.url) retryCountForUrl.second else 0
+        // Total-wait cap: if this item has already kept the user
+        // waiting >7s, skip it — never stack a retry (which used to
+        // reset the clock and spin another 15s) on top of that wait.
+        val waitedMs = if (item.url == lastRequestedShortUrl && requestedAtMs > 0L) {
+            SystemClock.elapsedRealtime() - requestedAtMs
+        } else {
+            0L
+        }
         // The 360p alternate-quality retry only makes sense for YouTube
-        // (resolution pref + fresh extraction). Other platforms (Odysee
-        // paid/disabled, Bilibili, TikTok) skip straight to the next
-        // Short instead of erroring twice.
-        if (attempts < 1 && item.serviceId == ServiceList.YouTube.serviceId) {
+        // (resolution pref + fresh extraction), and only on an explicit
+        // failure event ([allowRetry]); the watchdog passes false.
+        // Other platforms (Odysee paid/disabled, Bilibili, TikTok) skip
+        // straight to the next Short instead of erroring twice.
+        if (allowRetry && waitedMs <= 7_000L && attempts < 1 &&
+            item.serviceId == ServiceList.YouTube.serviceId
+        ) {
             retryCountForUrl = item.url to attempts + 1
             runCatching {
                 org.schabi.newpipe.util.InfoCache.getInstance().removeInfo(
@@ -3594,7 +3707,11 @@ private fun ShortsPage(
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
             val original = prefs.getString("default_resolution", "720p")
             prefs.edit().putString("default_resolution", "360p").apply()
+            // Keep the original request clock: the retry gets only the
+            // remainder of the 7s budget, not a fresh watchdog window.
+            val firstRequestedAtMs = requestedAtMs
             playShortItem(item)
+            if (firstRequestedAtMs > 0L) requestedAtMs = firstRequestedAtMs
             scope.launch {
                 delay(6_000)
                 if (gateOpenForUrl == item.url || lastRequestedShortUrl != item.url) {
@@ -3605,6 +3722,14 @@ private fun ShortsPage(
         }
         // Still broken (or not YouTube): exclude it from every re-plan,
         // remove it, and move to the following Short automatically.
+        // Stop whichever lane was playing it so a broken item cannot
+        // keep sounding under the next page (or the empty state).
+        if (feedState.tiktokStreams.value[item.url] != null) {
+            runCatching { tiktokPlayer.stop() }
+            tiktokSettledUrl = ""
+        } else if (item.url == lastRequestedShortUrl) {
+            runCatching { player?.pause() }
+        }
         brokenShortUrls += item.url
         feedState.excludedKeys += QPlayShortsMix.key(item)
         feedState.pools[item.serviceId]?.removeAll { it.url == item.url }
@@ -3690,8 +3815,81 @@ private fun ShortsPage(
         while (true) {
             delay(250)
             playerTick++
+            val nowMs = SystemClock.elapsedRealtime()
             val active = latestPlayer
             val requestedUrl = lastRequestedShortUrl
+            val currentPageItem = feedState.items.value
+                .getOrNull(pagerState.currentPage)
+            // Watchdogs only act on the settled current page: during a
+            // swipe (or after leaving Shorts) the requested item is no
+            // longer what the user is looking at.
+            val requestedIsCurrentPage = currentPageItem != null &&
+                qplaySameVideo(currentPageItem.url, requestedUrl)
+
+            // --- TikTok watchdog -----------------------------------
+            // TikTok pages pre-open the gate, so the main watchdog
+            // never covered them: a buffering TikTok item froze
+            // forever. If it makes no progress for 7s after settling,
+            // skip it like any other broken Short.
+            if (currentPageItem != null &&
+                feedState.tiktokStreams.value[currentPageItem.url] != null &&
+                tiktokPlayer.currentUrl == currentPageItem.url
+            ) {
+                if (tiktokSettledUrl != currentPageItem.url) {
+                    tiktokSettledUrl = currentPageItem.url
+                    tiktokSettledAtMs = nowMs
+                    tiktokLastPositionMs = tiktokPlayer.positionMs()
+                    tiktokLastProgressAtMs = nowMs
+                }
+                val tiktokPositionMs = tiktokPlayer.positionMs()
+                val tiktokState = tiktokPlayer.player.playbackState
+                val tiktokProgressed =
+                    tiktokPositionMs > tiktokLastPositionMs + 250L ||
+                        // Repeat-one loop wraps back to ~0.
+                        (tiktokState ==
+                            com.google.android.exoplayer2.Player.STATE_READY &&
+                            tiktokPositionMs < tiktokLastPositionMs - 1_000L)
+                if (tiktokProgressed ||
+                    !tiktokPlayer.player.playWhenReady ||
+                    tiktokState ==
+                    com.google.android.exoplayer2.Player.STATE_ENDED
+                ) {
+                    tiktokLastPositionMs = tiktokPositionMs
+                    tiktokLastProgressAtMs = nowMs
+                } else if (tiktokPlayer.isWaitingForPlayback &&
+                    nowMs - maxOf(tiktokSettledAtMs, tiktokLastProgressAtMs) >
+                    7_000L
+                ) {
+                    Log.w(
+                        "MuzikShorts",
+                        "TikTok watchdog skip: ${currentPageItem.url}"
+                    )
+                    tiktokSettledUrl = ""
+                    handleBrokenShort(currentPageItem, allowRetry = false)
+                }
+            }
+
+            // --- Pre-gate watchdog ---------------------------------
+            // Runs even when player == null (the old watchdog sat
+            // inside the player != null guard, so a player that never
+            // bound spun forever). 7s without the gate opening means
+            // skip, with NO 360p retry: retrying here reset the clock
+            // and doubled the spin. Retry is for explicit failures.
+            if (requestedUrl.isNotEmpty() && requestedIsCurrentPage &&
+                gateOpenForUrl != requestedUrl && requestedAtMs > 0L &&
+                feedState.tiktokStreams.value[requestedUrl] == null &&
+                nowMs - requestedAtMs > 7_000L
+            ) {
+                Log.w("MuzikShorts", "Gate watchdog skip: $requestedUrl")
+                val broken = feedState.items.value
+                    .firstOrNull { it.url == requestedUrl }
+                if (broken != null) {
+                    handleBrokenShort(broken, allowRetry = false)
+                } else {
+                    lastRequestedShortUrl = ""
+                }
+            }
+
             if (active != null && requestedUrl.isNotEmpty()) {
                 val currentUrl = runCatching {
                     active.currentStreamInfo.orElse(null)?.url
@@ -3718,47 +3916,46 @@ private fun ShortsPage(
                     val videoReady = videoSize != null
                         && videoSize.width > 0 && videoSize.height > 0
                         && !active.isAudioOnlyPlayback()
-                    val durationMs = runCatching { active.duration }.getOrDefault(0L)
+                    // PipePipe state over ExoPlayer: PLAYING/PAUSED both
+                    // mean STATE_READY (PAUSED is the gate holding it);
+                    // BUFFERING/PREFLIGHT/BLOCKED are not ready yet.
+                    val playerReady = active.currentState.isPlaying ||
+                        active.currentState.isPaused || active.isPlaying
                     val bufferedMs = runCatching { active.bufferedPosition }.getOrDefault(0L)
                     val bufferedPct = runCatching { active.bufferedPercentage }.getOrDefault(0)
                     gateBufferPercent = bufferedPct.coerceIn(0, 100)
-                    val currentServiceId = feedState.items.value
-                        .firstOrNull { it.url == requestedUrl }?.serviceId
-                    // ~30% of the Short, at least 2s and at most 10s of
-                    // buffer. Bilibili opens at ~1s: its CDN ramps slowly
-                    // and the 30% gate plus preload contention made it
-                    // feel stuck; preloads are paused until the gate
-                    // opens, so the current stream gets full bandwidth.
-                    val targetMs = when {
-                        currentServiceId == ServiceList.BiliBili.serviceId -> 1_000L
-                        durationMs > 0L ->
-                            (durationMs * 30L / 100L).coerceIn(2_000L, 10_000L)
-                        else -> 3_000L
-                    }
                     val waitedMs = if (requestedAtMs > 0L) {
-                        SystemClock.elapsedRealtime() - requestedAtMs
+                        nowMs - requestedAtMs
                     } else {
                         0L
                     }
                     val preloaded = QPlayShortsPreloader.isPreloaded(requestedUrl)
-                    val bufferReady = bufferedMs >= targetMs ||
-                        (currentServiceId != ServiceList.BiliBili.serviceId &&
-                            bufferedPct >= 30) ||
-                        (preloaded && bufferedMs >= 800L)
-                    // Slow-network escape: video is present but 30% is taking
-                    // very long; start together rather than spin forever.
-                    val slowEscape = videoReady && waitedMs > 12_000L && bufferedMs >= 800L
-                    if (videoReady && (bufferReady || slowEscape)) {
+                    // Fast gate: ~1.2s buffered with video rendering,
+                    // or 10% buffered, or a preloaded item with ~0.5s.
+                    val bufferReady = (videoReady && bufferedMs >= 1_200L) ||
+                        bufferedPct >= 10 ||
+                        (preloaded && bufferedMs >= 500L)
+                    // Escape: after 6s, 0.5s buffered is enough even if
+                    // no video size was ever reported, as long as the
+                    // player itself reached READY/playing. The 7s
+                    // watchdog above is the hard bound after this.
+                    val slowEscape = waitedMs > 6_000L &&
+                        bufferedMs >= 500L && (videoReady || playerReady)
+                    if (bufferReady || slowEscape) {
                         gateOpenForUrl = requestedUrl
+                        lastProgressPositionMs = runCatching {
+                            active.currentPosition
+                        }.getOrDefault(0L)
+                        lastProgressAtMs = nowMs
                         Log.i(
                             "MuzikShorts",
                             "Gate open: bufferedMs=$bufferedMs pct=$bufferedPct " +
-                                "durationMs=$durationMs waitedMs=$waitedMs"
+                                "videoReady=$videoReady waitedMs=$waitedMs"
                         )
                         runCatching { active.play() }
-                        // Gate open: now preload next (90%) / next+1
-                        // (50%) without stealing the current stream's
-                        // startup bandwidth.
+                        // Preloads were already scheduled on page
+                        // settle; re-scheduling upgrades the window if
+                        // the tail changed while the gate was closed.
                         val page = feedState.items.value
                             .indexOfFirst { it.url == requestedUrl }
                         if (page >= 0) schedulePreloads(page)
@@ -3769,13 +3966,36 @@ private fun ShortsPage(
                         }
                     }
                 }
-                // Watchdog: spinner must never stick. If the gate has not
-                // opened in 15s, treat as broken (retry/skip above).
-                if (gateOpenForUrl != requestedUrl && requestedAtMs > 0L &&
-                    SystemClock.elapsedRealtime() - requestedAtMs > 15_000L
+                // --- Post-gate stall watchdog ----------------------
+                // Gate open but position frozen while buffering for
+                // >8s: skip instead of leaving a dead frame. A user
+                // pause (PAUSED, not loading) never counts as a stall.
+                if (matches && gateOpenForUrl == requestedUrl &&
+                    requestedIsCurrentPage &&
+                    !active.currentState.isCompleted
                 ) {
-                    feedState.items.value.firstOrNull { it.url == requestedUrl }
-                        ?.let { handleBrokenShort(it) }
+                    val positionMs = runCatching { active.currentPosition }
+                        .getOrDefault(0L)
+                    val progressed =
+                        positionMs > lastProgressPositionMs + 250L ||
+                            positionMs < lastProgressPositionMs - 1_000L
+                    if (progressed || active.currentState.isPaused ||
+                        lastProgressAtMs == 0L
+                    ) {
+                        lastProgressPositionMs = positionMs
+                        lastProgressAtMs = nowMs
+                    } else if (active.currentState.isLoading &&
+                        nowMs - lastProgressAtMs > 8_000L
+                    ) {
+                        Log.w(
+                            "MuzikShorts",
+                            "Post-gate stall skip: $requestedUrl " +
+                                "at ${positionMs}ms"
+                        )
+                        feedState.items.value
+                            .firstOrNull { it.url == requestedUrl }
+                            ?.let { handleBrokenShort(it, allowRetry = false) }
+                    }
                 }
                 if (matches && active.currentState.isCompleted
                     && gateOpenForUrl == requestedUrl
@@ -3993,8 +4213,14 @@ private fun ShortsPage(
                     if (tiktokShort != null) {
                         // TikTok lane owns this page: native player plays it,
                         // main player pipeline stays out. Gate is considered
-                        // open so the broken-Short watchdog does not fire.
+                        // open so the main watchdog does not fire; the
+                        // TikTok no-progress watchdog (playerTick loop)
+                        // bounds this page instead.
                         gateOpenForUrl = item.url
+                        tiktokSettledUrl = item.url
+                        tiktokSettledAtMs = SystemClock.elapsedRealtime()
+                        tiktokLastPositionMs = -1L
+                        tiktokLastProgressAtMs = tiktokSettledAtMs
                         runCatching { tiktokPlayer.play(tiktokShort) }
                             .onFailure { failure ->
                                 Log.w("QPlayShorts", "TikTok playback failed", failure)
@@ -4011,13 +4237,20 @@ private fun ShortsPage(
                         return@collect
                     }
                     runCatching { tiktokPlayer.stop() }
-                    // Pause preloads while this item's buffer gate is
-                    // closed (Bilibili contention); the gate-open path
-                    // schedules next 90% / next+1 50%. Cached bytes are
-                    // kept, so resuming upgrades from where it stopped.
-                    QPlayShortsPreloader.pauseAll()
+                    tiktokSettledUrl = ""
                     gateOpenForUrl = ""
+                    lastProgressPositionMs = -1L
+                    lastProgressAtMs = 0L
                     NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
+                    // Schedule next (90%) / next+1 (50%) immediately on
+                    // settle. The old pauseAll-until-gate-open left the
+                    // next item cold on every swipe; retainOnly inside
+                    // schedulePreloads still cancels out-of-window work.
+                    schedulePreloads(page)
+                } else {
+                    // Same page re-settled (feed re-planned under it):
+                    // keep the preload window pointed at the real next.
+                    schedulePreloads(page)
                 }
                 if (shorts.size - page <= 5 && feedState.cursors.value.isNotEmpty()) {
                     loadMore()
@@ -4110,6 +4343,28 @@ private fun ShortsPage(
                             player = tiktokPlayer.player,
                             modifier = Modifier.fillMaxSize()
                         )
+                        // TikTok buffering feedback: playerTick re-reads
+                        // the native player's state ~4x/sec, so this
+                        // spinner tracks buffering without a listener.
+                        // The 7s no-progress watchdog auto-skips if it
+                        // never clears.
+                        if (tiktokPlayer.isWaitingForPlayback) {
+                            Box(
+                                Modifier.align(Alignment.Center)
+                                    .background(
+                                        Color(0xA8000000),
+                                        RoundedCornerShape(30.dp)
+                                    )
+                                    .padding(14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    Modifier.size(34.dp),
+                                    color = Color.White,
+                                    strokeWidth = 3.dp
+                                )
+                            }
+                        }
                     } else if (matchesPlayer && player != null) {
                         TextureVideoSurface(
                             player = player,
@@ -4118,7 +4373,7 @@ private fun ShortsPage(
                             thumbnailUrl = item.thumbnailUrl,
                             imageLoader = imageLoader,
                             isLoading = player.currentState.isLoading || gateWaiting,
-                            // Spinner only (no text/percentage); 30% gate logic unchanged.
+                            // Spinner only (no text/percentage).
                             loadingMessage = "",
                             modifier = Modifier.fillMaxSize(),
                             transparentBars = true
@@ -4131,9 +4386,12 @@ private fun ShortsPage(
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit
                         )
+                        // The 7s watchdog normally skips before this
+                        // shows; it remains as the manual-retry fallback
+                        // if skipping could not move to another item.
                         val stuck = page == pagerState.currentPage &&
                             requestedAtMs > 0L &&
-                            SystemClock.elapsedRealtime() - requestedAtMs > 15_000L
+                            SystemClock.elapsedRealtime() - requestedAtMs > 7_000L
                         Box(
                             Modifier.align(Alignment.Center)
                                 .background(Color(0xA8000000), RoundedCornerShape(30.dp))
@@ -4197,26 +4455,32 @@ private fun ShortsPage(
                                 )
                             )
                     )
-                    // TikTok lane status in the mix: only the brief
-                    // loading note. If TikTok is banned/blocked here it
-                    // simply does not appear — no error chip in the
-                    // feed; the unavailable message lives on the
-                    // Platforms screen when TikTok is tapped there.
+                    // TikTok lane status in the mix: loading, failed
+                    // and unavailable-in-this-country all show as a
+                    // small non-blocking chip even when other platforms
+                    // filled the mix (failure statuses used to be
+                    // filtered out, so TikTok silently vanished).
+                    // Tap dismisses; settled statuses auto-dismiss
+                    // after 8s (LaunchedEffect at the top of the page).
                     val tiktokStatus = sourceStatus[QPLAY_TIKTOK_SERVICE_ID]
                     if (page == pagerState.currentPage &&
-                        tiktokStatus == "TikTok: loading…"
+                        tiktokStatus != null &&
+                        tiktokStatus != dismissedTiktokStatus
                     ) {
                         Box(
                             Modifier.align(Alignment.TopCenter)
                                 .windowInsetsPadding(WindowInsets.statusBars)
-                                .padding(top = 54.dp)
+                                .padding(top = 54.dp, start = 16.dp, end = 16.dp)
                                 .background(Color(0xA8000000), RoundedCornerShape(16.dp))
+                                .clickable { dismissedTiktokStatus = tiktokStatus }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 tiktokStatus,
                                 color = Color.White.copy(alpha = 0.85f),
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -4586,12 +4850,10 @@ private fun ShortsPage(
                     color = Color.White.copy(alpha = 0.72f),
                     style = MaterialTheme.typography.bodySmall
                 )
+                // All per-source statuses, TikTok failures included:
+                // filtering them out hid why a platform contributed
+                // nothing.
                 sourceStatus.entries
-                    .filter { (id, status) ->
-                        id != QPLAY_TIKTOK_SERVICE_ID ||
-                            status == "TikTok: loading…" ||
-                            status.matches(Regex("TikTok: \\d+ videos"))
-                    }
                     .map { it.value }.distinct().forEach { status ->
                     Text(
                         status,
@@ -6074,9 +6336,15 @@ private fun PlatformsAndPluginsPage(
                             status = "Checking TikTok…"
                             scope.launch {
                                 status = try {
-                                    val found = TikTokYoutubeDlCandidateSource(context)
-                                        .loadCandidates()
-                                    if (found.isEmpty()) {
+                                    // Bounded check: a hung TikTok probe
+                                    // must not leave "Checking…" forever.
+                                    val found = withTimeoutOrNull(15_000L) {
+                                        TikTokYoutubeDlCandidateSource(context)
+                                            .loadCandidates()
+                                    }
+                                    if (found == null) {
+                                        "TikTok check timed out. Try again."
+                                    } else if (found.isEmpty()) {
                                         "TikTok: no videos returned right now."
                                     } else {
                                         "TikTok is available."
