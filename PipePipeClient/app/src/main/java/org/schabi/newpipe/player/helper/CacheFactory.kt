@@ -110,6 +110,12 @@ class CacheFactory(
          * hotlink-protected CDNs (Bilibili/TikTok) refuse the preload.
          * Already-cached ranges are skipped, so re-preloading at a higher
          * fraction resumes from the cached bytes instead of restarting.
+         *
+         * Returns the number of bytes verified cached under [cacheKey]
+         * in [0, bytes) after the write (0 if the response was rejected,
+         * e.g. an HTML error/challenge page instead of media), so callers
+         * never mark a preload complete on unverified bytes. A short
+         * stream legitimately returns less than [bytes].
          */
         @JvmStatic
         @JvmOverloads
@@ -121,14 +127,14 @@ class CacheFactory(
             headers: Map<String, String> = emptyMap(),
             alsoCacheKeys: List<String> = emptyList(),
             onWriter: (CacheWriter) -> Unit = {}
-        ) {
-            if (url.isEmpty() || bytes <= 0L) return
+        ): Long {
+            if (url.isEmpty() || bytes <= 0L) return 0L
             val key = cacheKey?.takeIf { it.isNotBlank() } ?: url
             val cache = obtainCache(context)
             if (cache.getCachedLength(key, 0L, bytes) >= bytes) {
                 Log.d(TAG, "Preload already cached: $bytes bytes for $key")
                 alsoCacheKeys.forEach { duplicateCachedRange(cache, key, it, bytes) }
-                return
+                return bytes
             }
             var userAgent = DEFAULT_PRELOAD_USER_AGENT
             val properties = HashMap<String, String>()
@@ -140,13 +146,37 @@ class CacheFactory(
                     properties[name] = value
                 }
             }
-            val upstream = DefaultHttpDataSource.Factory()
+            val httpUpstream = DefaultHttpDataSource.Factory()
                 .setUserAgent(userAgent)
                 .setDefaultRequestProperties(properties)
-                .setConnectTimeoutMs(12_000)
-                .setReadTimeoutMs(30_000)
+                .setConnectTimeoutMs(8_000)
+                .setReadTimeoutMs(15_000)
                 .setAllowCrossProtocolRedirects(true)
                 .createDataSource()
+            // A hotlink/challenge refusal often answers 200 text/html;
+            // caching that page under the media key poisons playback
+            // (the player then fails on HTML bytes). Reject non-media
+            // content types before any byte reaches the cache. Missing
+            // or generic (octet-stream) types are allowed: several CDNs
+            // serve real media that way.
+            val upstream = object : DataSource by httpUpstream {
+                override fun open(dataSpec: DataSpec): Long {
+                    val length = httpUpstream.open(dataSpec)
+                    val contentType = httpUpstream.responseHeaders.entries
+                        .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+                        ?.value?.firstOrNull()?.lowercase()
+                    if (contentType != null &&
+                        (contentType.startsWith("text/html") ||
+                            contentType.startsWith("application/xhtml"))
+                    ) {
+                        runCatching { httpUpstream.close() }
+                        throw IOException(
+                            "Preload rejected non-media content type: $contentType"
+                        )
+                    }
+                    return length
+                }
+            }
             val dataSource = CacheDataSource(
                 cache, upstream, FileDataSource(),
                 CacheDataSink(cache, PlayerHelper.getPreferredFileSize()),
@@ -161,7 +191,21 @@ class CacheFactory(
             val writer = CacheWriter(dataSource, spec, null, null)
             onWriter(writer)
             writer.cache()
-            alsoCacheKeys.forEach { duplicateCachedRange(cache, key, it, bytes) }
+            // Verify what actually landed on disk (short stream, early
+            // EOF, eviction) instead of trusting the requested length.
+            val verified = cache.getCachedLength(key, 0L, bytes)
+            if (verified < bytes) {
+                Log.w(
+                    TAG,
+                    "Preload short: verified $verified of $bytes bytes for $key"
+                )
+            }
+            if (verified > 0L) {
+                alsoCacheKeys.forEach {
+                    duplicateCachedRange(cache, key, it, verified)
+                }
+            }
+            return verified
         }
 
         /** Copy cached spans [0, bytes) from one key to another, locally. */
@@ -184,6 +228,7 @@ class CacheFactory(
                     val source = span.file ?: continue
                     val target = cache.startFile(toKey, span.position, length)
                     try {
+                        var copied = 0L
                         source.inputStream().use { input ->
                             target.outputStream().use { output ->
                                 val buffer = ByteArray(64 * 1024)
@@ -196,10 +241,19 @@ class CacheFactory(
                                     if (read < 0) break
                                     output.write(buffer, 0, read)
                                     remaining -= read
+                                    copied += read
                                 }
                             }
                         }
-                        cache.commitFile(target, length)
+                        // Commit only bytes actually copied: claiming the
+                        // full span length when the source file was short
+                        // (truncated/evicted) registers phantom cached
+                        // bytes the player then tries to read.
+                        if (copied > 0L) {
+                            cache.commitFile(target, copied)
+                        } else {
+                            runCatching { target.delete() }
+                        }
                     } catch (failure: Exception) {
                         runCatching { target.delete() }
                         throw failure

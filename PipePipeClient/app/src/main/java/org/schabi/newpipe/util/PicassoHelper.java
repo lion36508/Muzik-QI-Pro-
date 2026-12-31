@@ -46,7 +46,7 @@ public final class PicassoHelper {
 
     // suppress because terminate() is called in App.onTerminate(), preventing leaks
     @SuppressLint("StaticFieldLeak")
-    private static Picasso picassoInstance;
+    private static volatile Picasso picassoInstance;
 
     private static boolean shouldLoadImages;
 
@@ -93,11 +93,21 @@ public final class PicassoHelper {
         }
     };
 
-    public static void init(final Context context) {
-        picassoCache = new LruCache(512 * 1024 * 1024);
+    /**
+     * Kept synchronous in App.onCreate: picassoInstance is dereferenced without null
+     * checks by dozens of call sites (including first-list thumbnail binds), so
+     * deferring init past the first frame would trade startup time for NPEs. The cost
+     * is trimmed instead: the caches were sized at 512MB each (the memory one is not
+     * even installed below, and 512MB would OOM if it were; the disk one let thumbnails
+     * crowd out other storage). 64MB memory / 128MB disk is ample for thumbnails.
+     */
+    public static synchronized void init(final Context context) {
+        picassoCache = new LruCache(64 * 1024 * 1024);
+        final File cacheDir = context.getExternalCacheDir() != null
+                ? context.getExternalCacheDir() : context.getCacheDir();
         picassoDownloaderClient = new OkHttpClient.Builder()
-                .cache(new okhttp3.Cache(new File(context.getExternalCacheDir(), "picasso"),
-                        512 * 1024 * 1024))
+                .cache(new okhttp3.Cache(new File(cacheDir, "picasso"),
+                        128 * 1024 * 1024))
                 // this should already be the default timeout in OkHttp3, but just to be sure...
                 .callTimeout(15, TimeUnit.SECONDS)
                 .fastFallback(true) // Happy Eyeballs, same as DownloaderImpl
@@ -166,9 +176,14 @@ public final class PicassoHelper {
     }
 
     public static void clearCache(final Context context) throws IOException {
-        picassoInstance.shutdown();
-        picassoCache.clear(); // clear memory cache
-        final okhttp3.Cache diskCache = picassoDownloaderClient.cache();
+        if (picassoInstance != null) {
+            picassoInstance.shutdown();
+        }
+        if (picassoCache != null) {
+            picassoCache.clear(); // clear memory cache
+        }
+        final okhttp3.Cache diskCache = picassoDownloaderClient == null
+                ? null : picassoDownloaderClient.cache();
         if (diskCache != null) {
             diskCache.delete(); // clear disk cache
         }
@@ -176,7 +191,9 @@ public final class PicassoHelper {
     }
 
     public static void cancelTag(final Object tag) {
-        picassoInstance.cancelTag(tag);
+        if (picassoInstance != null) {
+            picassoInstance.cancelTag(tag);
+        }
     }
 
     /**
@@ -188,11 +205,15 @@ public final class PicassoHelper {
      * @param view the view whose pending request should be abandoned
      */
     public static void cancelRequest(final ImageView view) {
-        picassoInstance.cancelRequest(view);
+        if (picassoInstance != null) {
+            picassoInstance.cancelRequest(view);
+        }
     }
 
     public static void setIndicatorsEnabled(final boolean enabled) {
-        picassoInstance.setIndicatorsEnabled(enabled); // useful for debugging
+        if (picassoInstance != null) {
+            picassoInstance.setIndicatorsEnabled(enabled); // useful for debugging
+        }
     }
 
     public static void setShouldLoadImages(final boolean shouldLoadImages) {

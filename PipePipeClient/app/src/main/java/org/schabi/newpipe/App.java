@@ -6,6 +6,8 @@ import android.content.*;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -38,6 +40,8 @@ import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import io.reactivex.rxjava3.exceptions.CompositeException;
 import io.reactivex.rxjava3.exceptions.MissingBackpressureException;
@@ -72,7 +76,8 @@ public class App extends MultiDexApplication {
     private static final String TAG = App.class.toString();
     private static App app;
 
-    private CarConnectionStateReceiver carConnectionReceiver;
+    // Written on the deferred-init thread, read in onTerminate().
+    private volatile CarConnectionStateReceiver carConnectionReceiver;
 
     @NonNull
     public static App getApp() {
@@ -105,23 +110,6 @@ public class App extends MultiDexApplication {
             return;
         }
 
-        // Remove credentials saved by the retired, non-functional VPN prototype.
-        clearLegacyVpnData();
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            registerCarConnectionReceiver();
-            CarConnection carConnection = new CarConnection(this);
-            carConnection.getType().observeForever(new androidx.lifecycle.Observer<Integer>() {
-                @Override
-                public void onChanged(Integer connectionState) {
-                    boolean isConnected = (connectionState != null && connectionState != CarConnection.CONNECTION_TYPE_NOT_CONNECTED);
-                    Log.d(TAG, "Initial check: Is car connected? " + isConnected);
-                    CarConnectionStateReceiver.setCarConnectionState(isConnected);
-                    carConnection.getType().removeObserver(this);
-                }
-            });
-        }
-
         QPlayNetworkMonitor.start(this);
         QPlayNetworkRecovery.start(this);
 
@@ -131,9 +119,6 @@ public class App extends MultiDexApplication {
         // while attaching the activity's base context.
         ThemeHelper.setDayNightMode(this);
 
-        // Initialize Android Auto component state based on preference
-        DeviceUtils.updateAndroidAutoComponentState(this);
-
         NewPipe.init(getDownloader(),
             Localization.getPreferredLocalization(this),
             Localization.getPreferredContentCountry(this));
@@ -141,10 +126,11 @@ public class App extends MultiDexApplication {
         Localization.initPrettyTime(Localization.resolvePrettyTime(getApplicationContext()));
 
         StateSaver.init(this);
-        initNotificationChannels();
 
-        // register plugin services before anything reads the service list
-        PluginManager.loadInstalledPlugins(this);
+        // Built-in services get their settings synchronously (cheap preference reads;
+        // loading timeout / filters must be right for the first extraction). Plugin
+        // services are registered by the deferred init below, which re-runs this so
+        // they get the same settings.
         ServiceHelper.initServices(this);
 
         // Initialize image loader
@@ -161,9 +147,80 @@ public class App extends MultiDexApplication {
 
         configureRxJavaErrorHandler();
 
-        ScheduledBackupWorker.schedule(this);
-        // not gated on DEBUG: only the settings entry is debug-only
-        DebugSync.schedule(this, false);
+        deferNonEssentialInit();
+    }
+
+    /**
+     * Everything that used to block the first frame but is not needed to draw it:
+     * notification channels (system IPC), CarConnection, plugin dex loading,
+     * WorkManager scheduling (database), legacy cleanup and the Android Auto
+     * component toggle (PackageManager IPC). Posted to the main looper so it runs
+     * after onCreate returns, then executed on a single background thread; each step
+     * is isolated so one failure cannot skip the rest.
+     *
+     * <p>Kept synchronous above: settings, theme, NewPipe.init/downloader, built-in
+     * service settings, the YouTube client reconciliation, Picasso (its instance is
+     * dereferenced without null checks by ~48 call sites, including first-list binds,
+     * so deferring it would trade startup time for NPEs) and the RxJava error handler.
+     *
+     * <p>Visible trade-off: plugin services appear in {@code ServiceList} a moment
+     * after launch instead of before the first frame (the list is copy-on-write, so
+     * concurrent readers are safe), and a notification posted in that window would
+     * create its channel on demand / be dropped by the system until channels exist.
+     * CarConnection's initial-state check runs whenever the deferred init lands, so
+     * a car connected before then is still detected.</p>
+     */
+    private void deferNonEssentialInit() {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
+                final Thread thread = new Thread(runnable, "QPlay-DeferredInit");
+                thread.setDaemon(true);
+                return thread;
+            });
+            executor.execute(() -> {
+                runDeferredStep("notification channels", this::initNotificationChannels);
+                runDeferredStep("car connection", this::initCarConnection);
+                runDeferredStep("plugins", () -> {
+                    PluginManager.loadInstalledPlugins(this);
+                    // Apply the same settings to the just-registered plugin services.
+                    ServiceHelper.initServices(this);
+                });
+                runDeferredStep("scheduled backup", () -> ScheduledBackupWorker.schedule(this));
+                // not gated on DEBUG: only the settings entry is debug-only
+                runDeferredStep("debug sync", () -> DebugSync.schedule(this, false));
+                // Remove credentials saved by the retired, non-functional VPN prototype.
+                runDeferredStep("legacy VPN cleanup", this::clearLegacyVpnData);
+                runDeferredStep("Android Auto component",
+                        () -> DeviceUtils.updateAndroidAutoComponentState(this));
+            });
+            executor.shutdown();
+        });
+    }
+
+    private void runDeferredStep(final String name, final Runnable step) {
+        try {
+            step.run();
+        } catch (final Throwable throwable) {
+            // Deferred init must never crash startup; log and continue with the rest.
+            Log.e(TAG, "Deferred init step failed: " + name, throwable);
+        }
+    }
+
+    private void initCarConnection() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            registerCarConnectionReceiver();
+            final CarConnection carConnection = new CarConnection(this);
+            carConnection.getType().observeForever(new androidx.lifecycle.Observer<Integer>() {
+                @Override
+                public void onChanged(final Integer connectionState) {
+                    final boolean isConnected = connectionState != null
+                            && connectionState != CarConnection.CONNECTION_TYPE_NOT_CONNECTED;
+                    Log.d(TAG, "Initial check: Is car connected? " + isConnected);
+                    CarConnectionStateReceiver.setCarConnectionState(isConnected);
+                    carConnection.getType().removeObserver(this);
+                }
+            });
+        }
     }
 
     /**

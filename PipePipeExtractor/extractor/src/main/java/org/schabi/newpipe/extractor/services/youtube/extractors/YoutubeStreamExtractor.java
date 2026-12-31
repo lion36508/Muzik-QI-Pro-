@@ -165,8 +165,13 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     @Override
     public String getTextualUploadDate() throws ParsingException {
         watchDataCache.shouldBeLive = true;
-        final JsonObject liveDetails = playerMicroFormatRenderer.getObject(
-                "liveBroadcastDetails");
+        // WEB microformat is best-effort now; it (and liveBroadcastDetails) may be absent
+        // when the WEB request was bot-checked but a fallback player succeeded.
+        final JsonObject microformat = playerMicroFormatRenderer == null
+                ? new JsonObject() : playerMicroFormatRenderer;
+        final JsonObject liveDetailsObject = microformat.getObject("liveBroadcastDetails");
+        final JsonObject liveDetails = liveDetailsObject == null
+                ? new JsonObject() : liveDetailsObject;
         if (!liveDetails.getString("endTimestamp", EMPTY_STRING).isEmpty()) {
             // an ended live stream
             return liveDetails.getString("endTimestamp");
@@ -179,10 +184,10 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         }
 
         watchDataCache.shouldBeLive = false;
-        if (!playerMicroFormatRenderer.getString("uploadDate", EMPTY_STRING).isEmpty()) {
-            return playerMicroFormatRenderer.getString("uploadDate");
-        } else if (!playerMicroFormatRenderer.getString("publishDate", EMPTY_STRING).isEmpty()) {
-            return playerMicroFormatRenderer.getString("publishDate");
+        if (!microformat.getString("uploadDate", EMPTY_STRING).isEmpty()) {
+            return microformat.getString("uploadDate");
+        } else if (!microformat.getString("publishDate", EMPTY_STRING).isEmpty()) {
+            return microformat.getString("publishDate");
         }
 
         final String videoPrimaryInfoRendererDateText =
@@ -290,9 +295,10 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             // Age-restricted videos cause a ParsingException here
         }
 
-        String description = playerResponse.getObject("videoDetails")
-                .getString("shortDescription");
-        if (description == null) {
+        final JsonObject videoDetails = playerResponse.getObject("videoDetails");
+        String description = videoDetails == null ? null
+                : videoDetails.getString("shortDescription");
+        if (description == null && playerMicroFormatRenderer != null) {
             final JsonObject descriptionObject = playerMicroFormatRenderer.getObject("description");
             description = getTextFromObject(descriptionObject);
         }
@@ -989,9 +995,12 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     /**
      * Whether another anonymous client could plausibly play what the primary could not:
      * UNPLAYABLE / not-available (incl. made-for-kids and geo misclassification), age and
-     * login gates, sign-in-to-confirm bot checks and unclassified playability failures.
-     * Paid/members-only, private, premiere/not-yet-live, terminated and CAPTCHA failures
-     * would only repeat on the next client, so they are not retried.
+     * login gates, sign-in-to-confirm bot checks, HTTP-layer bot checks (google.com/sorry
+     * turned into a synthetic 429, plain 429 rate limits, CAPTCHA challenges) and
+     * unclassified playability failures. A block is often client/session-specific, so
+     * another client is worth trying before surfacing it. Paid/members-only, private,
+     * premiere/not-yet-live and terminated failures would only repeat on the next
+     * client, so they are not retried.
      */
     private static boolean isFallbackEligible(@Nullable final Throwable error) {
         if (error == null
@@ -1006,27 +1015,89 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 || error instanceof AgeRestrictedContentException
                 || error instanceof GeographicRestrictionException
                 || error instanceof NeedLoginException
-                || error instanceof AntiBotLoginRequiredException
+                // AntiBotException covers AntiBotLoginRequiredException and
+                // ReCaptchaException (the synthetic-429 bot check).
+                || error instanceof AntiBotException
+                // e.g. an HTML block page where JSON was expected
+                || error instanceof ParsingException
                 || error.getClass() == ExtractionException.class;
     }
 
     /**
-     * The parallel WEB request reports the same playability failure as the primary client
-     * (age gate, sign-in-to-confirm, ...). Once a fallback/Reel actually yields streams,
-     * those duplicate errors must not kill playback; unrelated errors (next response,
-     * network) are kept.
+     * The parallel WEB/NEXT requests are metadata-only. Once any player (primary or
+     * fallback) produced streaming data, every error they recorded -- bot check,
+     * LOGIN_REQUIRED, generic ExtractionException, NPE on a changed shape, network --
+     * is irrelevant to playback and must not kill it via {@link #throwIfErrors()}.
+     * Primary-player failures no longer land in {@link #errors} at all (they are
+     * captured into {@link #primaryPlayerError}), so clearing the list here cannot
+     * hide a real player failure.
      */
-    private void discardWebPlayabilityErrors(@Nonnull final String videoId) {
+    private void discardParallelMetadataErrors(@Nonnull final String videoId) {
         synchronized (errors) {
-            final int before = errors.size();
-            errors.removeIf(error -> error instanceof AntiBotException
-                    || error instanceof ContentNotAvailableException
-                    || error instanceof AccessRestrictedException);
-            if (errors.size() != before) {
-                logFallback(videoId, "discarded " + (before - errors.size())
-                        + " duplicate WEB playability error(s) after fallback success");
+            if (!errors.isEmpty()) {
+                logFallback(videoId, "discarding " + errors.size()
+                        + " parallel WEB/NEXT metadata error(s); player data is present: "
+                        + errors);
+                errors.clear();
             }
         }
+    }
+
+    /**
+     * Whether an error is an HTTP-layer bot check / rate limit rather than a plain
+     * transport failure: AntiBot/ReCaptcha types (DownloaderImpl turns the
+     * google.com/sorry redirect into a synthetic 429 ReCaptchaException and a plain
+     * 429 into AntiBotException), or a message naming one.
+     */
+    private static boolean isBotCheckError(@Nullable final Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof AntiBotException) {
+                return true;
+            }
+            final String message = cause.getMessage();
+            if (message != null) {
+                final String lower = message.toLowerCase(Locale.ROOT);
+                if (lower.contains("429") || lower.contains("bot")
+                        || lower.contains("captcha") || lower.contains("rate limit")
+                        || lower.contains("too many requests")
+                        || lower.contains("/sorry")) {
+                    return true;
+                }
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Routes a primary-player callback failure. Bot checks and extraction failures are
+     * captured into {@link #primaryPlayerError} so the ANDROID/TVHTML5/Reel fallback
+     * chain triggers; previously they went to {@link #addError(Throwable)} and
+     * {@code throwIfErrors()} surfaced them without ever trying a fallback. Plain
+     * transport failures keep the old addError path (a fallback would hit the same
+     * dead network, and the IOException type is preserved for the caller).
+     *
+     * @return whether the error was captured as the primary player error
+     */
+    private boolean capturePrimaryPlayerError(@Nonnull final Exception error,
+                                              @Nonnull final String client) {
+        final ExtractionException captured;
+        if (error instanceof ExtractionException) {
+            captured = (ExtractionException) error;
+        } else if (isBotCheckError(error)) {
+            captured = new AntiBotException(ServiceList.YouTube.getServiceId(),
+                    client + " player request blocked: " + error.getMessage(), error);
+        } else {
+            return false;
+        }
+        if (primaryPlayerError == null) {
+            primaryPlayerError = captured;
+        }
+        System.out.println("YT_FALLBACK primary client=" + client
+                + " error captured for fallback: " + captured);
+        return true;
     }
 
     /**
@@ -1227,9 +1298,16 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 "Content-Type", singletonList("application/json"),
                 "User-Agent", singletonList(userAgent),
                 "X-Goog-Api-Format-Version", singletonList("2"));
-        requestInfo.clientInfo.visitorData = getVisitorDataFromInnertube(
-                requestInfo, localization, contentCountry, headers,
-                YOUTUBEI_V1_GAPIS_URL, null, false);
+        try {
+            requestInfo.clientInfo.visitorData = getVisitorDataFromInnertube(
+                    requestInfo, localization, contentCountry, headers,
+                    YOUTUBEI_V1_GAPIS_URL, null, false);
+        } catch (final Exception e) {
+            // Reel often answers without visitorData; a bot-checked visitor_id
+            // endpoint must not lose the last-resort harvest.
+            logFallback(videoId, "Android Reel visitorData fetch failed, continuing"
+                    + " without it: " + e);
+        }
 
         final String fallbackCpn = generateContentPlaybackNonce();
         final byte[] body = JsonWriter.string(prepareJsonBuilder(
@@ -2102,10 +2180,13 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     @Override
     public boolean isSupportBulletComments() throws ParsingException {
         // live chat (or its replay) only exists for streams that are or were live
-        final JsonObject liveDetails = playerMicroFormatRenderer.getObject("liveBroadcastDetails");
+        final JsonObject liveDetails = playerMicroFormatRenderer == null ? null
+                : playerMicroFormatRenderer.getObject("liveBroadcastDetails");
         return getStreamType().equals(StreamType.LIVE_STREAM)
-                || !liveDetails.getString("endTimestamp", EMPTY_STRING).isEmpty()
-                || !liveDetails.getString("startTimestamp", EMPTY_STRING).isEmpty();
+                || (liveDetails != null
+                        && (!liveDetails.getString("endTimestamp", EMPTY_STRING).isEmpty()
+                                || !liveDetails.getString("startTimestamp", EMPTY_STRING)
+                                        .isEmpty()));
     }
 
     @Override
@@ -2159,6 +2240,10 @@ public class YoutubeStreamExtractor extends StreamExtractor {
 
         try {
             final MultiInfoItemsCollector collector = new MultiInfoItemsCollector(getServiceId());
+            if (nextResponse == null || nextResponse.getObject("contents") == null) {
+                // NEXT is best-effort metadata; no related items is not a playback failure.
+                return collector;
+            }
 
             final JsonArray results = nextResponse
                     .getObject("contents")
@@ -2328,6 +2413,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         configuredStreamingData = null;
         mwebStreamingData = null;
         configuredDataFromFallback = false;
+        playerMicroFormatRenderer = null;
+        nextResponse = null;
         streamsCached = false;
         androidReelFormats = null;
         androidReelCpn = null;
@@ -2348,19 +2435,22 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         final CancellableCall nextDataCall = getJsonPostResponseAsync(
                 NEXT, body, localization, new Downloader.AsyncCallback() {
                     @Override
-                    public void onSuccess(final Response response) throws ExtractionException {
+                    public void onSuccess(final Response response) {
+                        // Best-effort metadata (related items, chapters, uploader
+                        // renderer): a NEXT failure must not kill playback.
                         try {
                             nextResponse = JsonUtils.toJsonObject(
                                     getValidJsonResponseBody(response));
                         } catch (final Exception e) {
-                            e.printStackTrace();
-                            addError(e);
+                            System.out.println("YT_NEXT_METADATA videoId=" + videoId
+                                    + " fetch/parse failed (ignored): " + e);
                         }
                     }
 
                     @Override
                     public void onError(final Exception error) {
-                        addError(error);
+                        System.out.println("YT_NEXT_METADATA videoId=" + videoId
+                                + " request failed (ignored): " + error);
                     }
                 }
         );
@@ -2386,19 +2476,33 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             logPerformance(videoId, "schedule.dislike", stageStartedAt);
         }
 
-        final CancellableCall jsonPlayerCall;
+        // Scheduling the primary can itself fail synchronously (visitorData fetch,
+        // PoToken, signature timestamp). Capture that as the primary error instead of
+        // aborting onFetchPage, so the fallback chain still runs.
+        CancellableCall jsonPlayerCall = null;
         stageStartedAt = System.nanoTime();
-        switch (NewPipe.getYoutubePlayerClient()) {
-            case "visionos":
-            case "tv_samsung":
-                jsonPlayerCall = fetchConfiguredJsonPlayer(
-                        contentCountry, localization, videoId,
-                        NewPipe.getYoutubePlayerClient());
-                break;
-            default:
-                jsonPlayerCall = fetchMwebJsonPlayer(
-                        contentCountry, localization, videoId);
-                break;
+        try {
+            switch (NewPipe.getYoutubePlayerClient()) {
+                case "visionos":
+                case "tv_samsung":
+                    jsonPlayerCall = fetchConfiguredJsonPlayer(
+                            contentCountry, localization, videoId,
+                            NewPipe.getYoutubePlayerClient());
+                    break;
+                default:
+                    jsonPlayerCall = fetchMwebJsonPlayer(
+                            contentCountry, localization, videoId);
+                    break;
+            }
+        } catch (final Exception e) {
+            if (!capturePrimaryPlayerError(e, NewPipe.getYoutubePlayerClient())) {
+                // Transport failure while preparing (e.g. visitorData socket error):
+                // still route to the fallback chain, which may succeed on a fresh
+                // connection, instead of aborting before it is even tried.
+                primaryPlayerError = new ExtractionException(
+                        "Primary player request could not be prepared: " + e, e);
+                logFallback(videoId, "primary scheduling failed, will try fallback: " + e);
+            }
         }
         logPerformance(videoId, "schedule.jsonPlayer", stageStartedAt);
 
@@ -2412,17 +2516,38 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 logFallback(videoId, "scheduling Android Reel harvest failed: " + e);
             }
         }
-        final List<CancellableCall> requiredCallList = new ArrayList<>(
-                Arrays.asList(jsonPlayerCall, webPageCall, nextDataCall));
+        // Only the player (and the parallel Reel harvest) are required. WEB/NEXT are
+        // metadata: give them a short grace period, but a slow/hung metadata request
+        // must neither delay the fallback chain nor time out extraction. They are not
+        // cancelled on grace expiry, so a late response can still fill in metadata
+        // while the fallback runs; their callbacks no longer record errors.
+        final List<CancellableCall> requiredCallList = new ArrayList<>();
+        if (jsonPlayerCall != null) {
+            requiredCallList.add(jsonPlayerCall);
+        }
         if (androidReelCall != null) {
             requiredCallList.add(androidReelCall);
         }
-        final CancellableCall[] requiredCalls =
-                requiredCallList.toArray(new CancellableCall[0]);
         stageStartedAt = System.nanoTime();
-        awaitRequiredCalls(requiredCalls, ServiceList.YouTube.getLoadingTimeout());
+        if (!requiredCallList.isEmpty()) {
+            try {
+                awaitRequiredCalls(requiredCallList.toArray(new CancellableCall[0]),
+                        ServiceList.YouTube.getLoadingTimeout());
+            } catch (final SocketTimeoutException e) {
+                if (primaryPlayerError == null) {
+                    throw e;
+                }
+                // A callback already captured a bot/playability failure; a slow Reel
+                // harvest must not abort extraction before the fallback chain runs.
+                logFallback(videoId, "required calls timed out but primary error is "
+                        + "captured (" + primaryPlayerError + "); continuing to fallback");
+            }
+        }
+        awaitMetadataCalls(videoId, new CancellableCall[]{webPageCall, nextDataCall});
         logPerformance(videoId, "await.required", stageStartedAt);
-        logCallPerformance(videoId, "request.jsonPlayer", jsonPlayerCall);
+        if (jsonPlayerCall != null) {
+            logCallPerformance(videoId, "request.jsonPlayer", jsonPlayerCall);
+        }
         logCallPerformance(videoId, "request.webPlayer", webPageCall);
         logCallPerformance(videoId, "request.next", nextDataCall);
         if (androidReelCall != null) {
@@ -2448,23 +2573,40 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         if (isFallbackEligible(primaryPlayerError)) {
             logFallback(videoId, "primary client " + NewPipe.getYoutubePlayerClient()
                     + " failed (" + primaryPlayerError + "); trying fallback chain");
+            if (primaryPlayerError instanceof NeedLoginException
+                    || primaryPlayerError instanceof AntiBotLoginRequiredException) {
+                // LOGIN_REQUIRED: the cached visitorData session may be flagged; drop
+                // it so the fallback (and the next video) mints a fresh one.
+                YoutubeParsingHelper.invalidateVisitorDataCache();
+            }
             resolvedByFallback = tryFallbackPlayerClients(
                     videoId, localization, contentCountry);
         }
         if (resolvedByFallback) {
-            discardWebPlayabilityErrors(videoId);
+            discardParallelMetadataErrors(videoId);
         } else if (primaryPlayerError != null) {
             if (isFallbackEligible(primaryPlayerError)
                     && tryResolvePrimaryPlayerErrorWithAndroidReel(
                     videoId, localization, contentCountry)) {
-                discardWebPlayabilityErrors(videoId);
+                discardParallelMetadataErrors(videoId);
             } else {
                 // Surface the primary client's actual reason/subreason, not a duplicate
                 // WEB error and not an "unrecognized status" placeholder.
                 throw primaryPlayerError;
             }
         }
+        if (configuredStreamingData != null || mwebStreamingData != null
+                || androidReelFormats != null) {
+            // A player produced streams: parallel WEB/NEXT errors are metadata noise.
+            discardParallelMetadataErrors(videoId);
+        }
         throwIfErrors();
+        if (playerResponse == null && androidReelFormats != null) {
+            // Reel resolved playback without any player response (e.g. the primary
+            // never got scheduled because visitorData was bot-checked). Metadata
+            // getters degrade on the empty object; streams come from Reel formats.
+            playerResponse = new JsonObject();
+        }
         if (playerResponse == null) {
             throw new ExtractionException("YouTube player response is missing");
         }
@@ -2476,7 +2618,9 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                     contentCountry, localization, videoId);
             awaitRequiredCalls(new CancellableCall[]{mwebHlsCall},
                     ServiceList.YouTube.getLoadingTimeout());
-            throwIfErrors();
+            // HLS manifest is an enhancement for TV live; its failure (incl. bot
+            // check) must not discard the player data already obtained.
+            discardParallelMetadataErrors(videoId);
         }
         if (configuredStreamingData == null
                 && mwebStreamingData == null
@@ -2484,7 +2628,18 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             throw new ExtractionException("YouTube streaming data is missing");
         }
         if (nextResponse == null) {
-            throw new ExtractionException("YouTube next response is missing");
+            // NEXT is metadata-only; playback proceeds without related/chapter data.
+            nextResponse = new JsonObject();
+        }
+        if (playerMicroFormatRenderer == null && playerResponse != null) {
+            final JsonObject microformat = playerResponse.getObject("microformat");
+            if (microformat != null) {
+                playerMicroFormatRenderer =
+                        microformat.getObject("playerMicroformatRenderer");
+            }
+        }
+        if (playerMicroFormatRenderer == null) {
+            playerMicroFormatRenderer = new JsonObject();
         }
         logPerformance(videoId, "fetchPage.total", fetchStartedAt);
 
@@ -2525,6 +2680,28 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             cancelCalls(calls);
             Thread.currentThread().interrupt();
             throw new ExtractionException("YouTube extraction interrupted", e);
+        }
+    }
+
+    /** Short, non-fatal wait for parallel metadata calls; never throws, never cancels. */
+    private static void awaitMetadataCalls(@Nonnull final String videoId,
+                                           @Nonnull final CancellableCall[] calls) {
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2L);
+        for (final CancellableCall call : calls) {
+            final long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) {
+                break;
+            }
+            try {
+                if (!call.await(remaining, TimeUnit.NANOSECONDS)) {
+                    System.out.println("YT_METADATA videoId=" + videoId
+                            + " metadata still pending after grace period; continuing");
+                    break;
+                }
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
         }
     }
 
@@ -2742,15 +2919,18 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                                     captionsRenderer(mwebPlayerResponse);
                         }
                     }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                    addError(e);
+                } catch (final Exception e) {
+                    if (!capturePrimaryPlayerError(e, "mweb")) {
+                        addError(e);
+                    }
                 }
             }
 
             @Override
             public void onError(final Exception error) {
-                addError(error);
+                if (!capturePrimaryPlayerError(error, "mweb")) {
+                    addError(error);
+                }
             }
         };
 
@@ -2794,6 +2974,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 localization, "2", MWEB_USER_AGENT, callback);
     }
 
+    @Nullable
     private CancellableCall fetchConfiguredJsonPlayer(
             @Nonnull final ContentCountry contentCountry,
             @Nonnull final Localization localization,
@@ -2813,7 +2994,9 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 try {
                     final JsonObject configuredResponse = JsonUtils.toJsonObject(
                             getValidJsonResponseBody(response));
-                    playerResponseVisitorData = null;
+                    // TVHTML5 never fetches its own visitorData; reuse a cached
+                    // session if an earlier client established one.
+                    playerResponseVisitorData = YoutubeParsingHelper.getCachedVisitorData();
                     playerResponseClientVersion = client.clientVersion;
                     playerResponsePoToken = null;
                     playerResponse = configuredResponse;
@@ -2840,13 +3023,17 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                                 captionsRenderer(configuredResponse);
                     }
                 } catch (final Exception e) {
-                    addError(e);
+                    if (!capturePrimaryPlayerError(e, selectedClient)) {
+                        addError(e);
+                    }
                 }
             }
 
             @Override
             public void onError(final Exception error) {
-                addError(error);
+                if (!capturePrimaryPlayerError(error, selectedClient)) {
+                    addError(error);
+                }
             }
         };
         return getJsonPlayerResponseAsync(PLAYER, body, localization,
@@ -2868,6 +3055,10 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 .value("userAgent", client.userAgent)
                 .value("clientName", client.clientName)
                 .value("clientVersion", client.clientVersion);
+        final String cachedVisitorData = YoutubeParsingHelper.getCachedVisitorData();
+        if (cachedVisitorData != null) {
+            clientBuilder.value("visitorData", cachedVisitorData);
+        }
         if (client.deviceMake != null) {
             clientBuilder.value("deviceMake", client.deviceMake)
                     .value("deviceModel", client.deviceModel)
@@ -2899,6 +3090,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 : captions.getObject("playerCaptionsTracklistRenderer");
     }
 
+    @Nullable
     private CancellableCall fetchVisionOsJsonPlayer(
             @Nonnull final ContentCountry contentCountry,
             @Nonnull final Localization localization,
@@ -2911,9 +3103,21 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 "User-Agent", singletonList(userAgent),
                 "X-Goog-Api-Format-Version", singletonList("2"));
 
-        requestInfo.clientInfo.visitorData = getVisitorDataFromInnertube(
-                requestInfo, localization, contentCountry, headers,
-                YOUTUBEI_V1_GAPIS_URL, null, false);
+        try {
+            requestInfo.clientInfo.visitorData = getVisitorDataFromInnertube(
+                    requestInfo, localization, contentCountry, headers,
+                    YOUTUBEI_V1_GAPIS_URL, null, false);
+        } catch (final Exception e) {
+            // A bot-checked visitor_id endpoint must not abort onFetchPage before the
+            // fallback chain: capture it as the primary error and skip the primary.
+            if (!capturePrimaryPlayerError(e, "visionos-visitorData")) {
+                primaryPlayerError = new ExtractionException(
+                        "visionos visitorData fetch failed: " + e, e);
+            }
+            logFallback(videoId, "visionos visitorData fetch failed; "
+                    + "skipping primary, fallback chain will run: " + e);
+            return null;
+        }
         configuredCpn = generateContentPlaybackNonce();
 
         final JsonBuilder<JsonObject> bodyBuilder = prepareJsonBuilder(
@@ -2958,13 +3162,17 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                                 captionsRenderer(configuredResponse);
                     }
                 } catch (final Exception e) {
-                    addError(e);
+                    if (!capturePrimaryPlayerError(e, "visionos")) {
+                        addError(e);
+                    }
                 }
             }
 
             @Override
             public void onError(final Exception error) {
-                addError(error);
+                if (!capturePrimaryPlayerError(error, "visionos")) {
+                    addError(error);
+                }
             }
         };
         return getJsonMobilePostResponseAsync(PLAYER, body, localization, userAgent,
@@ -3056,7 +3264,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
                 logFallback(videoId, "TVHTML5 player fallback timed out");
                 return false;
             }
-            return installFallbackPlayerResponse(videoId, "tvhtml5", cpn, null,
+            return installFallbackPlayerResponse(videoId, "tvhtml5", cpn,
+                    YoutubeParsingHelper.getCachedVisitorData(),
                     client.clientVersion, result);
         } catch (final Exception e) {
             logFallback(videoId, "TVHTML5 player fallback failed: " + e);
@@ -3066,8 +3275,12 @@ public class YoutubeStreamExtractor extends StreamExtractor {
 
     private boolean awaitFallbackCall(@Nonnull final CancellableCall call) {
         try {
-            final boolean finished = call.await(
-                    ServiceList.YouTube.getLoadingTimeout(), TimeUnit.SECONDS);
+            // Cap each fallback at ~6s (the configured loading timeout is 10s): with
+            // ANDROID + TVHTML5 + Reel in sequence, 10s each made a blocked video
+            // hang for half a minute before surfacing an error.
+            final long timeoutSeconds = Math.min(6L,
+                    Math.max(1L, ServiceList.YouTube.getLoadingTimeout()));
+            final boolean finished = call.await(timeoutSeconds, TimeUnit.SECONDS);
             if (!finished) {
                 call.cancel();
             }
@@ -3099,6 +3312,10 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         try {
             checkPlayabilityStatus(response.getObject("playabilityStatus"), videoId);
         } catch (final ExtractionException e) {
+            if (e instanceof NeedLoginException
+                    || e instanceof AntiBotLoginRequiredException) {
+                YoutubeParsingHelper.invalidateVisitorDataCache();
+            }
             logFallback(videoId, client + " player fallback not playable: " + e);
             return false;
         }
@@ -3439,7 +3656,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     @Override
     public List<StreamSegment> getStreamSegments() throws ParsingException {
 
-        if (!nextResponse.has("engagementPanels")) {
+        if (nextResponse == null || !nextResponse.has("engagementPanels")) {
             return Collections.emptyList();
         }
 
@@ -3512,11 +3729,12 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     @Nonnull
     @Override
     public List<MetaInfo> getMetaInfo() throws ParsingException {
-        return YoutubeParsingHelper.getMetaInfo(nextResponse
-                .getObject("contents")
-                .getObject("twoColumnWatchNextResults")
-                .getObject("results")
-                .getObject("results")
-                .getArray("contents"));
+        // NEXT is best-effort; walk the path null-safely instead of NPE-ing.
+        JsonObject node = nextResponse == null ? null : nextResponse.getObject("contents");
+        node = node == null ? null : node.getObject("twoColumnWatchNextResults");
+        node = node == null ? null : node.getObject("results");
+        node = node == null ? null : node.getObject("results");
+        return YoutubeParsingHelper.getMetaInfo(
+                node == null ? null : node.getArray("contents"));
     }
 }

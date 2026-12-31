@@ -63,6 +63,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -1785,43 +1786,57 @@ YoutubeParsingHelper {
         final CancellableCall call = getDownloader().postAsync(
                 url, headers, body, localization, new Downloader.AsyncCallback() {
                     @Override
-                    public void onSuccess(Response response) throws ExtractionException {
-                        JsonObject webPlayerResponse;
+                    public void onSuccess(Response response) {
+                        // Best-effort metadata only: the configured/fallback player decides
+                        // playability. A WEB LOGIN_REQUIRED / bot-check / malformed body
+                        // must never kill playback that another client already resolved,
+                        // so nothing here is recorded via addError() any more.
                         try {
-                            webPlayerResponse = JsonUtils.toJsonObject(getValidJsonResponseBody(response));
-                            if (Objects.equals(webPlayerResponse.getObject("playabilityStatus").getString("status"), "LOGIN_REQUIRED")) {
-                                final JsonObject playabilityStatus = webPlayerResponse.getObject("playabilityStatus");
-                                final String reason = playabilityStatus.getString("reason");
-                                if (reason != null && (reason.contains("age") || reason.contains("inappropriate"))) {
-                                    throw new AgeRestrictedContentException("This age-restricted video cannot be watched anonymously");
-                                }
-                                if (playabilityStatus.has("desktopLegacyAgeGateReason")) {
-                                    throw new AgeRestrictedContentException("This age-restricted video cannot be watched anonymously");
-                                }
-                                throw new AntiBotLoginRequiredException(ServiceList.YouTube.getServiceId(), reason);
+                            final JsonObject webPlayerResponse = JsonUtils.toJsonObject(
+                                    getValidJsonResponseBody(response));
+                            final JsonObject playabilityStatus =
+                                    webPlayerResponse.getObject("playabilityStatus");
+                            final String status = playabilityStatus == null ? null
+                                    : playabilityStatus.getString("status");
+                            if (status != null && !"OK".equalsIgnoreCase(status)) {
+                                System.out.println("YT_WEB_METADATA videoId=" + videoId
+                                        + " status=" + status + " reason="
+                                        + (playabilityStatus == null ? null
+                                                : playabilityStatus.getString("reason"))
+                                        + " (ignored; primary/fallback player decides)");
                             }
                             if (isPlayerResponseNotValid(webPlayerResponse, videoId)) {
-                                throw new ExtractionException("Initial WEB player response is not valid");
+                                System.out.println("YT_WEB_METADATA videoId=" + videoId
+                                        + " response is for another video; ignoring it");
+                                return;
                             }
-//                            // Save the playerResponse from the player endpoint of the desktop internal API because
-//                            // the web endpoint may return UNPLAYABLE due to blocking, but metadata is still usable.
-//                            streamExtractor.playerResponse = webPlayerResponse;
-//
-                            // The microformat JSON object of the content is only returned on the WEB client,
-                            // so we need to store it instead of getting it directly from the playerResponse
-                            streamExtractor.playerMicroFormatRenderer = webPlayerResponse.getObject("microformat")
-                                    .getObject("playerMicroformatRenderer");
-
-                           streamExtractor.watchDataCache.startAt = streamExtractor.getStartAt();
-                        } catch (Exception e) {
-                            e.printStackTrace();
-                            streamExtractor.addError(e);
+                            // The microformat JSON object of the content is only returned on
+                            // the WEB client, so store it instead of getting it from the
+                            // player response. It may be absent on blocked responses.
+                            final JsonObject microformat =
+                                    webPlayerResponse.getObject("microformat");
+                            final JsonObject renderer = microformat == null ? null
+                                    : microformat.getObject("playerMicroformatRenderer");
+                            if (renderer != null) {
+                                streamExtractor.playerMicroFormatRenderer = renderer;
+                            }
+                            try {
+                                streamExtractor.watchDataCache.startAt =
+                                        streamExtractor.getStartAt();
+                            } catch (final Exception ignored) {
+                                // Upload date is metadata; a missing microformat must not
+                                // fail extraction (getTextualUploadDate is null-guarded).
+                            }
+                        } catch (final Exception e) {
+                            System.out.println("YT_WEB_METADATA videoId=" + videoId
+                                    + " fetch/parse failed (ignored): " + e);
                         }
                     }
 
                     @Override
                     public void onError(final Exception error) {
-                        streamExtractor.addError(error);
+                        System.out.println("YT_WEB_METADATA videoId=" + videoId
+                                + " request failed (ignored): " + error);
                     }
                 });
         logPerformance(videoId, "webPlayer.enqueue", stageStartedAt);
@@ -2671,6 +2686,64 @@ YoutubeParsingHelper {
         return authorizations.isEmpty() ? null : String.join(" ", authorizations);
     }
 
+    // visitorData identifies an anonymous session, not a video: fetching a fresh one for
+    // every request both costs a round trip and looks like a brand-new client each time,
+    // which invites bot checks. Cache it per client (name+version+locale+endpoint) and
+    // reuse it; entries expire after 30 minutes and are dropped on LOGIN_REQUIRED (see
+    // invalidateVisitorDataCache) so the next request mints a fresh session.
+    private static final long VISITOR_DATA_TTL_MS = 30L * 60L * 1000L;
+    private static final Map<String, CachedVisitorData> VISITOR_DATA_CACHE =
+            new ConcurrentHashMap<>();
+
+    private static final class CachedVisitorData {
+        private final String value;
+        private final long fetchedAtMs;
+
+        private CachedVisitorData(@Nonnull final String value, final long fetchedAtMs) {
+            this.value = value;
+            this.fetchedAtMs = fetchedAtMs;
+        }
+
+        private boolean isFresh() {
+            return System.currentTimeMillis() - fetchedAtMs < VISITOR_DATA_TTL_MS;
+        }
+    }
+
+    private static String visitorDataCacheKey(
+            @Nonnull final InnertubeClientRequestInfo info,
+            @Nonnull final Localization localization,
+            @Nonnull final ContentCountry contentCountry,
+            @Nonnull final String endpoint,
+            final boolean useGuideEndpoint) {
+        return info.clientInfo.clientName + '|' + info.clientInfo.clientVersion + '|'
+                + localization.getLocalizationCode() + '|' + contentCountry.getCountryCode()
+                + '|' + endpoint + '|' + useGuideEndpoint;
+    }
+
+    /**
+     * Drops every cached visitorData. Call when a player answers LOGIN_REQUIRED /
+     * sign-in-to-confirm: the session may be flagged, so the next request should mint a
+     * fresh one instead of replaying the flagged session.
+     */
+    public static void invalidateVisitorDataCache() {
+        VISITOR_DATA_CACHE.clear();
+    }
+
+    /**
+     * @return any still-fresh cached visitorData, or null. Lets clients that never fetch
+     *         their own (TVHTML5) reuse the session an earlier client in the same chain
+     *         already established instead of sending none.
+     */
+    @Nullable
+    public static String getCachedVisitorData() {
+        for (final CachedVisitorData cached : VISITOR_DATA_CACHE.values()) {
+            if (cached.isFresh()) {
+                return cached.value;
+            }
+        }
+        return null;
+    }
+
     @Nonnull
     public static String getVisitorDataFromInnertube(
             @Nonnull final InnertubeClientRequestInfo innertubeClientRequestInfo,
@@ -2680,25 +2753,37 @@ YoutubeParsingHelper {
             @Nonnull final String innertubeDomainAndVersionEndpoint,
             @Nullable final String embedUrl,
             final boolean useGuideEndpoint) throws IOException, ExtractionException {
+        final String cacheKey = visitorDataCacheKey(innertubeClientRequestInfo, localization,
+                contentCountry, innertubeDomainAndVersionEndpoint, useGuideEndpoint);
+        final CachedVisitorData cached = VISITOR_DATA_CACHE.get(cacheKey);
+        if (cached != null && cached.isFresh()) {
+            return cached.value;
+        }
+
         final JsonBuilder<JsonObject> builder = prepareJsonBuilder(
                 localization, contentCountry, innertubeClientRequestInfo, embedUrl);
 
         final byte[] body = JsonWriter.string(builder.done())
                 .getBytes(StandardCharsets.UTF_8);
 
-        final String visitorData = JsonUtils.toJsonObject(getValidJsonResponseBody(getDownloader()
-                .post(
+        final JsonObject response = JsonUtils.toJsonObject(getValidJsonResponseBody(
+                getDownloader().post(
                         innertubeDomainAndVersionEndpoint
                                 + (useGuideEndpoint ? "guide" : "visitor_id") + "?"
                                 + DISABLE_PRETTY_PRINT_PARAMETER,
-                        httpHeaders, body)))
-                .getObject("responseContext")
-                .getString("visitorData");
+                        httpHeaders, body)));
+        final JsonObject responseContext = response == null ? null
+                : response.getObject("responseContext");
+        final String visitorData = responseContext == null ? null
+                : responseContext.getString("visitorData");
 
         if (isNullOrEmpty(visitorData)) {
+            VISITOR_DATA_CACHE.remove(cacheKey);
             throw new ParsingException("Could not get visitorData");
         }
 
+        VISITOR_DATA_CACHE.put(cacheKey,
+                new CachedVisitorData(visitorData, System.currentTimeMillis()));
         return visitorData;
     }
 
