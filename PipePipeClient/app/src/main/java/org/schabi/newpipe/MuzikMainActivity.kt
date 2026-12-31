@@ -445,6 +445,77 @@ private data class HomeFeedSourceResult(
     val failure: String? = null
 )
 
+/** Initial Home load: at most this many items per service, so one
+ *  platform returning a huge first page cannot flood All Mix (later
+ *  pages still append through load-more). */
+internal const val QPLAY_DISCOVER_INITIAL_PER_SERVICE = 12
+
+/**
+ * Stable All Mix interleave: within-service order and provider order
+ * (map insertion order) are preserved, duplicates by url keep their
+ * first occurrence, and no platform runs more than twice in a row
+ * while another platform still has items left. A lone remaining
+ * platform (including a single-platform filter) keeps all its items
+ * instead of being truncated to two.
+ */
+internal fun qplayDiscoverFeedItems(
+    itemsByService: Map<Int, List<StreamInfoItem>>
+): List<StreamInfoItem> {
+    val seenUrls = mutableSetOf<String>()
+    // One queue per service, in provider order; items keep the order
+    // their service returned them in.
+    val queues = itemsByService.values.map { items ->
+        ArrayDeque(items.filter { seenUrls.add(it.url) })
+    }.filter { it.isNotEmpty() }
+    if (queues.isEmpty()) return emptyList()
+    val result = ArrayList<StreamInfoItem>(queues.sumOf { it.size })
+    var lastServiceId: Int? = null
+    var runLength = 0
+    while (true) {
+        val available = queues.filter { it.isNotEmpty() }
+        if (available.isEmpty()) break
+        // Prefer the platform with most items left (ties keep provider
+        // order, so the result is deterministic/stable), unless it has
+        // already run twice and another platform can go next.
+        val candidates = if (runLength >= 2 && available.size > 1) {
+            available.filter { it.first().serviceId != lastServiceId }
+                .ifEmpty { available }
+        } else {
+            available
+        }
+        val nextQueue = candidates.maxByOrNull { it.size } ?: break
+        val next = nextQueue.removeFirst()
+        if (next.serviceId == lastServiceId) {
+            runLength += 1
+        } else {
+            lastServiceId = next.serviceId
+            runLength = 1
+        }
+        result += next
+    }
+    return result
+}
+
+/**
+ * Thumbnail urls from some services arrive protocol-relative
+ * (`//i0.hdslb.com/...`), plain-http, or with a mangled scheme
+ * (`http//...`); Coil/OkHttp refuse those, leaving blank covers.
+ * Normalize all of them to https. Returns null for blank input.
+ */
+internal fun qplayNormalizeThumbnailUrl(rawUrl: String?): String? {
+    val url = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when {
+        url.startsWith("//") -> "https:$url"
+        url.startsWith("http://", ignoreCase = true) ->
+            "https://" + url.substring("http://".length)
+        url.startsWith("http//", ignoreCase = true) ->
+            "https://" + url.substring("http//".length)
+        url.startsWith("https//", ignoreCase = true) ->
+            "https://" + url.substring("https//".length)
+        else -> url
+    }
+}
+
 private data class DiscoverFeed(
     val title: String,
     val itemsByService: Map<Int, List<StreamInfoItem>>,
@@ -452,17 +523,73 @@ private data class DiscoverFeed(
     val serviceFilterId: Int
 ) {
     val items: List<StreamInfoItem>
-        get() {
-            val providerItems = itemsByService.values.toList()
-            val rowCount = providerItems.maxOfOrNull { it.size } ?: 0
-            return buildList {
-                for (index in 0 until rowCount) {
-                    providerItems.forEach { source ->
-                        source.getOrNull(index)?.let(::add)
-                    }
-                }
-            }.distinctBy { it.url }
+        get() = qplayDiscoverFeedItems(itemsByService)
+}
+
+/**
+ * Append-only Shorts feed merge: items already in the feed keep their
+ * exact index/order (the visible page can never jump or flicker when
+ * a new source lands), and new candidates only append at the end.
+ * Dedupes by per-platform id key ([QPlayShortsMix.key]) and by url,
+ * first occurrence wins; excluded (broken/disliked) keys never enter.
+ * Existing items are kept even if "seen" — the current page is marked
+ * seen as soon as it settles and must not vanish under the user.
+ */
+internal fun qplayAppendOnlyShorts(
+    existing: List<StreamInfoItem>,
+    candidates: List<StreamInfoItem>,
+    excludedKeys: Set<String> = emptySet()
+): List<StreamInfoItem> {
+    val seenKeys = mutableSetOf<String>()
+    val seenUrls = mutableSetOf<String>()
+    val result = ArrayList<StreamInfoItem>(existing.size + candidates.size)
+    for (item in existing) {
+        // Already-loaded items stay put even if later excluded/seen:
+        // only the explicit broken/dislike handlers may remove one,
+        // and they guard the visible index. Removing here would shift
+        // every page after it and flicker the pager.
+        if (seenKeys.add(QPlayShortsMix.key(item)) && seenUrls.add(item.url)) {
+            result += item
         }
+    }
+    for (item in candidates) {
+        if (QPlayShortsMix.key(item) in excludedKeys) continue
+        if (seenKeys.add(QPlayShortsMix.key(item)) && seenUrls.add(item.url)) {
+            result += item
+        }
+    }
+    return result
+}
+
+/**
+ * Staged Shorts buffer gate (Vikas's spec): the current Short starts
+ * playing at ~20% buffered and keeps loading; it never waits for a
+ * full download. A scrolled-to item that was preloaded to the next
+ * target (~30% cached) starts instantly once the player reports a
+ * small buffer, even if its buffered-percentage lags the cache.
+ * Slow-network escape after 6s (0.5s buffered, player/video ready)
+ * and the duration-unknown case (percentage stuck at 0, 3s buffered)
+ * keep the gate from holding forever; the 7s watchdog is the bound.
+ * Audio never starts before video/player readiness.
+ */
+internal fun qplayShortsGateReady(
+    bufferedPct: Int,
+    bufferedMs: Long,
+    videoReady: Boolean,
+    playerReady: Boolean,
+    preloadedFraction: Float,
+    waitedMs: Long
+): Boolean {
+    if (!videoReady && !playerReady) return false
+    val startPct = (QPlayShortsPreloader.CURRENT_START_FRACTION * 100).toInt()
+    if (bufferedPct >= startPct) return true
+    if (preloadedFraction >= QPlayShortsPreloader.NEXT_FRACTION &&
+        bufferedMs >= 500L
+    ) {
+        return true
+    }
+    if (bufferedPct <= 0 && videoReady && bufferedMs >= 3_000L) return true
+    return waitedMs > 6_000L && bufferedMs >= 500L
 }
 
 private class HomeScreenState {
@@ -2220,10 +2347,23 @@ private fun QPlayThumbnail(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val url = item.thumbnailUrl?.takeIf { it.isNotBlank() }
+    val url = qplayNormalizeThumbnailUrl(item.thumbnailUrl)
     var failed by remember(url) { mutableStateOf(url == null) }
     var loaded by remember(url) { mutableStateOf(false) }
-    val request = remember(url) {
+    // Transient CDN/network failures used to leave a permanent
+    // placeholder: retry twice with backoff (400ms, then 800ms)
+    // before giving up. Keying the image by attempt below forces a
+    // fresh load instead of replaying the cached error state.
+    var attempt by remember(url) { mutableStateOf(0) }
+    var waitingRetry by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url, waitingRetry, attempt) {
+        if (waitingRetry) {
+            delay(400L shl attempt)
+            attempt += 1
+            waitingRetry = false
+        }
+    }
+    val request = remember(url, attempt) {
         url?.let {
             ImageRequest.Builder(context)
                 .data(it)
@@ -2266,16 +2406,24 @@ private fun QPlayThumbnail(
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
-        if (!failed && request != null) {
-            AsyncImage(
-                model = request,
-                imageLoader = imageLoader,
-                contentDescription = item.name,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                onSuccess = { loaded = true },
-                onError = { failed = true }
-            )
+        if (!failed && !waitingRetry && request != null) {
+            key(attempt) {
+                AsyncImage(
+                    model = request,
+                    imageLoader = imageLoader,
+                    contentDescription = item.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { loaded = true },
+                    onError = {
+                        if (attempt < 2) {
+                            waitingRetry = true
+                        } else {
+                            failed = true
+                        }
+                    }
+                )
+            }
         }
     }
 }
@@ -2608,6 +2756,11 @@ private fun HomePage(
     var quickSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var suggestionsLoading by remember { mutableStateOf(false) }
     var recentlyWatched by remember { mutableStateOf<List<StreamInfoItem>>(emptyList()) }
+    // TikTok has no extractor service/feed, so its Home chip is an
+    // action (probe, then open Shorts), not a feed filter: it must
+    // never set quickSearchServiceId to the synthetic TikTok id.
+    var tiktokChipStatus by remember { mutableStateOf<String?>(null) }
+    var tiktokChipChecking by remember { mutableStateOf(false) }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -2702,6 +2855,52 @@ private fun HomePage(
             return
         }
         onOpenDetail(link)
+    }
+
+    // Same direct-try probe as the Platforms TikTok row: no country
+    // detection/gate. Available -> open Shorts (its TikTok lane then
+    // loads and shows its own status); server refusal -> say plainly
+    // on Home that TikTok videos are not available in this country.
+    fun onTikTokChip() {
+        if (tiktokChipChecking) return
+        if (!QPlaySourceSettings.isEnabled(context, QPLAY_TIKTOK_SERVICE_ID)) {
+            tiktokChipStatus = "TikTok is turned off in Platforms."
+            return
+        }
+        tiktokChipChecking = true
+        tiktokChipStatus = "Checking TikTok…"
+        homeScope.launch {
+            try {
+                // Bounded check: a hung probe must not leave
+                // "Checking…" forever.
+                val found = withTimeoutOrNull(15_000L) {
+                    TikTokYoutubeDlCandidateSource(context).loadCandidates()
+                }
+                when {
+                    found == null ->
+                        tiktokChipStatus = "TikTok check timed out. Try again."
+                    found.isEmpty() ->
+                        tiktokChipStatus = "TikTok: no videos returned right now."
+                    else -> {
+                        tiktokChipStatus = "TikTok is available."
+                        onOpenShorts()
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Throwable) {
+                tiktokChipStatus = if (
+                    TikTokFailureClassifier.classify(failure) ==
+                    TikTokLaneState.UNAVAILABLE_IN_COUNTRY
+                ) {
+                    TIKTOK_UNAVAILABLE_MESSAGE
+                } else {
+                    "TikTok videos could not be loaded right now."
+                }
+            } finally {
+                tiktokChipChecking = false
+            }
+        }
     }
 
     fun loadMoreFeed() {
@@ -2880,7 +3079,10 @@ private fun HomePage(
                         val result = deferred.await()
                         if (quickSearchServiceId != requestedFilter) return@launch
                         if (result.items.isNotEmpty()) {
-                            itemsByService[result.serviceId] = result.items
+                            // Cap the initial take per service; load-more
+                            // appends later pages on top of this.
+                            itemsByService[result.serviceId] =
+                                result.items.take(QPLAY_DISCOVER_INITIAL_PER_SERVICE)
                         }
                         if (result.url != null && result.nextPage != null) {
                             sources += DiscoverFeedSource(
@@ -2981,7 +3183,7 @@ private fun HomePage(
                     }
                 }
                 Text(
-                    "YouTube · Bilibili · NicoNico · Dailymotion · Odysee · Rumble · more",
+                    "YouTube · TikTok · Bilibili · NicoNico · Dailymotion · Odysee · Rumble · more",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3186,6 +3388,31 @@ private fun HomePage(
                             }
                         )
                     }
+                    // TikTok: Shorts-only lane, no Home feed. Tapping
+                    // probes TikTok directly, then opens Shorts if it
+                    // answers or reports unavailable-in-country here.
+                    FilterChip(
+                        selected = false,
+                        enabled = !tiktokChipChecking,
+                        onClick = { onTikTokChip() },
+                        label = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    Modifier.size(7.dp).background(
+                                        qplayPlatformColor(QPLAY_TIKTOK_SERVICE_ID),
+                                        RoundedCornerShape(50)
+                                    )
+                                )
+                                Text(
+                                    if (tiktokChipChecking) "TikTok…" else "TikTok",
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    )
                     AssistChip(
                         onClick = onOpenPlatforms,
                         label = { Text("＋ Platforms") },
@@ -3195,6 +3422,17 @@ private fun HomePage(
                         onClick = onOpenDeviceMedia,
                         label = { Text("Phone Gallery") },
                         leadingIcon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) }
+                    )
+                }
+                tiktokChipStatus?.let { status ->
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (status == TIKTOK_UNAVAILABLE_MESSAGE) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
@@ -3541,12 +3779,11 @@ private fun ShortsPage(
     var requestedAtMs by remember(feedState) { mutableStateOf(0L) }
     var playerTick by remember { mutableStateOf(0) }
     var videoRestoredForUrl by remember(feedState) { mutableStateOf("") }
-    // Buffering gate: audio must never start before the video, but the
-    // gate must open fast. It opens when the video track is rendering
-    // and ~1.2s is buffered, or 10% is buffered, or the item was
-    // preloaded with ~0.5s ready; after 6s it escapes with 0.5s
-    // buffered even if no video size was ever reported (player READY
-    // is enough). The old 30%-buffered gate spun 2-10s on every item.
+    // Buffering gate (staged spec): audio must never start before the
+    // video; playback starts at ~20% buffered and keeps loading. A
+    // next item preloaded to ~30% starts instantly on scroll. After
+    // 6s it escapes with 0.5s buffered even if no video size was ever
+    // reported (player READY is enough). No spinner while waiting.
     var gateOpenForUrl by remember(feedState) { mutableStateOf("") }
     var gateBufferPercent by remember { mutableStateOf(0) }
     // Post-gate stall tracking: last position that advanced, and when.
@@ -3572,6 +3809,12 @@ private fun ShortsPage(
     // generic error toast, no stuck spinner; Hindi message only when
     // nothing is left to play.
     var retryCountForUrl by remember(feedState) { mutableStateOf("" to 0) }
+    // A load/failure event never skips by itself (metadata errors race
+    // extraction and stale failures from before Shorts opened used to
+    // remove the visible item instantly). It is only recorded here;
+    // the tick loop skips after a real 7s timeout with no progress.
+    var pendingFailureUrl by remember(feedState) { mutableStateOf("") }
+    var pendingFailureAtMs by remember(feedState) { mutableStateOf(0L) }
     var shortsHindiError by remember(feedState) { mutableStateOf<String?>(null) }
     val brokenShortUrls = remember(feedState) { mutableSetOf<String>() }
     val tiktokStreams by feedState.tiktokStreams
@@ -3599,50 +3842,70 @@ private fun ShortsPage(
         onDispose { MuzikPlaybackHub.shortsActive = false }
     }
 
-    // Feed assembly: arrivals merge into per-platform pools and only the
-    // unshown tail is re-planned at 4 TikTok : 3 YouTube : 3 others; the
-    // shown prefix (up to the current page) never moves, so the pager
-    // never jumps and TikTok is interleaved instead of appended as a
-    // block at the tail.
-    fun shownPrefix(): List<StreamInfoItem> {
-        val items = feedState.items.value
-        if (items.isEmpty()) return emptyList()
-        return items.take((pagerState.currentPage + 1).coerceIn(1, items.size))
-    }
+    // Feed assembly is APPEND-ONLY: arrivals merge into per-platform
+    // pools, candidates are ratio-ordered (4 TikTok : 3 YouTube : 3
+    // others) among themselves, and only new items append at the end.
+    // Already-loaded items never reorder, move index, or disappear on
+    // a re-plan — the old tail re-plan rewrote every page after the
+    // current one on each progressive arrival, so the first-open feed
+    // flickered between platforms and preloads kept invalidating.
+    // Staged rolling window of 3: current plays from ~20% buffered
+    // (player keeps loading it), next preloads to ~30%, next-next to
+    // ~20%, concurrently sharing bandwidth. Nothing is fully loaded
+    // up front; scrolling rolls the window (see the pager effect).
     fun schedulePreloads(page: Int) {
         val items = feedState.items.value
         val window = (page..page + 2).mapNotNull { items.getOrNull(it)?.url }.toSet()
         QPlayShortsPreloader.retainOnly(window)
         items.getOrNull(page + 1)?.let { next ->
             QPlayShortsPreloader.preloadNext(
-                feedState.sessionScope, context, next, 0.9f, priority = 0,
+                feedState.sessionScope, context, next,
+                QPlayShortsPreloader.NEXT_FRACTION, priority = 0,
                 tiktok = feedState.tiktokStreams.value[next.url]
             )
         }
         items.getOrNull(page + 2)?.let { nextNext ->
             QPlayShortsPreloader.preloadNext(
-                feedState.sessionScope, context, nextNext, 0.5f, priority = 1,
+                feedState.sessionScope, context, nextNext,
+                QPlayShortsPreloader.NEXT_NEXT_FRACTION, priority = 1,
                 tiktok = feedState.tiktokStreams.value[nextNext.url]
             )
         }
     }
     fun replanFeed() {
-        val prefix = shownPrefix()
-        val tail = QPlayShortsMix.assembleTail(
+        val existing = feedState.items.value
+        val candidates = QPlayShortsMix.assembleTail(
             pools = feedState.pools,
             seed = feedState.sessionSeed,
             seen = seenShortIds(),
-            shownPrefix = prefix,
+            // Everything already loaded is the frozen prefix: the
+            // assembler excludes it and ratio-orders only new items.
+            shownPrefix = existing,
             excludedKeys = feedState.excludedKeys,
             // QPlay-local Like/Dislike: disliked videos hard-filtered,
             // liked platform/uploader boosted (see QPlayLikesStore).
             preference = QPlayLikesStore.preference(context)
         )
-        feedState.items.value = prefix + tail
+        // While the initial sources are still landing, append only a
+        // small batch per arrival: the first source to answer must not
+        // fill the whole feed with one platform before the others (and
+        // TikTok) get a chance to interleave in later batches. The
+        // rest stays in the pools and appends when initial loading
+        // finishes (see loadInitial) or the user nears the end.
+        val batch = if (feedState.loading.value) {
+            candidates.take(4)
+        } else {
+            candidates
+        }
+        val merged = qplayAppendOnlyShorts(
+            existing, batch, feedState.excludedKeys
+        )
+        if (merged != existing) {
+            feedState.items.value = merged
+        }
         if (feedState.items.value.isNotEmpty()) feedState.error.value = null
-        // The next item may have changed under the current page; point
-        // the preload window at the new next immediately, gate or not.
-        // Waiting for the gate left every swipe landing on a cold item.
+        // Point the preload window at the (now stable) next item;
+        // waiting for the gate left every swipe landing on a cold item.
         if (feedState.items.value.getOrNull(pagerState.currentPage) != null) {
             schedulePreloads(pagerState.currentPage)
         }
@@ -3650,13 +3913,21 @@ private fun ShortsPage(
     fun mergeIntoPools(serviceId: Int, newItems: List<StreamInfoItem>) {
         if (newItems.isEmpty()) return
         val pool = feedState.pools.getOrPut(serviceId) { mutableListOf() }
-        val known = pool.map { QPlayShortsMix.key(it) }.toSet()
+        // Dedupe by per-platform id key against the pool, the loaded
+        // feed, and within this batch itself (the old set snapshot let
+        // intra-batch duplicates through).
+        val known = pool.map { QPlayShortsMix.key(it) }.toMutableSet()
+        known += feedState.items.value.map { QPlayShortsMix.key(it) }
         // Disliked videos never re-enter a pool.
         val dislikedKeys = QPlayLikesStore.dislikedKeys(context)
-        pool += newItems.filter {
-            QPlayShortsMix.key(it) !in known &&
-                QPlayShortsMix.key(it) !in feedState.excludedKeys &&
-                QPlayShortsMix.key(it) !in dislikedKeys
+        for (item in newItems) {
+            val key = QPlayShortsMix.key(item)
+            if (known.add(key) &&
+                key !in feedState.excludedKeys &&
+                key !in dislikedKeys
+            ) {
+                pool += item
+            }
         }
     }
     fun setSourceStatus(serviceId: Int, status: String?) {
@@ -3674,12 +3945,31 @@ private fun ShortsPage(
         videoRestoredForUrl = ""
         lastProgressPositionMs = -1L
         lastProgressAtMs = 0L
+        pendingFailureUrl = ""
+        pendingFailureAtMs = 0L
         MuzikPlaybackHub.clearShortsFailure()
         MuzikPlaybackHub.claimOnlinePlayback()
         NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
     }
     fun handleBrokenShort(item: StreamInfoItem, allowRetry: Boolean = true) {
         if (item.url in brokenShortUrls) return
+        // Freeze the visible page: a broken item that is not on screen
+        // must never shift the current index or steal playback. Tail
+        // items can drop out; already-passed items stay in place (only
+        // excluded from future appends) so indices never move.
+        val itemIndex = feedState.items.value.indexOfFirst { it.url == item.url }
+        if (itemIndex >= 0 && itemIndex != pagerState.currentPage) {
+            feedState.excludedKeys += QPlayShortsMix.key(item)
+            feedState.pools[item.serviceId]?.removeAll { it.url == item.url }
+            if (itemIndex > pagerState.currentPage) {
+                brokenShortUrls += item.url
+                feedState.items.value =
+                    feedState.items.value.filter { it.url != item.url }
+            }
+            return
+        }
+        pendingFailureUrl = ""
+        pendingFailureAtMs = 0L
         val attempts = if (retryCountForUrl.first == item.url) retryCountForUrl.second else 0
         // Total-wait cap: if this item has already kept the user
         // waiting >7s, skip it — never stack a retry (which used to
@@ -3762,6 +4052,15 @@ private fun ShortsPage(
     fun removeDislikedFromFeed(item: StreamInfoItem) {
         feedState.excludedKeys += QPlayShortsMix.key(item)
         feedState.pools[item.serviceId]?.removeAll { it.url == item.url }
+        // Same visible-page freeze as handleBrokenShort.
+        val itemIndex = feedState.items.value.indexOfFirst { it.url == item.url }
+        if (itemIndex >= 0 && itemIndex != pagerState.currentPage) {
+            if (itemIndex > pagerState.currentPage) {
+                feedState.items.value =
+                    feedState.items.value.filter { it.url != item.url }
+            }
+            return
+        }
         val before = feedState.items.value
         val removedIndex = before.indexOfFirst { it.url == item.url }
         val remaining = before.filter { it.url != item.url }
@@ -3785,7 +4084,9 @@ private fun ShortsPage(
             }
         }
     }
-    // TikTok lane errors auto-skip the same way (no toast, no stuck page).
+    // TikTok lane errors are recorded, not acted on instantly: the
+    // tick loop skips only after a real 7s timeout with no progress
+    // (the TikTok no-progress watchdog bounds it the same way).
     DisposableEffect(tiktokPlayer) {
         val listener = object : com.google.android.exoplayer2.Player.Listener {
             override fun onPlayerError(
@@ -3793,8 +4094,12 @@ private fun ShortsPage(
             ) {
                 Log.w("QPlayShorts", "TikTok playback error", error)
                 val url = tiktokPlayer.currentUrl ?: return
-                feedState.items.value.firstOrNull { it.url == url }
-                    ?.let { handleBrokenShort(it) }
+                val current = feedState.items.value
+                    .getOrNull(pagerState.currentPage) ?: return
+                if (current.url == url && pendingFailureUrl != url) {
+                    pendingFailureUrl = url
+                    pendingFailureAtMs = SystemClock.elapsedRealtime()
+                }
             }
         }
         tiktokPlayer.player.addListener(listener)
@@ -3803,10 +4108,25 @@ private fun ShortsPage(
     val shortsFailure by MuzikPlaybackHub.shortsFailure.collectAsState()
     LaunchedEffect(shortsFailure) {
         val failure = shortsFailure ?: return@LaunchedEffect
-        val item = feedState.items.value.firstOrNull {
-            qplaySameVideo(it.url, failure.url) || it.url == lastRequestedShortUrl
-        } ?: return@LaunchedEffect
-        if (gateOpenForUrl != item.url) handleBrokenShort(item)
+        // Consume immediately so a stale failure can never replay on
+        // re-entry, and match the visible item by exact video id only.
+        // The old `|| it.url == lastRequestedShortUrl` clause matched
+        // ANY leftover failure to the current item and removed it the
+        // moment Shorts first opened.
+        MuzikPlaybackHub.clearShortsFailure()
+        val current = feedState.items.value
+            .getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
+        if (!qplaySameVideo(current.url, failure.url)) {
+            Log.w(
+                "QPlayShorts",
+                "Ignoring Shorts failure for non-visible item: ${failure.url}"
+            )
+            return@LaunchedEffect
+        }
+        if (pendingFailureUrl != current.url) {
+            pendingFailureUrl = current.url
+            pendingFailureAtMs = SystemClock.elapsedRealtime()
+        }
     }
     val latestPlayer by rememberUpdatedState(player)
     // Player state is not Compose state: tick so the pager re-checks it,
@@ -3825,6 +4145,42 @@ private fun ShortsPage(
             // longer what the user is looking at.
             val requestedIsCurrentPage = currentPageItem != null &&
                 qplaySameVideo(currentPageItem.url, requestedUrl)
+
+            // --- Pending-failure timeout ---------------------------
+            // Failure events only record (see above); skip happens
+            // here, after a real 7s with no playback progress since
+            // the failure. If the item recovered and is progressing,
+            // the pending failure is discarded instead.
+            if (pendingFailureUrl.isNotEmpty() && currentPageItem != null &&
+                qplaySameVideo(currentPageItem.url, pendingFailureUrl)
+            ) {
+                val progressedSinceFailure =
+                    maxOf(lastProgressAtMs, tiktokLastProgressAtMs) >
+                        pendingFailureAtMs &&
+                        (gateOpenForUrl == currentPageItem.url ||
+                            feedState.tiktokStreams.value[currentPageItem.url] != null)
+                if (progressedSinceFailure) {
+                    pendingFailureUrl = ""
+                    pendingFailureAtMs = 0L
+                } else if (pendingFailureAtMs > 0L &&
+                    nowMs - pendingFailureAtMs > 7_000L
+                ) {
+                    Log.w(
+                        "MuzikShorts",
+                        "Failure timeout skip: ${currentPageItem.url}"
+                    )
+                    pendingFailureUrl = ""
+                    pendingFailureAtMs = 0L
+                    handleBrokenShort(currentPageItem, allowRetry = false)
+                }
+            } else if (pendingFailureUrl.isNotEmpty() &&
+                currentPageItem != null &&
+                !qplaySameVideo(currentPageItem.url, pendingFailureUrl)
+            ) {
+                // User moved on; the recorded failure is stale.
+                pendingFailureUrl = ""
+                pendingFailureAtMs = 0L
+            }
 
             // --- TikTok watchdog -----------------------------------
             // TikTok pages pre-open the gate, so the main watchdog
@@ -3929,19 +4285,21 @@ private fun ShortsPage(
                     } else {
                         0L
                     }
-                    val preloaded = QPlayShortsPreloader.isPreloaded(requestedUrl)
-                    // Fast gate: ~1.2s buffered with video rendering,
-                    // or 10% buffered, or a preloaded item with ~0.5s.
-                    val bufferReady = (videoReady && bufferedMs >= 1_200L) ||
-                        bufferedPct >= 10 ||
-                        (preloaded && bufferedMs >= 500L)
-                    // Escape: after 6s, 0.5s buffered is enough even if
-                    // no video size was ever reported, as long as the
-                    // player itself reached READY/playing. The 7s
-                    // watchdog above is the hard bound after this.
-                    val slowEscape = waitedMs > 6_000L &&
-                        bufferedMs >= 500L && (videoReady || playerReady)
-                    if (bufferReady || slowEscape) {
+                    // Staged gate: start at ~20% buffered and keep
+                    // loading (see qplayShortsGateReady). A next item
+                    // preloaded to ~30% therefore starts instantly on
+                    // scroll; no spinner is shown while waiting, only
+                    // the thumbnail/ambient scene.
+                    val bufferReady = qplayShortsGateReady(
+                        bufferedPct = bufferedPct,
+                        bufferedMs = bufferedMs,
+                        videoReady = videoReady,
+                        playerReady = playerReady,
+                        preloadedFraction =
+                            QPlayShortsPreloader.completedFraction(requestedUrl),
+                        waitedMs = waitedMs
+                    )
+                    if (bufferReady) {
                         gateOpenForUrl = requestedUrl
                         lastProgressPositionMs = runCatching {
                             active.currentPosition
@@ -4025,6 +4383,11 @@ private fun ShortsPage(
                 .filterKeys { it == QPLAY_TIKTOK_SERVICE_ID }
             lastRequestedShortUrl = ""
             gateOpenForUrl = ""
+            pendingFailureUrl = ""
+            pendingFailureAtMs = 0L
+            // Loading first so the retained TikTok pool appends only a
+            // small first batch, not a whole block ahead of the mix.
+            feedState.loading.value = true
             replanFeed()
         }
         feedState.generation.value += 1
@@ -4133,6 +4496,11 @@ private fun ShortsPage(
                 if (generation == feedState.generation.value) {
                     feedState.loading.value = false
                     feedState.activeJob.value = null
+                    // Initial sources done: append everything left in
+                    // the pools (ratio-ordered) after the frozen
+                    // already-loaded items. Append-only, so the
+                    // visible page does not move.
+                    replanFeed()
                 }
             }
         }
@@ -4195,18 +4563,52 @@ private fun ShortsPage(
         }
     }
 
-    LaunchedEffect(pagerState, shorts) {
-        // Only act on the settled page: firing mid-swipe thrashes the player
-        // and starts competing extractions for pages swiped past.
-        snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }
-            .filter { !it.second }
-            .map { it.first }
+    // Rolling preload window: as soon as the pager's current page
+    // rolls during a scroll (before settle), retarget the staged
+    // 3-item window so next/next-next are already loading when the
+    // swipe lands. schedulePreloads is idempotent for the same page.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                val item = shorts.getOrNull(page) ?: return@collect
+                if (feedState.items.value.getOrNull(page) != null) {
+                    schedulePreloads(page)
+                }
+            }
+    }
+
+    // Keyed by pagerState only, NOT by the whole shorts list: the old
+    // LaunchedEffect(pagerState, shorts) restarted on every progressive
+    // arrival, resetting distinctUntilChanged and re-firing settle
+    // handling (preload churn, seen marking, playback claims) while
+    // the first item was still loading. The snapshot instead tracks
+    // the settled page's item url, so appends that do not change the
+    // visible item emit nothing, while the first arrival at page 0
+    // (url null -> item) still starts playback.
+    LaunchedEffect(pagerState) {
+        // Only act on the settled page: firing mid-swipe thrashes the player
+        // and starts competing extractions for pages swiped past.
+        snapshotFlow {
+            val page = pagerState.currentPage
+            Triple(
+                page,
+                pagerState.isScrollInProgress,
+                feedState.items.value.getOrNull(page)?.url
+            )
+        }
+            .filter { !it.second }
+            .distinctUntilChanged()
+            .collect { (page, _, _) ->
+                val item = feedState.items.value.getOrNull(page)
+                    ?: return@collect
                 if (item.url != lastRequestedShortUrl) {
                     lastRequestedShortUrl = item.url
                     requestedAtMs = SystemClock.elapsedRealtime()
+                    pendingFailureUrl = ""
+                    pendingFailureAtMs = 0L
+                    // Drop any failure recorded before this item was
+                    // requested; it cannot belong to this page.
+                    MuzikPlaybackHub.clearShortsFailure()
                     markShortSeen(item)
                     MuzikPlaybackHub.claimOnlinePlayback()
                     val tiktokShort = feedState.tiktokStreams.value[item.url]
@@ -4229,10 +4631,15 @@ private fun ShortsPage(
                         // platform (TikTok items preload through the same
                         // cache; the old lane skipped scheduling here).
                         schedulePreloads(page)
-                        if (shorts.size - page <= 5 &&
-                            feedState.cursors.value.isNotEmpty()
+                        if (page > 0 &&
+                            feedState.items.value.size - page <= 5
                         ) {
-                            loadMore()
+                            // Top up from pools first (append-only),
+                            // then fetch more pages if needed.
+                            replanFeed()
+                            if (feedState.cursors.value.isNotEmpty()) {
+                                loadMore()
+                            }
                         }
                         return@collect
                     }
@@ -4242,7 +4649,7 @@ private fun ShortsPage(
                     lastProgressPositionMs = -1L
                     lastProgressAtMs = 0L
                     NavigationHelper.playOnMainPlayer(context, SinglePlayQueue(item), false)
-                    // Schedule next (90%) / next+1 (50%) immediately on
+                    // Schedule next (~30%) / next-next (~20%) immediately on
                     // settle. The old pauseAll-until-gate-open left the
                     // next item cold on every swipe; retainOnly inside
                     // schedulePreloads still cancels out-of-window work.
@@ -4252,8 +4659,11 @@ private fun ShortsPage(
                     // keep the preload window pointed at the real next.
                     schedulePreloads(page)
                 }
-                if (shorts.size - page <= 5 && feedState.cursors.value.isNotEmpty()) {
-                    loadMore()
+                if (page > 0 && feedState.items.value.size - page <= 5) {
+                    replanFeed()
+                    if (feedState.cursors.value.isNotEmpty()) {
+                        loadMore()
+                    }
                 }
             }
     }
@@ -4275,18 +4685,22 @@ private fun ShortsPage(
         if (shorts.isNotEmpty()) {
             VerticalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                // Page identity follows the item id, not the index, so
+                // appends/removals elsewhere never recompose the
+                // visible page as a different video.
+                key = { page ->
+                    shorts.getOrNull(page)
+                        ?.let { QPlayShortsMix.key(it) } ?: "page-$page"
+                }
             ) { page ->
-                val item = shorts[page]
+                val item = shorts.getOrNull(page) ?: return@VerticalPager
                 val tick = playerTick // read: re-check player state on every tick
                 val tiktokShort = tiktokStreams[item.url]
                 // Match by video id, not raw URL: /shorts/<id> vs watch?v=<id>.
                 val matchesPlayer = tiktokShort == null && player != null && runCatching {
                     qplaySameVideo(player.currentStreamInfo.orElse(null)?.url, item.url)
                 }.getOrDefault(false)
-                val gateWaiting = tiktokShort == null && page == pagerState.currentPage
-                    && qplaySameVideo(item.url, lastRequestedShortUrl)
-                    && gateOpenForUrl != lastRequestedShortUrl
                 val videoSize = if (matchesPlayer) player?.currentVideoSize else null
                 val ratio = if (videoSize != null && videoSize.width > 0 && videoSize.height > 0) {
                     (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
@@ -4343,28 +4757,11 @@ private fun ShortsPage(
                             player = tiktokPlayer.player,
                             modifier = Modifier.fillMaxSize()
                         )
-                        // TikTok buffering feedback: playerTick re-reads
-                        // the native player's state ~4x/sec, so this
-                        // spinner tracks buffering without a listener.
-                        // The 7s no-progress watchdog auto-skips if it
-                        // never clears.
-                        if (tiktokPlayer.isWaitingForPlayback) {
-                            Box(
-                                Modifier.align(Alignment.Center)
-                                    .background(
-                                        Color(0xA8000000),
-                                        RoundedCornerShape(30.dp)
-                                    )
-                                    .padding(14.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    Modifier.size(34.dp),
-                                    color = Color.White,
-                                    strokeWidth = 3.dp
-                                )
-                            }
-                        }
+                        // No spinner while buffering (staged spec):
+                        // the thumbnail/ambient scene behind the
+                        // transparent surface is the loading state.
+                        // The 7s no-progress watchdog auto-skips if
+                        // playback never starts.
                     } else if (matchesPlayer && player != null) {
                         TextureVideoSurface(
                             player = player,
@@ -4372,8 +4769,9 @@ private fun ShortsPage(
                             zoomMode = false,
                             thumbnailUrl = item.thumbnailUrl,
                             imageLoader = imageLoader,
-                            isLoading = player.currentState.isLoading || gateWaiting,
-                            // Spinner only (no text/percentage).
+                            // No spinner in Shorts (staged spec):
+                            // thumbnail/ambient shows until first frame.
+                            isLoading = false,
                             loadingMessage = "",
                             modifier = Modifier.fillMaxSize(),
                             transparentBars = true
@@ -4392,13 +4790,13 @@ private fun ShortsPage(
                         val stuck = page == pagerState.currentPage &&
                             requestedAtMs > 0L &&
                             SystemClock.elapsedRealtime() - requestedAtMs > 7_000L
-                        Box(
-                            Modifier.align(Alignment.Center)
-                                .background(Color(0xA8000000), RoundedCornerShape(30.dp))
-                                .padding(14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (stuck) {
+                        if (stuck) {
+                            Box(
+                                Modifier.align(Alignment.Center)
+                                    .background(Color(0xA8000000), RoundedCornerShape(30.dp))
+                                    .padding(14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -4419,14 +4817,9 @@ private fun ShortsPage(
                                         )
                                     }) { Text("फिर try करो") }
                                 }
-                            } else {
-                                CircularProgressIndicator(
-                                    Modifier.size(34.dp),
-                                    color = Color.White,
-                                    strokeWidth = 3.dp
-                                )
                             }
                         }
+                        // Not stuck: thumbnail/ambient only, no spinner.
                     }
 
                     // ---- Immersive overlay (video keeps its correct
@@ -4804,24 +5197,12 @@ private fun ShortsPage(
                                 style = MaterialTheme.typography.bodyMedium)
                         }
                     }
-                    if (loadingMore && page == shorts.lastIndex) {
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth()
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = dockClearance),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    // No loading indicator in Shorts (staged spec).
                 }
             }
         } else if (loading) {
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                CircularProgressIndicator(color = Color.White)
-            }
+            // No spinner (staged spec): the ambient sky scene above is
+            // the loading state until the first Short arrives.
         } else {
             Column(
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),

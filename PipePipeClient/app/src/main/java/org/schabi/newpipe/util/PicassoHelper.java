@@ -140,6 +140,13 @@ public final class PicassoHelper {
             throws IOException {
         final Request request = chain.request();
         final String url = request.url().toString();
+        // Merge headers from every service that claims this image url
+        // instead of first-service-wins: overlapping CDNs (e.g. a hub
+        // service and the platform service) may each contribute a
+        // header the other lacks. On a name clash the earliest
+        // service (and any header already on the request) wins.
+        Request.Builder builder = null;
+        final java.util.Set<String> applied = new java.util.HashSet<>();
         for (final StreamingService service : ServiceList.all()) {
             final Map<String, String> headers;
             try {
@@ -149,20 +156,28 @@ public final class PicassoHelper {
                 Log.e(TAG, "Image headers of " + service + " failed", e);
                 continue;
             }
-            if (headers == null) {
+            if (headers == null || headers.isEmpty()) {
                 continue;
             }
-            final Request.Builder builder = request.newBuilder();
             for (final Map.Entry<String, String> header : headers.entrySet()) {
+                final String name = header.getKey();
+                final String value = header.getValue();
+                if (name == null || value == null
+                        || request.header(name) != null
+                        || !applied.add(name.toLowerCase(java.util.Locale.ROOT))) {
+                    continue;
+                }
+                if (builder == null) {
+                    builder = request.newBuilder();
+                }
                 try {
-                    builder.header(header.getKey(), header.getValue());
+                    builder.header(name, value);
                 } catch (final IllegalArgumentException e) {
                     Log.w(TAG, "Ignoring invalid image header from " + service, e);
                 }
             }
-            return chain.proceed(builder.build());
         }
-        return chain.proceed(request);
+        return chain.proceed(builder == null ? request : builder.build());
     }
 
     public static void terminate() {

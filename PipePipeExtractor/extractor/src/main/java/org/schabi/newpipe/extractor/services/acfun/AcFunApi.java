@@ -11,9 +11,12 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,9 +35,25 @@ public final class AcFunApi {
     public static final String NAME = "AcFun";
     public static final String BASE = "https://www.acfun.cn";
     public static final int PAGE_SIZE = 30;
+    public static final String REFERER = BASE + "/";
+    public static final String USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+    // Part ids look like ac12345_2 (video 12345, part 2).
     private static final Pattern ID_IN_URL = Pattern.compile(
-            "acfun\\.(?:cn|tv|com)/v/ac(\\d+)");
+            "acfun\\.(?:cn|tv|com)/v/ac(\\d+(?:_\\d+)?)");
+    private static final Pattern ID_IN_SHARE_URL = Pattern.compile(
+            "\\bac(\\d+(?:_\\d+)?)");
+    private static final Pattern PLAIN_ID = Pattern.compile("\\d+(?:_\\d+)?");
+    /**
+     * Subtrees that describe parts / playback state / the uploader of a
+     * video, never sibling videos. Harvesting them fabricated items such
+     * as {id, title:"P2", duration} part objects with no cover and a
+     * made-up ac<part-id> url, so the walk never descends into them.
+     */
+    private static final Set<String> SKIP_SUBTREES = new HashSet<>(Arrays.asList(
+            "videoList", "currentVideoInfo", "user"));
 
     private AcFunApi() {
     }
@@ -50,7 +69,23 @@ public final class AcFunApi {
     }
 
     public static String watchUrl(@Nullable final String id) {
-        return id == null || id.isEmpty() ? BASE : BASE + "/v/ac" + id;
+        if (id == null) {
+            return BASE;
+        }
+        String clean = id.trim();
+        if (clean.startsWith("ac")) {
+            clean = clean.substring(2);
+        }
+        return PLAIN_ID.matcher(clean).matches()
+                ? BASE + "/v/ac" + clean : BASE;
+    }
+
+    /** Referer + browser UA AcFun's CDNs require for images and HLS. */
+    public static Map<String, String> requestHeaders() {
+        final Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Referer", REFERER);
+        headers.put("User-Agent", USER_AGENT);
+        return headers;
     }
 
     @Nullable
@@ -97,10 +132,17 @@ public final class AcFunApi {
         final StreamInfoItem item = item(serviceId, obj);
         if (item != null) {
             out.putIfAbsent(item.getUrl(), item);
+            // Never recurse into an item-yielding object's children: its
+            // nested videoList parts / user / playback objects are parts
+            // of this video, not more videos.
+            return;
         }
         for (final String key : obj.keySet()) {
             if (out.size() >= 60 || budget[0] <= 0) {
                 break;
+            }
+            if (SKIP_SUBTREES.contains(key)) {
+                continue;
             }
             walk(serviceId, obj.get(key), out, depth + 1, budget);
         }
@@ -108,45 +150,115 @@ public final class AcFunApi {
 
     @Nullable
     private static StreamInfoItem item(final int serviceId, final JsonObject obj) {
-        String id = firstStr(obj, "contentId", "dougaId", "videoId", "id");
-        final String shareUrl = firstStr(obj, "shareUrl", "url", "link");
-        if ((id == null || !id.matches("\\d+")) && shareUrl != null) {
-            id = idFromUrl(shareUrl);
+        // Only a real content id identifies a video. A bare "id" also
+        // appears on part objects ({id, title:"P2", duration}), users and
+        // channels; trusting it fabricated ac<part-id> urls. The one
+        // other accepted source is a shareUrl carrying ac<digits>.
+        String id = firstStr(obj, "contentId", "dougaId");
+        if (id != null && id.startsWith("ac")) {
+            id = id.substring(2);
         }
-        final String title = firstStr(obj, "contentTitle", "title", "name");
-        if (id == null || !id.matches("\\d+") || title == null) {
-            return null;
+        if (id == null || !PLAIN_ID.matcher(id).matches()) {
+            id = null;
         }
-        // Article/text posts share the ranking shape; require a video hint.
-        String cover = firstStr(obj, "coverUrl", "cover", "thumbnail",
-                "picUrl", "image", "coverImage", "imgUrl", "imageUrl",
-                "poster", "pic", "firstFrame", "videoCover");
-        if (cover == null) {
-            // Cover sometimes nested: {"cover": {"url": ...}} / coverInfo.
-            for (final String nest : new String[]{"cover", "coverInfo", "imageInfo"}) {
-                final JsonObject nested = HubJson.obj(obj, nest);
-                cover = firstStr(nested, "url", "coverUrl", "src", "imageUrl");
-                if (cover != null) {
-                    break;
+        final String shareUrl = firstStr(obj, "shareUrl");
+        if (shareUrl != null) {
+            final Matcher matcher = ID_IN_SHARE_URL.matcher(
+                    shareUrl.replace("\\u002F", "/").replace("\\u002f", "/")
+                            .replace("\\/", "/"));
+            if (matcher.find()) {
+                final String shareId = matcher.group(1);
+                // Prefer the share id when it adds a part suffix for the
+                // same video (ac12345_2), or when there is no content id.
+                if (id == null || shareId.startsWith(id + "_")) {
+                    id = shareId;
                 }
             }
         }
-        cover = normalizeCover(cover);
-        final long durationMs = firstLong(obj, "durationMillis", "durationMs");
-        final long durationSec = firstLong(obj, "duration", "durationSeconds");
-        if (cover == null && durationMs <= 0 && durationSec <= 0) {
+        final String title = firstStr(obj, "contentTitle", "title", "name");
+        if (id == null || title == null || stripTags(title).isEmpty()) {
             return null;
         }
+        // A cover is required: cover-less objects in these payloads are
+        // parts/text posts, and a blank-thumbnail card is useless anyway.
+        final String cover = coverOf(obj);
+        if (cover == null) {
+            return null;
+        }
+        final long durationMs = firstLong(obj, "durationMillis", "durationMs");
+        final long durationSec = firstLong(obj, "duration", "durationSeconds");
         final StreamInfoItem item = new StreamInfoItem(serviceId, watchUrl(id),
                 stripTags(title), StreamType.VIDEO_STREAM);
         item.setThumbnailUrl(cover);
-        final String uploader = firstStr(obj, "userName", "upName", "authorName",
+        String uploader = firstStr(obj, "userName", "upName", "authorName",
                 "nickname");
+        if (uploader == null) {
+            // Read (never walk) the nested user object for the name only.
+            uploader = firstStr(HubJson.obj(obj, "user"),
+                    "name", "userName", "nickname");
+        }
         item.setUploaderName(uploader == null ? NAME : stripTags(uploader));
         item.setDuration(durationMs > 0 ? durationMs / 1000
                 : Math.max(-1, durationSec));
         item.setViewCount(firstLong(obj, "viewCount", "views", "playCount"));
         return item;
+    }
+
+    private static final String[] COVER_KEYS = {
+            "coverUrl", "cover", "coverImage", "coverImg", "thumbnailUrl",
+            "thumbnail", "thumbUrl", "picUrl", "imageUrl", "imgUrl",
+            "posterUrl", "poster", "firstFrameUrl", "firstFrame",
+            "videoCoverUrl", "videoCover", "coverInfo", "imageInfo"};
+
+    /**
+     * First usable cover among the candidate fields: an empty/invalid
+     * early candidate (blank string, non-http junk) falls through to the
+     * next field, and nested {cover:{url:...}} / [url, ...] shapes work.
+     */
+    @Nullable
+    public static String coverOf(@Nullable final JsonObject obj) {
+        if (obj == null) {
+            return null;
+        }
+        for (final String key : COVER_KEYS) {
+            final String cover = coverValue(obj.get(key), 0);
+            if (cover != null) {
+                return cover;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static String coverValue(@Nullable final Object value,
+                                     final int depth) {
+        if (value == null || depth > 2) {
+            return null;
+        }
+        if (value instanceof String) {
+            return normalizeCover((String) value);
+        }
+        if (value instanceof JsonObject) {
+            final JsonObject nested = (JsonObject) value;
+            for (final String key : new String[]{"url", "coverUrl", "src",
+                    "imageUrl", "thumbnailUrl", "path"}) {
+                final String cover = coverValue(nested.get(key), depth + 1);
+                if (cover != null) {
+                    return cover;
+                }
+            }
+            return null;
+        }
+        if (value instanceof JsonArray) {
+            final JsonArray array = (JsonArray) value;
+            for (int i = 0; i < array.size() && i < 8; i++) {
+                final String cover = coverValue(array.get(i), depth + 1);
+                if (cover != null) {
+                    return cover;
+                }
+            }
+        }
+        return null;
     }
 
     @Nullable
@@ -195,19 +307,53 @@ public final class AcFunApi {
         return -1;
     }
 
-    /** Protocol-relative / http covers load blank in Coil: force https. */
+    /**
+     * Normalize a cover candidate, or null if it is not a usable image
+     * url. Handles JSON-escaped slashes (\\u002F, \\/), protocol-relative
+     * and http urls (Coil loads those blank: force https), scheme-less
+     * CDN hosts, and site-relative paths (resolved against acfun.cn).
+     */
     @Nullable
     public static String normalizeCover(@Nullable final String cover) {
         if (cover == null) {
             return null;
         }
-        String url = cover.trim().replace("\\/", "/");
+        String url = cover.trim()
+                .replace("\\u002F", "/").replace("\\u002f", "/")
+                .replace("\\/", "/").replace("\\u0026", "&")
+                .replace("&amp;", "&");
+        if (url.isEmpty() || url.contains(" ") || url.contains("<")
+                || url.contains(">") || url.contains("\"")
+                || url.contains("'") || url.startsWith("#")) {
+            return null;
+        }
         if (url.startsWith("//")) {
             url = "https:" + url;
         } else if (url.startsWith("http://")) {
             url = "https://" + url.substring("http://".length());
+        } else if (url.startsWith("/")) {
+            url = BASE + url;
+        } else if (!url.startsWith("https://")) {
+            if (url.contains(":")) {
+                return null;
+            }
+            final int slash = url.indexOf('/');
+            final String firstSegment = slash < 0 ? url
+                    : url.substring(0, slash);
+            if (slash > 0 && firstSegment.contains(".")) {
+                // Scheme-less CDN host, e.g. imgs.aixifan.com/...
+                url = "https://" + url;
+            } else if (slash > 0 || url.matches(
+                    "(?i).+\\.(?:jpg|jpeg|png|webp|gif)(?:\\?.*)?")) {
+                url = BASE + "/" + url;
+            } else {
+                return null;
+            }
         }
-        return url.startsWith("https://") ? url : null;
+        // Require a dotted host so junk like https:///x or https://x/y
+        // (a relative path that was misread) never reaches the image loader.
+        return url.matches("https://[^/\\s]+\\.[^/\\s]+(?:/.*)?")
+                ? url : null;
     }
 
     public static String stripTags(@Nullable final String text) {

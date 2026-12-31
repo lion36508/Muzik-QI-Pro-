@@ -28,10 +28,15 @@ public class AcFunService extends HubService {
     }
 
     /**
-     * AcFun's image CDN hotlink-blocks requests without an acfun.cn
+     * AcFun's image CDNs hotlink-block requests without an acfun.cn
      * Referer (and a browser UA), which left every AcFun thumbnail blank.
-     * Covers acfun hosts and its image CDNs (aixifan, Kuaishou kwimgs).
+     * Covers acfun hosts and its image CDNs (aixifan, Kuaishou kwimgs /
+     * yximgs / gifshow).
      */
+    private static final String[] IMAGE_HOST_SUFFIXES = {
+            "acfun.cn", "acfun.tv", "acfun.com", "aixifan.com",
+            "kwimgs.com", "yximgs.com", "gifshow.com"};
+
     @Override
     public java.util.Map<String, String> getImageRequestHeaders(final String imageUrl) {
         if (imageUrl == null) {
@@ -47,16 +52,10 @@ public class AcFunService extends HubService {
             return null;
         }
         final String lower = host.toLowerCase(java.util.Locale.ROOT);
-        if (lower.equals("acfun.cn") || lower.endsWith(".acfun.cn")
-                || lower.equals("acfun.tv") || lower.endsWith(".acfun.tv")
-                || lower.endsWith(".aixifan.com") || lower.equals("aixifan.com")
-                || lower.endsWith(".kwimgs.com") || lower.equals("kwimgs.com")) {
-            final java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
-            headers.put("Referer", "https://www.acfun.cn/");
-            headers.put("User-Agent",
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                            + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-            return headers;
+        for (final String suffix : IMAGE_HOST_SUFFIXES) {
+            if (lower.equals(suffix) || lower.endsWith("." + suffix)) {
+                return AcFunApi.requestHeaders();
+            }
         }
         return null;
     }

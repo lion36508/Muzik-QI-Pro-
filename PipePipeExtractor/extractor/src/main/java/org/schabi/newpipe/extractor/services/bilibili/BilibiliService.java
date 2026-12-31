@@ -467,6 +467,35 @@ public class BilibiliService extends StreamingService {
         return "https://bilibili.com";
     }
 
+    /**
+     * Bilibili covers/avatars live on the hdslb.com CDN, which
+     * hotlink-blocks image requests without a bilibili.com Referer
+     * (blank thumbnails in Home/Shorts).
+     */
+    @Override
+    public Map<String, String> getImageRequestHeaders(final String imageUrl) {
+        if (imageUrl == null) {
+            return null;
+        }
+        final String host;
+        try {
+            host = new java.net.URI(imageUrl).getHost();
+        } catch (final Exception e) {
+            return null;
+        }
+        if (host == null) {
+            return null;
+        }
+        final String lower = host.toLowerCase(Locale.ROOT);
+        if (lower.equals("hdslb.com") || lower.endsWith(".hdslb.com")
+                || lower.equals("bilibili.com") || lower.endsWith(".bilibili.com")) {
+            final Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Referer", WWW_REFERER);
+            return headers;
+        }
+        return null;
+    }
+
     @Override
     public long getFeedFetchInterval() {
         return 10000;

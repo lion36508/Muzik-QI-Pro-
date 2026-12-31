@@ -57,18 +57,23 @@ internal object TikTokCanonicalUrl {
 /**
  * Classifies a fetch failure from its message. Pure and unit-tested.
  *
- * Only explicit geo/block wording, HTTP 451, or a hard network refusal
- * (DNS failure, connection refused/reset) count as
- * unavailable-in-country: in a banned country that is how the block
- * shows up, and there is no pre-decided country rule to consult.
+ * ONLY explicit geo wording or HTTP 451 counts as
+ * unavailable-in-country — i.e. the server itself said the content
+ * is not available where this connection appears to be. That is the
+ * only evidence that justifies the "not available in this country"
+ * message.
  *
- * A bare HTTP 403 is NOT proof of a country block: TikTok also answers
- * 403 for captcha/bot checks and login walls in countries where it
- * works fine (that misclassification hid the real Japan failure behind
- * "not available in this country"). Captcha/login/timeout/rate-limit
- * failures are therefore checked before the hard-network markers and
- * reported honestly as [TikTokLaneState.LOAD_FAILED], with [hint]
- * giving the specific reason for the status line.
+ * Everything else is [TikTokLaneState.LOAD_FAILED] with an honest
+ * [hint], in particular on a VPN in a country where TikTok is NOT
+ * banned (e.g. a Switzerland VPN exit):
+ * - "your IP address is blocked" means TikTok refused that (often
+ *   datacenter/VPN) address, not the country — another VPN server
+ *   may work, so it must never be reported as a country block.
+ * - DNS failure / connection refused/reset / failed-to-connect are
+ *   just as likely a VPN tunnel/DNS hiccup or a reset aimed at the
+ *   VPN range as a national ban.
+ * - A bare HTTP 403 is captcha/bot/login in countries where TikTok
+ *   works fine (that misclassification hid the real Japan failure).
  */
 object TikTokFailureClassifier {
     private val geoMarkers = listOf(
@@ -80,8 +85,8 @@ object TikTokFailureClassifier {
         "unavailable in your region",
         "blocked in your country",
         "blocked in your region",
-        "your ip address is blocked",
-        "ip address is blocked",
+        // NOTE: "your ip address is blocked" is deliberately NOT a
+        // geo marker — see the class doc (VPN/datacenter IP refusal).
         "geo-restricted",
         "geo restricted",
         "geoblocked",
@@ -92,6 +97,16 @@ object TikTokFailureClassifier {
 
     /** Specific non-country failures, in priority order, with status text. */
     private val loadFailedHints: List<Pair<List<String>, String>> = listOf(
+        // TikTok refused this connection's address (typical for a
+        // VPN/datacenter exit IP, e.g. Switzerland): not a country
+        // ban, and a different VPN server may well work.
+        listOf(
+            "your ip address is blocked",
+            "ip address is blocked",
+            "ip is blocked",
+            "blocked ip"
+        ) to "TikTok: this network/VPN address was refused, " +
+            "try another VPN server",
         listOf(
             "captcha",
             "verify you are human",
@@ -125,28 +140,30 @@ object TikTokFailureClassifier {
             "http error 403",
             "403 forbidden",
             "forbidden"
-        ) to "TikTok: request refused (403) right now"
-    )
-
-    private val hardNetworkMarkers = listOf(
-        "unknownhost",
-        "unable to resolve host",
-        "no address associated with hostname",
-        "connection refused",
-        "connection reset",
-        "failed to connect"
+        ) to "TikTok: request refused (403) right now",
+        // DNS/connect failures: on a VPN these are tunnel/DNS
+        // hiccups at least as often as any national block, so they
+        // are a plain load failure — never a country claim.
+        listOf(
+            "unknownhost",
+            "unable to resolve host",
+            "no address associated with hostname",
+            "connection refused",
+            "connection reset",
+            "failed to connect",
+            "network is unreachable",
+            "name or service not known",
+            "temporary failure in name resolution"
+        ) to "TikTok: network connection failed, " +
+            "check the connection/VPN and try again"
     )
 
     fun classify(errorText: String?): TikTokLaneState {
         val text = errorText?.lowercase().orEmpty()
         if (text.isBlank()) return TikTokLaneState.LOAD_FAILED
-        if (geoMarkers.any { it in text }) {
-            return TikTokLaneState.UNAVAILABLE_IN_COUNTRY
-        }
-        if (loadFailedHints.any { (markers, _) -> markers.any { it in text } }) {
-            return TikTokLaneState.LOAD_FAILED
-        }
-        return if (hardNetworkMarkers.any { it in text }) {
+        // The unavailable-in-country claim requires the server's own
+        // explicit geo wording / 451; nothing else qualifies.
+        return if (geoMarkers.any { it in text }) {
             TikTokLaneState.UNAVAILABLE_IN_COUNTRY
         } else {
             TikTokLaneState.LOAD_FAILED
@@ -161,8 +178,9 @@ object TikTokFailureClassifier {
     /**
      * Honest, specific status text for a failure, or null when the
      * caller should fall back to its generic message. Geo blocks return
-     * [TIKTOK_UNAVAILABLE_MESSAGE]; captcha/login/timeout/rate-limit/403
-     * return their own text instead of a country claim.
+     * [TIKTOK_UNAVAILABLE_MESSAGE]; IP/VPN refusal, captcha, login,
+     * timeout, rate-limit, 403 and network failures return their own
+     * text instead of a country claim.
      */
     fun hint(errorText: String?): String? {
         val text = errorText?.lowercase().orEmpty()

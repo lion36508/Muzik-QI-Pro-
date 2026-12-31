@@ -6,7 +6,6 @@ import com.google.android.exoplayer2.upstream.cache.CacheWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -22,17 +21,23 @@ import org.schabi.newpipe.util.ExtractorHelper
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Rolling Shorts preload (Vikas's spec): while the current Short plays,
- * the NEXT Short is preloaded to ~90% of its bytes and the one after to
- * ~50%, into the shared ExoPlayer disk cache, so a swipe starts instantly.
- * As the user swipes, the old next+1 (50%) is upgraded to 90% — resuming
- * from its cached bytes, not restarting — and a new next+1 enters at 50%.
+ * Rolling staged Shorts preload (Vikas's YouTube-style spec): never
+ * fully load one item at once. Three items load staged and share
+ * bandwidth — the CURRENT Short starts playing at ~20% buffered (the
+ * player keeps loading it; see the buffer gate in MuzikMainActivity),
+ * the NEXT is preloaded to ~30% and NEXT-NEXT to ~20% into the shared
+ * ExoPlayer disk cache, so a swipe starts instantly from cache. As
+ * the user scrolls, the window rolls: next-next (20%) upgrades to
+ * next (30%, resuming from cached bytes), a new next-next enters at
+ * 20%, and work outside the 3-item window is cancelled.
  *
- * One sequential priority writer: next always downloads before next+1, so
- * preloads never compete with each other. The caller schedules them as
- * soon as a page settles (not after the current item's buffer gate
- * opens — that left the next item cold on every swipe). Jobs outside
- * the window are cancelled.
+ * Bandwidth-shared scheduler: up to [MAX_CONCURRENT_PRELOADS] writers
+ * run concurrently (next + next-next) instead of one sequential
+ * writer finishing a whole target before the other starts; priority
+ * still decides start order (next before next-next). The caller
+ * schedules them as soon as a page settles / the window rolls (not
+ * after the current item's buffer gate opens — that left the next
+ * item cold on every swipe).
  *
  * Cache-key and header parity with playback is essential. Progressive
  * playback reads under PlayerHelper.cacheKeyOf(info, stream) (TikTok:
@@ -44,6 +49,18 @@ import java.util.concurrent.ConcurrentHashMap
  * preloaded bytes were refused or never read back.
  */
 object QPlayShortsPreloader {
+    /** Current Short starts playing once ~20% is buffered. */
+    internal const val CURRENT_START_FRACTION = 0.20f
+
+    /** Next Short preload target (~30%: past the 20% start gate). */
+    internal const val NEXT_FRACTION = 0.30f
+
+    /** Next-next Short preload target (~20%). */
+    internal const val NEXT_NEXT_FRACTION = 0.20f
+
+    /** Concurrent staged writers sharing bandwidth (next + next-next). */
+    internal const val MAX_CONCURRENT_PRELOADS = 2
+
     private const val TAG = "QPlayShortsPreload"
     private const val MAX_VIDEO_BYTES = 16L * 1024 * 1024
     private const val MAX_AUDIO_BYTES = 3L * 1024 * 1024
@@ -69,8 +86,8 @@ object QPlayShortsPreloader {
         val itemUrl: String,
         val item: StreamInfoItem?,
         val tiktok: TikTokPlayableShort?,
-        var fraction: Float,
-        var priority: Int,
+        @Volatile var fraction: Float,
+        @Volatile var priority: Int,
         val sequence: Long
     )
 
@@ -86,9 +103,9 @@ object QPlayShortsPreloader {
 
     private val lock = Any()
     private val queue = mutableListOf<Request>()
-    private var active: Request? = null
-    private var activeWriter: CacheWriter? = null
-    private var workerJob: Job? = null
+    private val activeRequests = mutableSetOf<Request>()
+    private val activeWriters = mutableMapOf<Request, CacheWriter>()
+    private var workerCount = 0
     private var nextSequence = 0L
 
     /** Highest fraction fully preloaded per item url (for the buffer gate). */
@@ -97,7 +114,9 @@ object QPlayShortsPreloader {
     /** Resolved stream targets per item url, so upgrades don't re-extract. */
     private val targetsCache = ConcurrentHashMap<String, List<Target>>()
 
-    fun isPreloaded(url: String): Boolean = (completedFraction[url] ?: 0f) >= 0.5f
+    /** True once at least the ~20% start threshold is cached. */
+    fun isPreloaded(url: String): Boolean =
+        (completedFraction[url] ?: 0f) >= CURRENT_START_FRACTION
 
     fun completedFraction(url: String): Float = completedFraction[url] ?: 0f
 
@@ -105,13 +124,14 @@ object QPlayShortsPreloader {
     fun retainOnly(window: Set<String>) {
         synchronized(lock) {
             queue.removeAll { it.itemUrl !in window }
-            val current = active
-            if (current != null && current.itemUrl !in window) {
-                runCatching { activeWriter?.cancel() }
+            val leaving = activeRequests.filter { it.itemUrl !in window }
+            for (request in leaving) {
+                runCatching { activeWriters[request]?.cancel() }
                 // The worker notices its request left the window via
                 // isWanted() between targets; the writer cancel stops the
                 // in-flight download itself.
-                active = null
+                activeRequests.remove(request)
+                activeWriters.remove(request)
             }
             // Completed fractions stay: the buffer gate reads them for
             // the item that just became current, and upgrades resume
@@ -128,18 +148,21 @@ object QPlayShortsPreloader {
     fun pauseAll() {
         synchronized(lock) {
             queue.clear()
-            if (active != null) {
-                runCatching { activeWriter?.cancel() }
-                active = null
+            for (writer in activeWriters.values) {
+                runCatching { writer.cancel() }
             }
+            activeRequests.clear()
+            activeWriters.clear()
         }
     }
 
     /**
-     * Enqueue/upgrade a preload. [priority] 0 = next (90%), 1 = next+1
-     * (50%); lower downloads first. Re-requesting a higher fraction for a
-     * queued/active/completed item upgrades it (resume from cache).
-     * [scope] must outlive tab switches (the feed session scope).
+     * Enqueue/upgrade a staged preload. [priority] 0 = next
+     * ([NEXT_FRACTION]), 1 = next-next ([NEXT_NEXT_FRACTION]); lower
+     * starts first, then both share bandwidth concurrently.
+     * Re-requesting a higher fraction for a queued/active/completed
+     * item upgrades it (resume from cache). [scope] must outlive tab
+     * switches (the feed session scope).
      */
     fun preloadNext(
         scope: CoroutineScope,
@@ -154,21 +177,27 @@ object QPlayShortsPreloader {
         val appContext = context.applicationContext
         synchronized(lock) {
             val existing = queue.firstOrNull { it.itemUrl == url }
-                ?: active?.takeIf { it.itemUrl == url }
+                ?: activeRequests.firstOrNull { it.itemUrl == url }
             if (existing != null) {
                 if (fraction > existing.fraction) existing.fraction = fraction
                 if (priority < existing.priority) existing.priority = priority
             } else {
                 queue += Request(url, item, tiktok, fraction, priority, nextSequence++)
             }
-            if (workerJob?.isActive != true) {
-                workerJob = scope.launch(Dispatchers.IO) { runWorker(appContext) }
+            // Bandwidth-shared: keep up to MAX_CONCURRENT_PRELOADS
+            // workers running so next and next-next progress together
+            // in stages instead of one finishing before the other.
+            while (workerCount < MAX_CONCURRENT_PRELOADS &&
+                workerCount < queue.size + activeRequests.size
+            ) {
+                workerCount++
+                scope.launch(Dispatchers.IO) { runWorker(appContext) }
             }
         }
     }
 
     private fun isWanted(request: Request): Boolean = synchronized(lock) {
-        active === request || queue.any { it === request }
+        request in activeRequests || queue.any { it === request }
     }
 
     private suspend fun runWorker(appContext: Context) {
@@ -177,23 +206,24 @@ object QPlayShortsPreloader {
                 val next = queue.minWithOrNull(
                     compareBy<Request> { it.priority }.thenBy { it.sequence }
                 ) ?: run {
-                    workerJob = null
+                    workerCount--
                     return
                 }
                 queue.remove(next)
-                active = next
+                activeRequests += next
                 next
             }
             try {
                 process(appContext, request)
             } catch (cancel: CancellationException) {
+                synchronized(lock) { workerCount-- }
                 throw cancel
             } catch (failure: Throwable) {
                 Log.w(TAG, "Preload failed for ${request.itemUrl}", failure)
             } finally {
                 synchronized(lock) {
-                    if (active === request) active = null
-                    activeWriter = null
+                    activeRequests.remove(request)
+                    activeWriters.remove(request)
                 }
             }
         }
@@ -227,7 +257,7 @@ object QPlayShortsPreloader {
                     cacheKey = target.cacheKey, headers = target.headers,
                     alsoCacheKeys = target.alsoCacheKeys
                 ) { writer ->
-                    synchronized(lock) { activeWriter = writer }
+                    synchronized(lock) { activeWriters[request] = writer }
                 }
                 if (verifiedBytes <= 0L) {
                     Log.w(
