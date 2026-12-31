@@ -107,6 +107,35 @@ public class NiconicoService extends StreamingService {
         return BASE_URL;
     }
 
+    /**
+     * NicoNico thumbnails live on the nimg.jp CDN
+     * (e.g. nicovideo.cdn.nimg.jp), which hotlink-blocks image
+     * requests without a nicovideo.jp Referer (blank thumbnails).
+     */
+    @Override
+    public Map<String, String> getImageRequestHeaders(final String imageUrl) {
+        if (imageUrl == null) {
+            return null;
+        }
+        final String host;
+        try {
+            host = new java.net.URI(imageUrl).getHost();
+        } catch (final Exception e) {
+            return null;
+        }
+        if (host == null) {
+            return null;
+        }
+        final String lower = host.toLowerCase(java.util.Locale.ROOT);
+        if (lower.equals("nimg.jp") || lower.endsWith(".nimg.jp")
+                || lower.equals("nicovideo.jp") || lower.endsWith(".nicovideo.jp")) {
+            final Map<String, String> headers = new java.util.LinkedHashMap<>();
+            headers.put("Referer", "https://www.nicovideo.jp/");
+            return headers;
+        }
+        return null;
+    }
+
     @Override
     public long getInfoCacheExpirationMillis() {
         return 2 * 60 * 1000L;

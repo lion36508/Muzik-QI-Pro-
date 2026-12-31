@@ -37,6 +37,18 @@ import javax.annotation.Nullable;
  * no public stream and fail clearly - never a browser fallback.
  */
 public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
+    /** AcFun playErrorCode for "not playable in your region". */
+    static final long GEO_PLAY_ERROR_CODE = 10114;
+    /** Start playback at or below this height when such a stream exists. */
+    static final int MAX_START_HEIGHT = 720;
+    private static final int MAX_STREAMS = 16;
+    private static final Pattern HEIGHT_LABEL = Pattern.compile(
+            "(\\d{3,4})\\s*[pP]");
+    private static final Pattern DIMENSIONS = Pattern.compile(
+            "(\\d{3,4})\\s*[xX×]\\s*(\\d{3,4})");
+    private static final Pattern GEO_IN_BODY = Pattern.compile(
+            "\"playErrorCode\"\\s*:\\s*\"?10114\"?\\b");
+
     private final List<VideoStream> hlsStreams = new ArrayList<>();
 
     public AcFunStreamExtractor(final StreamingService service,
@@ -69,6 +81,13 @@ public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
         description = nullToEmpty(PublicPage.meta(body, "og:description"));
 
         final JsonObject videoInfo = parseVideoInfo(body);
+        if (isGeoBlocked(videoInfo, body)) {
+            // Fail fast: scraping the page for a stray .m3u8 after a geo
+            // refusal only finds trailers/previews or stalls playback.
+            throw new ContentNotAvailableException(
+                    "This AcFun video is not available in your country/region "
+                            + "(AcFun playErrorCode " + GEO_PLAY_ERROR_CODE + ").");
+        }
         if (videoInfo != null) {
             collectMetadata(videoInfo);
             collectKsPlay(videoInfo);
@@ -82,8 +101,7 @@ public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
                             + "It may need sign-in, be geo-blocked, or be "
                             + "member-only there.");
         }
-        hlsStreams.sort(Comparator.comparingInt(
-                AcFunStreamExtractor::heightOf).reversed());
+        sortForStart(hlsStreams);
         streamUrls.add(hlsStreams.get(0).getContent());
         requireStream(AcFunApi.NAME, "");
     }
@@ -110,8 +128,7 @@ public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
         if (name != null) {
             title = AcFunApi.stripTags(name);
         }
-        final String cover = AcFunApi.normalizeCover(
-                AcFunApi.firstStr(videoInfo, "coverUrl", "cover", "coverImage"));
+        final String cover = AcFunApi.coverOf(videoInfo);
         if (cover != null) {
             thumbnailUrl = cover;
         }
@@ -162,32 +179,140 @@ public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
         if (adaptationSets == null) {
             return;
         }
-        for (int i = 0; i < adaptationSets.size() && i < 50
-                && hlsStreams.size() < 12; i++) {
+        // Primaries first, backupUrl alternates after: backups are the
+        // fallback for the same quality, they must not crowd other
+        // qualities out of the capped list.
+        final List<String[]> primaries = new ArrayList<>();
+        final List<String[]> backups = new ArrayList<>();
+        for (int i = 0; i < adaptationSets.size() && i < 50; i++) {
             final JsonObject set = HubJson.objAt(adaptationSets, i);
             final JsonArray representations = HubJson.arr(set, "representation");
             if (representations == null) {
                 continue;
             }
-            for (int j = 0; j < representations.size() && j < 50
-                    && hlsStreams.size() < 12; j++) {
+            for (int j = 0; j < representations.size() && j < 50; j++) {
                 final JsonObject rep = HubJson.objAt(representations, j);
                 if (rep == null) {
                     continue;
                 }
-                String streamUrl = HubJson.str(rep, "url");
-                if (streamUrl == null) {
-                    streamUrl = HubJson.strAt(HubJson.arr(rep, "backupUrl"), 0);
+                final String resolution = resolutionOf(rep);
+                final String streamUrl = HubJson.str(rep, "url");
+                if (isM3u8(streamUrl)) {
+                    primaries.add(new String[]{streamUrl, resolution});
                 }
-                if (streamUrl == null || !streamUrl.contains(".m3u8")) {
-                    continue;
+                for (final String backup : backupUrls(rep)) {
+                    if (isM3u8(backup)) {
+                        backups.add(new String[]{backup, resolution});
+                    }
                 }
-                final long height = HubJson.lng(rep, "height", 0);
-                final String label = HubJson.str(rep, "qualityLabel");
-                addHls(streamUrl, height > 0 ? height + "p"
-                        : label == null ? VideoStream.RESOLUTION_UNKNOWN : label);
             }
         }
+        for (final String[] entry : primaries) {
+            addHls(entry[0], entry[1]);
+        }
+        for (final String[] entry : backups) {
+            addHls(entry[0], entry[1]);
+        }
+    }
+
+    private static boolean isM3u8(@Nullable final String url) {
+        return url != null && url.contains(".m3u8");
+    }
+
+    /** backupUrl as array of strings/objects, or a bare string. */
+    static List<String> backupUrls(@Nullable final JsonObject rep) {
+        final List<String> urls = new ArrayList<>();
+        if (rep == null) {
+            return urls;
+        }
+        final String single = HubJson.str(rep, "backupUrl");
+        if (single != null && !single.startsWith("[")) {
+            urls.add(single);
+            return urls;
+        }
+        final JsonArray array = HubJson.arr(rep, "backupUrl");
+        if (array != null) {
+            for (int i = 0; i < array.size() && i < 8; i++) {
+                String url = HubJson.strAt(array, i);
+                if (url == null) {
+                    url = HubJson.str(HubJson.objAt(array, i), "url");
+                }
+                if (url != null) {
+                    urls.add(url);
+                }
+            }
+        }
+        return urls;
+    }
+
+    /**
+     * Resolution for a representation: numeric height when present, else
+     * a height parsed out of its quality label ("720P", "1280x720", ...).
+     */
+    static String resolutionOf(final JsonObject rep) {
+        final long height = HubJson.lng(rep, "height", 0);
+        if (height > 0 && height <= 4320) {
+            return height + "p";
+        }
+        String label = null;
+        for (final String key : new String[]{"qualityLabel", "qualityType",
+                "quality", "label", "name", "resolution", "definition"}) {
+            label = HubJson.str(rep, key);
+            if (label != null) {
+                final int parsed = heightFromLabel(label);
+                if (parsed > 0) {
+                    return parsed + "p";
+                }
+                break;
+            }
+        }
+        return label == null ? VideoStream.RESOLUTION_UNKNOWN : label;
+    }
+
+    /** Height from "720p" / "720P60" / "1280x720" / bare "720", else 0. */
+    static int heightFromLabel(@Nullable final String label) {
+        if (label == null) {
+            return 0;
+        }
+        final String text = label.trim();
+        Matcher matcher = DIMENSIONS.matcher(text);
+        if (matcher.find()) {
+            return parseHeight(matcher.group(2));
+        }
+        matcher = HEIGHT_LABEL.matcher(text);
+        if (matcher.find()) {
+            return parseHeight(matcher.group(1));
+        }
+        return text.matches("\\d{3,4}") ? parseHeight(text) : 0;
+    }
+
+    private static int parseHeight(@Nullable final String digits) {
+        try {
+            final int height = Integer.parseInt(digits);
+            return height > 0 && height <= 4320 ? height : 0;
+        } catch (final Exception e) {
+            return 0;
+        }
+    }
+
+    /**
+     * playErrorCode 10114 (geo refusal) at videoInfo / currentVideoInfo
+     * level, with a raw-body check when videoInfo did not parse.
+     */
+    static boolean isGeoBlocked(@Nullable final JsonObject videoInfo,
+                                @Nullable final String body) {
+        if (videoInfo != null) {
+            if (HubJson.lng(videoInfo, "playErrorCode", -1)
+                    == GEO_PLAY_ERROR_CODE
+                    || HubJson.lng(HubJson.obj(videoInfo, "currentVideoInfo"),
+                            "playErrorCode", -1) == GEO_PLAY_ERROR_CODE) {
+                return true;
+            }
+            // Parsed videoInfo without the code is authoritative; a stray
+            // mention elsewhere in the page must not block playback.
+            return false;
+        }
+        return body != null && GEO_IN_BODY.matcher(body).find();
     }
 
     private void collectM3u8Fallback(final String body) {
@@ -203,34 +328,64 @@ public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
     }
 
     private void addHls(final String url, final String resolution) {
-        if (url == null || url.isEmpty()) {
+        if (url == null || url.isEmpty() || hlsStreams.size() >= MAX_STREAMS) {
             return;
         }
+        String clean = PublicPage.unescape(url.trim());
+        if (clean.startsWith("//")) {
+            clean = "https:" + clean;
+        }
         for (final VideoStream existing : hlsStreams) {
-            if (url.equals(existing.getContent())) {
+            if (clean.equals(existing.getContent())) {
                 return;
             }
         }
         final String safeResolution = resolution == null
                 ? VideoStream.RESOLUTION_UNKNOWN : resolution;
-        hlsStreams.add(new VideoStream.Builder()
+        final VideoStream.Builder builder = new VideoStream.Builder()
                 .setId("acfun-" + safeResolution + "-" + hlsStreams.size())
-                .setContent(url, true)
+                .setContent(clean, true)
                 .setIsVideoOnly(false)
                 .setResolution(safeResolution)
                 .setMediaFormat(MediaFormat.MPEG_4)
                 .setDeliveryMethod(DeliveryMethod.HLS)
-                .setManifestUrl(url)
-                .build());
+                .setManifestUrl(clean)
+                // AcFun/Kuaishou HLS hosts hotlink-block segment requests
+                // without an acfun.cn Referer + browser UA.
+                .setRequestHeaders(AcFunApi.requestHeaders());
+        final int height = heightFromLabel(safeResolution);
+        if (height > 0) {
+            builder.setHeight(height);
+        }
+        hlsStreams.add(builder.build());
+    }
+
+    /**
+     * Order for playback start: highest stream at or below 720p first
+     * (fast, reliable start), then unknown-height, then above-720p, each
+     * group tallest first. Stable, so a primary stays ahead of its
+     * backupUrl alternate at the same height. get(0)/getHlsUrl() is the
+     * starting stream; the rest remain available as quality/fallback.
+     */
+    static void sortForStart(final List<VideoStream> streams) {
+        streams.sort(Comparator
+                .comparingInt((VideoStream stream) -> startGroup(heightOf(stream)))
+                .thenComparing(Comparator.comparingInt(
+                        AcFunStreamExtractor::heightOf).reversed()));
+    }
+
+    private static int startGroup(final int height) {
+        if (height > 0 && height <= MAX_START_HEIGHT) {
+            return 0;
+        }
+        return height == 0 ? 1 : 2;
     }
 
     private static int heightOf(final VideoStream stream) {
-        try {
-            return Integer.parseInt(
-                    stream.getResolution().replaceAll("[^0-9]", ""));
-        } catch (final Exception e) {
-            return 0;
+        if (stream.getHeight() > 0) {
+            return stream.getHeight();
         }
+        return heightFromLabel(stream.getResolution());
     }
 
     private static String nullToEmpty(@Nullable final String value) {

@@ -150,15 +150,21 @@ internal object TikTokYoutubeDlRuntime {
  * The URL list can be overridden through the qplay_tiktok_public_creator_urls
  * preference (one URL per line); otherwise a small public starter list is used.
  *
- * Creators race in parallel and the load returns as soon as
+ * At most [MAX_CONCURRENT_CREATORS] creators are in flight at once
+ * (a slot refills as each answers) and the load returns as soon as
  * [TARGET_CANDIDATES] candidates are in hand, every creator has
- * answered, or [CANDIDATE_DEADLINE_MS] passes — whichever comes first.
- * Each creator call is capped at [CREATOR_TIMEOUT_MS] and its yt-dlp
- * process is killed on timeout, so one stuck creator cannot hold the
- * lane (previously: 8 creators, semaphore 4, 25s each, awaitAll, no
- * progressive return). Abandoned creator jobs are detached but
- * self-bound by that same timeout/kill, so early return leaks nothing
- * unbounded.
+ * answered, or [CANDIDATE_DEADLINE_MS] passes. The concurrency cap
+ * matters on a VPN: firing all 8 creators (then 4 resolves) as
+ * parallel yt-dlp bursts from one datacenter exit IP — e.g. a
+ * Switzerland VPN, where TikTok is not banned — is exactly what
+ * trips TikTok's captcha/403/rate-limit bot checks. Each creator
+ * call is capped at [CREATOR_TIMEOUT_MS] and its yt-dlp process is
+ * killed on timeout; abandoned jobs are detached but self-bound by
+ * that same timeout/kill, and no queued excess is ever launched, so
+ * early return leaks nothing unbounded.
+ *
+ * No country/IP/VPN detection anywhere: the lane simply tries over
+ * whatever connection the phone has (VPN included).
  */
 class TikTokYoutubeDlCandidateSource(
     context: Context
@@ -171,18 +177,32 @@ class TikTokYoutubeDlCandidateSource(
             TikTokYoutubeDlRuntime.ensureInitialized(appContext)
             val feedUrls = readFeedUrls()
             if (feedUrls.isEmpty()) return emptyList()
-            Log.i(TAG, "Racing ${feedUrls.size} creators for candidates")
+            Log.i(
+                TAG,
+                "Loading candidates from ${feedUrls.size} creators, " +
+                    "max $MAX_CONCURRENT_CREATORS in flight " +
+                    "(args: force-ipv4, no-geo-bypass, socket-timeout=" +
+                    "${SOCKET_TIMEOUT_SECONDS}s)"
+            )
 
             val outcomesChannel = Channel<CreatorOutcome>(Channel.UNLIMITED)
-            feedUrls.forEach { feedUrl ->
-                creatorScope.launch {
-                    outcomesChannel.trySend(loadCreator(feedUrl))
-                }
-            }
             val outcomes = mutableListOf<CreatorOutcome>()
             val seenIds = mutableSetOf<String>()
+            var launched = 0
             val deadlineNs = System.nanoTime() + CANDIDATE_DEADLINE_MS * 1_000_000
             while (outcomes.size < feedUrls.size && seenIds.size < TARGET_CANDIDATES) {
+                // Refill free slots only: never queue a burst of
+                // yt-dlp processes behind the cap (they would fire
+                // after an early return, for nothing, from the same
+                // VPN exit IP).
+                while (launched < feedUrls.size &&
+                    launched - outcomes.size < MAX_CONCURRENT_CREATORS
+                ) {
+                    val feedUrl = feedUrls[launched++]
+                    creatorScope.launch {
+                        outcomesChannel.trySend(loadCreator(feedUrl))
+                    }
+                }
                 val remainingMs = (deadlineNs - System.nanoTime()) / 1_000_000
                 if (remainingMs <= 0) break
                 val outcome = withTimeoutOrNull(remainingMs) {
@@ -234,14 +254,18 @@ class TikTokYoutubeDlCandidateSource(
     }
 
     /**
-     * Direct try, no country rules: if every answered fetch was
-     * refused, say so plainly instead of returning a silent empty list.
-     * The caller decides how to present it (mix: just skip TikTok;
-     * Platforms tap: unavailable-in-this-country). The country claim is
-     * made only when EVERY error classifies as unavailable — a mix of
-     * e.g. captcha 403s and one DNS hiccup is a load failure with the
-     * honest hint, not a country block. No answered creators at all
-     * means the deadline hit: a timeout, plainly.
+     * Direct try, no country rules: if every fetch was refused, say
+     * so plainly instead of returning a silent empty list. The caller
+     * decides how to present it (mix: just skip TikTok; Platforms
+     * tap: the status text). The unavailable-in-country claim is made
+     * only when EVERY creator actually answered AND every error is
+     * explicit geo wording/451 (see [TikTokFailureClassifier]) — if
+     * some creators never answered before the deadline, or any error
+     * is captcha/403/IP-refusal/DNS/timeout, it is a load failure
+     * with the honest hint. That keeps a Switzerland-VPN failure
+     * (TikTok is not banned there) from ever being reported as a
+     * country block. No answered creators at all means the deadline
+     * hit: a timeout, plainly.
      */
     private fun throwIfAllFailed(outcomes: List<CreatorOutcome>, creatorCount: Int) {
         if (outcomes.isEmpty()) {
@@ -252,14 +276,17 @@ class TikTokYoutubeDlCandidateSource(
         }
         val errors = outcomes.mapNotNull { it.error }
         if (errors.isEmpty()) return // answered, genuinely no videos: EMPTY upstream
-        val allUnavailable = errors.all {
+        val allUnavailable = outcomes.size >= creatorCount && errors.all {
             TikTokFailureClassifier.classify(it) ==
                 TikTokLaneState.UNAVAILABLE_IN_COUNTRY
         }
         Log.w(
             TAG,
-            "All $creatorCount creators failed (${errors.size} errors): " +
-                errors.first().take(300)
+            "No candidates: ${outcomes.size}/$creatorCount creators " +
+                "answered, ${errors.size} errors, states=" +
+                errors.map { TikTokFailureClassifier.classify(it) }
+                    .groupingBy { it }.eachCount() +
+                ", firstError=" + errors.first().take(300)
         )
         throw TikTokFetchException(
             if (allUnavailable) {
@@ -287,6 +314,7 @@ class TikTokYoutubeDlCandidateSource(
         // process by its unique id: one stuck creator must not hold the
         // lane hostage or keep running after being abandoned.
         val processId = "qplay-tiktok-creator-${UUID.randomUUID()}"
+        val startedAtNs = System.nanoTime()
         val deferred = CoroutineScope(SupervisorJob() + Dispatchers.IO).async {
             runCatching {
                 val request = YoutubeDLRequest(feedUrl)
@@ -296,11 +324,28 @@ class TikTokYoutubeDlCandidateSource(
                     .addOption("--no-warnings")
                     .addOption("--no-progress")
                     .addOption("--ignore-errors")
+                    // Follow the phone's real connection (incl. VPN):
+                    // --force-ipv4 keeps yt-dlp on the tunnelled IPv4
+                    // path instead of a possibly un-tunnelled/leaking
+                    // IPv6 route that TikTok would geo-block, and
+                    // --no-geo-bypass sends no faked X-Forwarded-For
+                    // that would contradict the VPN exit IP and trip
+                    // bot checks. Deliberately NO --geo-bypass /
+                    // --geo-bypass-country: nothing here fakes a country.
+                    .addOption("--force-ipv4")
+                    .addOption("--no-geo-bypass")
                     .addOption("--retries", "1")
-                    .addOption("--extractor-retries", "1")
-                    .addOption("--socket-timeout", "5")
+                    .addOption("--extractor-retries", "2")
+                    // 5s was too tight through a VPN; see constants.
+                    .addOption("--socket-timeout", SOCKET_TIMEOUT_SECONDS)
                     .addOption("--playlist-end", MAX_PER_CREATOR)
                 val response = YoutubeDL.getInstance().execute(request, processId)
+                Log.i(
+                    TAG,
+                    "Creator $feedUrl yt-dlp exit=${response.exitCode} " +
+                        "out=${response.out.orEmpty().length} chars " +
+                        "err=${response.err.orEmpty().length} chars"
+                )
                 val items = parseFlatPlaylist(response.out.orEmpty(), feedUrl)
                 if (items.isNotEmpty()) {
                     CreatorOutcome(items)
@@ -347,7 +392,16 @@ class TikTokYoutubeDlCandidateSource(
                 "creator feed timed out after ${CREATOR_TIMEOUT_MS}ms"
             )
         }
-        Log.i(TAG, "Creator $feedUrl -> ${outcome.items.size} candidates")
+        val elapsedMs = (System.nanoTime() - startedAtNs) / 1_000_000
+        Log.i(
+            TAG,
+            "Creator $feedUrl -> ${outcome.items.size} candidates " +
+                "in ${elapsedMs}ms" +
+                (outcome.error?.let {
+                    ", errorState=${TikTokFailureClassifier.classify(it)}" +
+                        ", error=" + it.take(200)
+                } ?: "")
+        )
         return outcome
     }
 
@@ -480,20 +534,36 @@ class TikTokYoutubeDlCandidateSource(
 
         /** Return as soon as this many distinct candidates are in hand. */
         const val TARGET_CANDIDATES = 12
-        const val CREATOR_TIMEOUT_MS = 10_000L
-        const val CANDIDATE_DEADLINE_MS = 12_000L
+
+        /**
+         * In-flight creator cap: enough to be quick, low enough not
+         * to look like a bot burst from one (VPN) exit IP.
+         */
+        const val MAX_CONCURRENT_CREATORS = 3
+
+        // VPN-realistic budgets (were 10s/12s with a 5s socket
+        // timeout, which a Switzerland-VPN round trip + Python
+        // startup could exceed before TikTok even answered).
+        const val CREATOR_TIMEOUT_MS = 15_000L
+        const val CANDIDATE_DEADLINE_MS = 16_000L
+        const val SOCKET_TIMEOUT_SECONDS = "10"
         const val MAX_SHORT_SECONDS = 180
         const val MAX_ERROR_CHARS = 500
         val CREATOR_PATH = Regex("""/@[A-Za-z0-9._-]+/?""")
+
+        // Globally-available creators first: US sports/streaming
+        // accounts (@espn/@nba/@netflix) are the ones most likely to
+        // be rights-restricted outside the US (e.g. from a Swiss
+        // exit), so they are fallbacks, not the first slots tried.
         val DEFAULT_PUBLIC_CREATOR_FEEDS = listOf(
             "https://www.tiktok.com/@tiktok",
             "https://www.tiktok.com/@nasa",
             "https://www.tiktok.com/@natgeo",
             "https://www.tiktok.com/@redbull",
+            "https://www.tiktok.com/@olympics",
             "https://www.tiktok.com/@netflix",
             "https://www.tiktok.com/@espn",
-            "https://www.tiktok.com/@nba",
-            "https://www.tiktok.com/@olympics"
+            "https://www.tiktok.com/@nba"
         )
     }
 }
@@ -519,6 +589,7 @@ class YoutubeDlTikTokStreamResolver(
     override suspend fun resolve(candidate: TikTokVideoCandidate): TikTokResolvedStream? {
         TikTokYoutubeDlRuntime.ensureInitialized(appContext)
         val processId = "qplay-tiktok-resolve-${UUID.randomUUID()}"
+        val startedAtNs = System.nanoTime()
         val deferred = CoroutineScope(SupervisorJob() + Dispatchers.IO).async {
             val request = YoutubeDLRequest(candidate.canonicalUrl)
                 .addOption("--no-playlist")
@@ -527,9 +598,13 @@ class YoutubeDlTikTokStreamResolver(
                 .addOption("--no-warnings")
                 .addOption("--no-progress")
                 .addOption("--ignore-errors")
+                // Same VPN reasoning as the candidate source:
+                // tunnelled IPv4, no faked X-Forwarded-For/country.
+                .addOption("--force-ipv4")
+                .addOption("--no-geo-bypass")
                 .addOption("--retries", "1")
-                .addOption("--extractor-retries", "1")
-                .addOption("--socket-timeout", "5")
+                .addOption("--extractor-retries", "2")
+                .addOption("--socket-timeout", "10")
                 // Progressive (audio+video in one file) first: a merged
                 // format would need ffmpeg and has no single URL.
                 .addOption(
@@ -538,6 +613,13 @@ class YoutubeDlTikTokStreamResolver(
                         "/best[acodec!=none][vcodec!=none]/best"
                 )
             val response = YoutubeDL.getInstance().execute(request, processId)
+            Log.i(
+                TAG,
+                "Resolve ${candidate.id} yt-dlp exit=${response.exitCode} " +
+                    "out=${response.out.orEmpty().length} chars " +
+                    "err=${response.err.orEmpty().length} chars in " +
+                    "${(System.nanoTime() - startedAtNs) / 1_000_000}ms"
+            )
             parseResolveOutput(response.out.orEmpty(), response.err.orEmpty())
         }
         return withTimeoutOrNull(RESOLVE_EXEC_TIMEOUT_MS) { deferred.await() }
@@ -614,8 +696,9 @@ class YoutubeDlTikTokStreamResolver(
         const val TAG = "TikTokYtDlpFeed"
 
         /** Shorter than the provider's per-resolve cap, so the kill
-         *  lands before the provider abandons its await. */
-        const val RESOLVE_EXEC_TIMEOUT_MS = 9_000L
+         *  lands before the provider abandons its await. Raised from
+         *  9s for VPN latency. */
+        const val RESOLVE_EXEC_TIMEOUT_MS = 11_000L
         const val MAX_ERROR_CHARS = 500
     }
 }

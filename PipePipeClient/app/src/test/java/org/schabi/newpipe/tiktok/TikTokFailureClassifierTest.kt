@@ -16,10 +16,6 @@ class TikTokFailureClassifierTest {
             )
         )
         assertEquals(
-            TikTokLaneState.UNAVAILABLE_IN_COUNTRY,
-            TikTokFailureClassifier.classify("Your IP address is blocked")
-        )
-        assertEquals(
             TIKTOK_UNAVAILABLE_MESSAGE,
             TikTokFailureClassifier.hint(
                 "ERROR: This video is not available in your country"
@@ -37,17 +33,39 @@ class TikTokFailureClassifierTest {
         )
     }
 
+    /**
+     * Regression (Switzerland VPN, TikTok not banned there): an
+     * IP-address refusal or a DNS/connect failure must NOT be
+     * reported as "not available in this country" — only the
+     * server's explicit geo wording / 451 may claim that.
+     */
     @Test
-    fun hardNetworkRefusalIsUnavailable() {
+    fun vpnIpBlockAndNetworkFailuresAreLoadFailedNotUnavailable() {
         assertEquals(
-            TikTokLaneState.UNAVAILABLE_IN_COUNTRY,
+            TikTokLaneState.LOAD_FAILED,
+            TikTokFailureClassifier.classify("Your IP address is blocked")
+        )
+        assertTrue(
+            TikTokFailureClassifier.hint("Your IP address is blocked")
+                ?.contains("VPN") == true
+        )
+        assertEquals(
+            TikTokLaneState.LOAD_FAILED,
             TikTokFailureClassifier.classify(
                 "UnknownHostException Unable to resolve host www.tiktok.com"
             )
         )
         assertEquals(
-            TikTokLaneState.UNAVAILABLE_IN_COUNTRY,
+            TikTokLaneState.LOAD_FAILED,
             TikTokFailureClassifier.classify("Connection refused")
+        )
+        assertEquals(
+            TikTokLaneState.LOAD_FAILED,
+            TikTokFailureClassifier.classify("Connection reset by peer")
+        )
+        assertTrue(
+            TikTokFailureClassifier.hint("Connection reset by peer")
+                ?.contains("network") == true
         )
     }
 

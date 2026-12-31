@@ -8,6 +8,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URI
 
@@ -30,9 +32,15 @@ data class TikTokLoadResult(
  *
  * - The candidate phase is capped ([candidatePhaseMs]) and the whole
  *   load at [overallDeadlineMs], so the status always reaches a
- *   terminal (non-loading) text within ~15-20s.
- * - Candidates resolve in parallel batches of [batchSize], each resolve
- *   capped at [resolveTimeoutMs] (or the remaining deadline, if less).
+ *   terminal (non-loading) text. Budgets are VPN-realistic (a
+ *   Switzerland VPN exit adds round-trip + yt-dlp startup latency);
+ *   batches still surface progressively via onBatch/onStatus.
+ * - Candidates resolve in batches of [batchSize] with at most
+ *   [MAX_CONCURRENT_RESOLVES] yt-dlp processes in flight: resolving
+ *   4 in parallel right after the candidate burst, all from one VPN
+ *   exit IP, trips TikTok captcha/403 bot checks in countries where
+ *   TikTok is not banned. Each resolve is capped at
+ *   [resolveTimeoutMs] (or the remaining deadline, if less).
  * - Status is updated on EVERY batch, success or failure, with the
  *   classified failure reason (captcha/login/timeout/geo/...) instead
  *   of silently swallowing resolve errors.
@@ -42,11 +50,13 @@ data class TikTokLoadResult(
  *   candidates are ever attempted. It does not keep resolving the
  *   whole candidate list before returning.
  *
- * No country is detected and no gate is consulted: the lane simply
- * tries to fetch. If the server/network refuses (banned country), the
- * result state is [TikTokLaneState.UNAVAILABLE_IN_COUNTRY] and the mix
- * just fills from the platforms that work. No item is emitted when
- * resolution returns a non-HTTPS/invalid media URI.
+ * No country/IP/VPN is detected and no gate is consulted: the lane
+ * simply tries over the phone's real connection (VPN included).
+ * [TikTokLaneState.UNAVAILABLE_IN_COUNTRY] is reported only on the
+ * server's explicit geo refusal (see [TikTokFailureClassifier]) —
+ * never for a VPN-IP refusal, captcha, 403, DNS or timeout — and the
+ * mix just fills from the platforms that work. No item is emitted
+ * when resolution returns a non-HTTPS/invalid media URI.
  *
  * The deadline parameters exist so unit tests can exercise the
  * deadline/failure paths without waiting out the production values;
@@ -134,10 +144,24 @@ class TikTokShortsProvider(
                     "TikTok: ${emitted.size} videos"
                 }
             )
-            val perResolveMs = minOf(resolveTimeoutMs, remaining)
+            val resolveSlots = Semaphore(MAX_CONCURRENT_RESOLVES)
             val outcomes = coroutineScope {
                 slice.map { candidate ->
-                    async(Dispatchers.IO) { resolveOne(candidate, perResolveMs) }
+                    async(Dispatchers.IO) {
+                        resolveSlots.withPermit {
+                            // Budget from when this resolve actually
+                            // starts (after any slot wait), bounded by
+                            // the overall deadline.
+                            val budgetMs = minOf(resolveTimeoutMs, remainingMs())
+                            if (budgetMs <= MIN_RESOLVE_MS) {
+                                ResolveOutcome(
+                                    errorText = "resolve deadline exceeded (timed out)"
+                                )
+                            } else {
+                                resolveOne(candidate, budgetMs)
+                            }
+                        }
+                    }
                 }.awaitAll()
             }
             val fresh = outcomes.mapNotNull { it.item }
@@ -146,7 +170,11 @@ class TikTokShortsProvider(
             Log.i(
                 TAG,
                 "Resolved batch: ${fresh.size} playable, ${emitted.size} total, " +
-                    "${outcomes.count { it.errorText != null }} failed"
+                    "${outcomes.count { it.errorText != null }} failed, " +
+                    "errorStates=" + outcomes.mapNotNull { it.errorText }
+                        .map { TikTokFailureClassifier.classify(it) }
+                        .groupingBy { it }.eachCount() +
+                    ", elapsed=${overallDeadlineMs - remainingMs()}ms"
             )
             val willContinue = emitted.size < batchSize &&
                 attempted < minOf(valid.size, maxAttempted) &&
@@ -278,13 +306,21 @@ class TikTokShortsProvider(
     private companion object {
         const val TAG = "TikTokLane"
 
-        /** Terminal status within this budget, start to finish. */
-        const val OVERALL_DEADLINE_MS = 20_000L
+        /**
+         * Terminal status within this budget, start to finish.
+         * Raised from 20s: candidate (16s deadline) + two waves of
+         * resolves at concurrency 2 does not fit a VPN connection
+         * in 20s, and a premature deadline read as "TikTok broken".
+         */
+        const val OVERALL_DEADLINE_MS = 30_000L
 
         /** Candidate fetch cap; leaves the rest of the deadline to resolve. */
-        const val CANDIDATE_PHASE_MS = 14_000L
-        const val RESOLVE_TIMEOUT_MS = 10_000L
+        const val CANDIDATE_PHASE_MS = 18_000L
+        const val RESOLVE_TIMEOUT_MS = 12_000L
         const val BATCH_SIZE = 4
+
+        /** yt-dlp resolves in flight at once (VPN bot-check friendly). */
+        const val MAX_CONCURRENT_RESOLVES = 2
 
         /** Never attempt more than this many resolves in one load. */
         const val MAX_ATTEMPTED = 12

@@ -11,7 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -39,26 +40,27 @@ import kotlin.math.sin
  * The video always keeps its correct aspect ratio (never stretched or
  * cropped), so a 9:16 clip on a taller phone — or a square/landscape
  * clip — leaves empty space above/below. That space is never black:
+ * a soft blue-sky-to-pond gradient with drifting clouds, a sleepy
+ * round bird napping on a cloud with floating "Z"s, gentle waves,
+ * cute fish with bubbles, and a slow turtle; the video's thumbnail
+ * blurred at low alpha over the sky so the scene borrows its colours;
+ * and a darkened top/bottom gradient so overlay text stays readable.
  *
- *  1. Base layer: a soft blue-sky-to-pond gradient scene drawn in one
- *     Compose [Canvas] (no image assets): drifting cartoon clouds, a
- *     sleepy round bird napping on a cloud with floating "Z"s, gentle
- *     waves, cute fish swimming with bubbles, and a slow turtle.
- *  2. The video's own thumbnail, blurred and kept at low alpha over
- *     the sky, so the scene picks up the video's colours.
- *  3. A darkened gradient at the top/bottom edges so the title, badge
- *     and action rail stay readable and the video edge melts into the
- *     scene instead of ending at a hard bar.
+ * Uniqueness: placement/speeds/colours come from a stable hash of the
+ * video id/url, so every Short gets its own scene and the same Short
+ * always looks the same.
  *
- * Uniqueness: cloud/fish placement, creature side, speeds and colour
- * leans come from a stable hash of the video id/url, so every Short
- * gets its own little scene while the same Short always looks the same.
- *
- * Performance: one Canvas, a handful of reused [Path] objects, only
- * circles/ovals/lines — no per-frame allocation beyond brushes. The
- * animation is slow (14s loop) and only runs while [animate] is true
- * (the settled/current page); off-screen pages draw one static frame,
- * so playback is never competing with neighbouring pages.
+ * Performance (this used to run at visibly low FPS): the animated
+ * phase is a [State] that is read ONLY inside the [Canvas] draw
+ * lambda, never during composition. A frame therefore invalidates
+ * just the draw phase — no recomposition, no new brushes/modifiers,
+ * and the static blurred-thumbnail layer is not recreated. Brushes
+ * and paths are remembered, colours/specs are precomputed constants
+ * (no per-frame list/Path/Color.copy allocation), and the scene is
+ * deliberately lean (~half the former shapes: 3 clouds, 6 sparkles,
+ * 2 wave bands, 2 fish) to cut alpha overdraw over the video. The
+ * animation only runs while [animate] is true (settled/current page);
+ * off-screen pages draw one static frame.
  */
 @Composable
 internal fun QPlayShortsAmbientBackground(
@@ -69,28 +71,33 @@ internal fun QPlayShortsAmbientBackground(
     modifier: Modifier = Modifier
 ) {
     val seed = remember(seedKey) { qplayAmbientSeed(seedKey) }
-
-    // Only the settled/current page runs the infinite transition.
-    val phase = if (animate) qplayAmbientAnimatedPhase() else seed.phase
+    // State, NOT a delegated value: reading it here would recompose
+    // this whole background (brushes, blurred image, modifiers) on
+    // every animation frame. It is read in the Canvas draw lambda.
+    val phaseState = qplayAmbientPhaseState(animate, seed.phase)
     val paths = remember { List(4) { Path() } }
-
-    Box(
-        modifier.background(
-            Brush.verticalGradient(
-                listOf(
-                    Color(0xFF1D5FA8),
-                    Color(0xFF3E9BE0),
-                    Color(0xFF8FD3F4),
-                    Color(0xFFCDEFFB),
-                    Color(0xFF7FC8E8),
-                    Color(0xFF2F7FB8)
-                )
+    val skyBrush = remember {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF1D5FA8), Color(0xFF3E9BE0), Color(0xFF8FD3F4),
+                Color(0xFFCDEFFB), Color(0xFF7FC8E8), Color(0xFF2F7FB8)
             )
         )
-    ) {
+    }
+    val edgeBrush = remember {
+        Brush.verticalGradient(
+            listOf(
+                Color(0x66061A33), Color.Transparent,
+                Color.Transparent, Color(0x80061A33)
+            )
+        )
+    }
+
+    Box(modifier.background(skyBrush)) {
         if (!thumbnailUrl.isNullOrBlank()) {
-            // Blurred thumbnail tint: the scene borrows the video's
-            // colours without hiding the sky/creatures.
+            // Static layer: composed once, never per frame. Modest
+            // blur radius/alpha — a full-screen 48dp blur is one of
+            // the most expensive things on this screen.
             AsyncImage(
                 model = thumbnailUrl,
                 imageLoader = imageLoader,
@@ -98,47 +105,22 @@ internal fun QPlayShortsAmbientBackground(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = 0.30f
+                        alpha = 0.22f
                         // Overscan so blur edges never show the page edge.
                         scaleX = 1.25f
                         scaleY = 1.25f
                     }
-                    .blur(48.dp),
+                    .blur(28.dp),
                 contentScale = ContentScale.Crop
-            )
-            // Sky wash over the tint so it blends into the scene.
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0x592E7CD6),
-                            Color(0x1F8FD3F4),
-                            Color(0x1F8FD3F4),
-                            Color(0x592F7FB8)
-                        )
-                    )
-                )
             )
         }
 
         Canvas(Modifier.fillMaxSize()) {
-            drawCuteSkyScene(seed, phase, paths)
+            // Draw-phase read: only this Canvas redraws per frame.
+            drawCuteSkyScene(seed, phaseState.value, paths)
         }
 
-        // Darken top/bottom edges: overlay text stays readable and the
-        // video's edge fades into the scene.
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0x66061A33),
-                        Color.Transparent,
-                        Color.Transparent,
-                        Color(0x80061A33)
-                    )
-                )
-            )
-        )
+        Box(Modifier.fillMaxSize().background(edgeBrush))
     }
 }
 
@@ -174,29 +156,69 @@ private fun qplayAmbientSeed(key: String): QPlayAmbientSeed {
     return QPlayAmbientSeed(
         phase = unit(6) * (2f * PI).toFloat(),
         unit = FloatArray(24) { unit(it + 1) },
-        fishColors = List(3) { fishPalette[(start + it * 2) % fishPalette.size] },
+        fishColors = List(2) { fishPalette[(start + it * 2) % fishPalette.size] },
         birdColor = birdPalette[(unit(21) * birdPalette.size).toInt()
             .coerceIn(0, birdPalette.lastIndex)]
     )
 }
 
-/** Infinite phase, composed only while the page is settled/current. */
+/**
+ * Infinite phase as un-read [State], composed only while the page is
+ * settled/current; otherwise a constant state for one static frame.
+ */
 @Composable
-private fun qplayAmbientAnimatedPhase(): Float {
-    val transition = rememberInfiniteTransition(label = "shortsAmbient")
-    val animatedPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 14_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "shortsAmbientPhase"
-    )
-    return animatedPhase
+private fun qplayAmbientPhaseState(animate: Boolean, staticPhase: Float): State<Float> {
+    return if (animate) {
+        val transition = rememberInfiniteTransition(label = "shortsAmbient")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 14_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "shortsAmbientPhase"
+        )
+    } else {
+        remember(staticPhase) { mutableStateOf(staticPhase) }
+    }
 }
 
 private fun wrap01(value: Float): Float = value - floor(value)
+
+// Precomputed once: no per-frame spec lists or Color.copy() calls.
+private val CloudShade = Color(0xB8BFE3F5)
+private val CloudWhite = Color(0xE0FFFFFF)
+private val SunGlow = Color(0x66FFE89A)
+private val SunCore = Color(0xE6FFF8DC)
+private val Ink = Color(0xFF23405A)
+private val Cheek = Color(0xBFFFA8C5)
+private val Belly = Color(0xF2FFFBF0)
+private val Beak = Color(0xFFFFB25E)
+private val WaveBack = Color(0x732B8CBE)
+private val WaveFront = Color(0xA61F6FA8)
+private val BubbleWhite = Color(0x73FFFFFF)
+private val FishShine = Color(0x59FFFFFF)
+private val FishStripe = Color(0x8CFFFFFF)
+private val TurtleSkin = Color(0xFF7FC98F)
+private val TurtleHead = Color(0xFF9BD8A6)
+private val TurtleShell = Color(0xFF4CAF7D)
+private val TurtleSpot = Color(0xD98FD0A8)
+private val TurtleRim = Color(0xFF66BB8A)
+
+// (baseX, yFraction, driftSpeed) per cloud.
+private val CloudSpecs = listOf(
+    Triple(0.05f, 0.30f, 0.055f),
+    Triple(0.62f, 0.13f, 0.075f),
+    Triple(0.30f, 0.23f, 0.045f)
+)
+
+// (dx, dy, radius) shell spots, in turtle-width units.
+private val TurtleSpots = listOf(
+    Triple(-0.24f, -0.62f, 0.11f),
+    Triple(0.05f, -0.78f, 0.13f),
+    Triple(0.28f, -0.48f, 0.09f)
+)
 
 /** The whole cute scene. [phase] is 0..2π over a slow 14s loop. */
 private fun DrawScope.drawCuteSkyScene(
@@ -210,67 +232,60 @@ private fun DrawScope.drawCuteSkyScene(
     val t = phase / (2f * PI).toFloat() // 0..1 per loop
     val u = seed.unit
 
-    // Soft sun glow, top corner opposite the bird.
+    // Soft sun, top corner opposite the bird (2 circles, was 3).
     val birdOnLeft = u[0] < 0.5f
     val sunCenter = Offset(w * if (birdOnLeft) 0.84f else 0.16f, h * 0.07f)
-    drawCircle(Color(0xFFFFF3B0).copy(alpha = 0.35f), w * 0.20f, sunCenter)
-    drawCircle(Color(0xFFFFE89A).copy(alpha = 0.55f), w * 0.11f, sunCenter)
-    drawCircle(Color(0xFFFFF8DC).copy(alpha = 0.9f), w * 0.065f, sunCenter)
+    drawCircle(SunGlow, w * 0.16f, sunCenter)
+    drawCircle(SunCore, w * 0.065f, sunCenter)
 
-    // Twinkling sparkles in the sky.
-    for (i in 0 until 10) {
+    // Twinkling sparkles (6, was 10).
+    for (i in 0 until 6) {
         val sx = w * (0.06f + 0.88f * u[(i * 2 + 1) % u.size])
         val sy = h * (0.03f + 0.30f * u[(i * 2 + 2) % u.size])
         val twinkle = 0.35f + 0.65f * abs(sin(phase * 0.7f + i * 1.7f))
         val r = w * 0.008f * twinkle + 1f
         val sparkle = Color.White.copy(alpha = 0.55f * twinkle)
-        drawLine(sparkle, Offset(sx - r, sy), Offset(sx + r, sy), strokeWidth = r * 0.55f, cap = StrokeCap.Round)
-        drawLine(sparkle, Offset(sx, sy - r), Offset(sx, sy + r), strokeWidth = r * 0.55f, cap = StrokeCap.Round)
+        drawLine(sparkle, Offset(sx - r, sy), Offset(sx + r, sy),
+            strokeWidth = r * 0.55f, cap = StrokeCap.Round)
+        drawLine(sparkle, Offset(sx, sy - r), Offset(sx, sy + r),
+            strokeWidth = r * 0.55f, cap = StrokeCap.Round)
     }
 
-    // Drifting clouds (slow wrap-around drift, varied size/height).
-    val cloudSpecs = listOf(
-        Triple(0.05f, 0.30f, 0.055f),
-        Triple(0.62f, 0.13f, 0.075f),
-        Triple(0.30f, 0.22f, 0.045f),
-        Triple(0.85f, 0.27f, 0.060f),
-        Triple(0.12f, 0.36f, 0.040f)
-    )
-    cloudSpecs.forEachIndexed { index, (baseX, yFraction, speed) ->
+    // Drifting clouds (3, was 5; spec list is a constant).
+    CloudSpecs.forEachIndexed { index, (baseX, yFraction, speed) ->
         val cx = (wrap01(baseX + u[index + 3] * 0.2f + t * speed) * 1.35f - 0.175f) * w
         val cy = h * yFraction + sin(phase * 0.5f + index * 2.1f) * h * 0.004f
-        val cloudWidth = w * (0.30f + 0.10f * u[index + 8])
-        drawCloud(cx, cy, cloudWidth, alpha = 0.82f - index * 0.07f)
+        drawCloud(cx, cy, w * (0.30f + 0.10f * u[index + 8]))
     }
 
     // Sleepy bird napping on its own cloud.
     val birdX = w * if (birdOnLeft) 0.24f else 0.76f
     val birdCloudY = h * (0.145f + 0.03f * u[13])
     val bob = sin(phase * 0.8f) * h * 0.0035f
-    drawCloud(birdX, birdCloudY + bob, w * 0.42f, alpha = 0.95f)
+    drawCloud(birdX, birdCloudY + bob, w * 0.42f)
     drawSleepyBird(
         center = Offset(birdX, birdCloudY - w * 0.055f + bob),
         radius = w * 0.085f,
         bodyColor = seed.birdColor,
         phase = phase,
-        zPath = paths[0]
+        zPath = paths[0],
+        beakPath = paths[3]
     )
 
-    // Layered pond waves along the bottom.
-    drawWaveBand(paths[1], baseY = h * 0.845f, amp = h * 0.012f, phase = phase * 0.6f,
-        color = Color(0xFF3FA7D6).copy(alpha = 0.45f))
-    drawWaveBand(paths[1], baseY = h * 0.895f, amp = h * 0.014f, phase = phase * 0.6f + 1.8f,
-        color = Color(0xFF2B8CBE).copy(alpha = 0.55f))
-    drawWaveBand(paths[1], baseY = h * 0.95f, amp = h * 0.012f, phase = phase * 0.6f + 3.6f,
-        color = Color(0xFF1F6FA8).copy(alpha = 0.65f))
+    // Layered pond waves (2 bands, was 3; 16 steps, was 28).
+    drawWaveBand(paths[1], baseY = h * 0.885f, amp = h * 0.014f,
+        phase = phase * 0.6f + 1.8f, color = WaveBack)
+    drawWaveBand(paths[1], baseY = h * 0.95f, amp = h * 0.012f,
+        phase = phase * 0.6f + 3.6f, color = WaveFront)
 
-    // Cute fish swimming through the pond, bubbles trailing up.
-    for (i in 0 until 3) {
+    // Cute fish (2, was 3), two bubbles each (was three).
+    val bubbleStroke = Stroke(width = w * 0.0022f)
+    for (i in 0 until 2) {
         val direction = if (i % 2 == 0) 1f else -1f
         val speed = 0.30f + 0.10f * u[14 + i]
         val travel = wrap01(u[17 + i] + t * speed) * 1.30f - 0.15f
         val fishX = w * if (direction > 0f) travel else 1f - travel
-        val fishY = h * (0.875f + 0.035f * i) +
+        val fishY = h * (0.885f + 0.04f * i) +
             sin(phase * 1.3f + i * 2.4f) * h * 0.006f
         drawFish(
             center = Offset(fishX, fishY),
@@ -280,44 +295,44 @@ private fun DrawScope.drawCuteSkyScene(
             phase = phase + i * 2.0f,
             tailPath = paths[2]
         )
-        for (b in 0 until 3) {
-            val bubbleT = wrap01(t * 0.9f + b * 0.33f + u[20 + i] * 0.3f)
-            val bx = fishX + direction * w * 0.075f +
-                sin(phase * 2f + b * 2.2f) * w * 0.006f
-            val by = fishY - bubbleT * h * 0.055f
+        for (b in 0 until 2) {
+            val bubbleT = wrap01(t * 0.9f + b * 0.5f + u[20 + i] * 0.3f)
             drawCircle(
-                Color.White.copy(alpha = 0.45f * (1f - bubbleT)),
+                BubbleWhite,
                 radius = w * (0.006f + 0.005f * bubbleT),
-                center = Offset(bx, by),
-                style = Stroke(width = w * 0.0022f)
+                center = Offset(
+                    fishX + direction * w * 0.075f +
+                        sin(phase * 2f + b * 2.2f) * w * 0.006f,
+                    fishY - bubbleT * h * 0.055f
+                ),
+                style = bubbleStroke
             )
         }
     }
 
-    // Slow turtle paddling near the bottom corner.
-    val turtleX = w * (0.5f + sin(phase * 0.35f + u[22] * 6.28f) * 0.30f)
-    val turtleY = h * 0.935f + sin(phase * 0.9f) * h * 0.004f
+    // Slow turtle paddling near the bottom.
     drawTurtle(
-        center = Offset(turtleX, turtleY),
+        center = Offset(
+            w * (0.5f + sin(phase * 0.35f + u[22] * 6.28f) * 0.30f),
+            h * 0.935f + sin(phase * 0.9f) * h * 0.004f
+        ),
         width = w * 0.24f,
         phase = phase
     )
 }
 
-private fun DrawScope.drawCloud(cx: Float, cy: Float, width: Float, alpha: Float) {
-    val shade = Color(0xFFBFE3F5).copy(alpha = alpha * 0.85f)
-    val white = Color.White.copy(alpha = alpha)
-    // Soft shaded underside, then fluffy white puffs.
+private fun DrawScope.drawCloud(cx: Float, cy: Float, width: Float) {
+    // Shaded underside, then fluffy white puffs (fixed-alpha colours).
     drawOval(
-        shade,
+        CloudShade,
         topLeft = Offset(cx - width * 0.46f, cy - width * 0.10f),
         size = Size(width * 0.92f, width * 0.30f)
     )
-    drawCircle(white, width * 0.20f, Offset(cx - width * 0.26f, cy - width * 0.06f))
-    drawCircle(white, width * 0.27f, Offset(cx, cy - width * 0.14f))
-    drawCircle(white, width * 0.21f, Offset(cx + width * 0.27f, cy - width * 0.05f))
+    drawCircle(CloudWhite, width * 0.20f, Offset(cx - width * 0.26f, cy - width * 0.06f))
+    drawCircle(CloudWhite, width * 0.27f, Offset(cx, cy - width * 0.14f))
+    drawCircle(CloudWhite, width * 0.21f, Offset(cx + width * 0.27f, cy - width * 0.05f))
     drawOval(
-        white,
+        CloudWhite,
         topLeft = Offset(cx - width * 0.44f, cy - width * 0.13f),
         size = Size(width * 0.88f, width * 0.26f)
     )
@@ -328,40 +343,39 @@ private fun DrawScope.drawSleepyBird(
     radius: Float,
     bodyColor: Color,
     phase: Float,
-    zPath: Path
+    zPath: Path,
+    beakPath: Path
 ) {
-    val outline = Color(0xFF2A5A7B).copy(alpha = 0.35f)
-    // Tail feathers.
+    // Tail feathers, round body, cream belly.
     drawOval(
-        bodyColor.copy(alpha = 0.85f),
+        bodyColor,
         topLeft = Offset(center.x - radius * 1.25f, center.y - radius * 0.15f),
         size = Size(radius * 0.85f, radius * 0.42f)
     )
-    // Round body + cream belly.
     drawCircle(bodyColor, radius, center)
-    drawCircle(bodyColor, radius, center, style = Stroke(width = radius * 0.06f))
     drawOval(
-        Color(0xFFFFFBF0).copy(alpha = 0.95f),
+        Belly,
         topLeft = Offset(center.x - radius * 0.42f, center.y + radius * 0.05f),
         size = Size(radius * 0.95f, radius * 0.80f)
     )
     // Wing, gently rising/falling with sleepy breaths.
     val wingLift = sin(phase * 0.8f) * radius * 0.05f
     drawOval(
-        bodyColor.copy(alpha = 0.75f),
+        bodyColor,
         topLeft = Offset(center.x - radius * 0.55f, center.y - radius * 0.25f + wingLift),
         size = Size(radius * 0.85f, radius * 0.55f)
     )
     // Head tuft.
-    drawLine(outline, Offset(center.x + radius * 0.25f, center.y - radius * 0.92f),
+    drawLine(Ink, Offset(center.x + radius * 0.25f, center.y - radius * 0.92f),
         Offset(center.x + radius * 0.12f, center.y - radius * 1.22f),
         strokeWidth = radius * 0.09f, cap = StrokeCap.Round)
-    drawLine(outline, Offset(center.x + radius * 0.42f, center.y - radius * 0.88f),
+    drawLine(Ink, Offset(center.x + radius * 0.42f, center.y - radius * 0.88f),
         Offset(center.x + radius * 0.45f, center.y - radius * 1.20f),
         strokeWidth = radius * 0.09f, cap = StrokeCap.Round)
-    // Closed sleepy eye (happy arc) + pink cheek + tiny beak.
+    // Closed sleepy eye (happy arc) + pink cheek + tiny beak
+    // (beak reuses a remembered Path; it used to allocate per frame).
     drawArc(
-        color = Color(0xFF23405A),
+        color = Ink,
         startAngle = 15f,
         sweepAngle = 130f,
         useCenter = false,
@@ -369,31 +383,30 @@ private fun DrawScope.drawSleepyBird(
         size = Size(radius * 0.42f, radius * 0.34f),
         style = Stroke(width = radius * 0.09f, cap = StrokeCap.Round)
     )
-    drawCircle(
-        Color(0xFFFFA8C5).copy(alpha = 0.75f),
-        radius * 0.17f,
-        Offset(center.x + radius * 0.52f, center.y + radius * 0.08f)
-    )
-    val beak = Path().apply {
-        moveTo(center.x + radius * 0.82f, center.y - radius * 0.12f)
-        lineTo(center.x + radius * 1.18f, center.y + radius * 0.02f)
-        lineTo(center.x + radius * 0.80f, center.y + radius * 0.16f)
-        close()
-    }
-    drawPath(beak, Color(0xFFFFB25E))
-    // Floating "Z"s drifting up and fading, on a slow loop.
-    for (i in 0 until 3) {
-        val zt = wrap01(phase / (2f * PI).toFloat() * 0.8f + i * 0.33f)
+    drawCircle(Cheek, radius * 0.17f,
+        Offset(center.x + radius * 0.52f, center.y + radius * 0.08f))
+    beakPath.reset()
+    beakPath.moveTo(center.x + radius * 0.82f, center.y - radius * 0.12f)
+    beakPath.lineTo(center.x + radius * 1.18f, center.y + radius * 0.02f)
+    beakPath.lineTo(center.x + radius * 0.80f, center.y + radius * 0.16f)
+    beakPath.close()
+    drawPath(beakPath, Beak)
+    // Floating "Z"s drifting up and fading (2, was 3).
+    for (i in 0 until 2) {
+        val zt = wrap01(phase / (2f * PI).toFloat() * 0.8f + i * 0.5f)
         val zx = center.x + radius * (0.9f + zt * 0.9f)
         val zy = center.y - radius * (0.9f + zt * 1.5f)
         val zs = radius * (0.22f + zt * 0.30f)
-        val zColor = Color.White.copy(alpha = 0.85f * (1f - zt))
         zPath.reset()
         zPath.moveTo(zx - zs * 0.5f, zy - zs * 0.5f)
         zPath.lineTo(zx + zs * 0.5f, zy - zs * 0.5f)
         zPath.lineTo(zx - zs * 0.5f, zy + zs * 0.5f)
         zPath.lineTo(zx + zs * 0.5f, zy + zs * 0.5f)
-        drawPath(zPath, zColor, style = Stroke(width = zs * 0.22f, cap = StrokeCap.Round))
+        drawPath(
+            zPath,
+            Color.White.copy(alpha = 0.85f * (1f - zt)),
+            style = Stroke(width = zs * 0.22f, cap = StrokeCap.Round)
+        )
     }
 }
 
@@ -408,7 +421,7 @@ private fun DrawScope.drawWaveBand(
     val h = size.height
     path.reset()
     path.moveTo(0f, h)
-    val steps = 28
+    val steps = 16
     for (s in 0..steps) {
         val x = w * s / steps
         val y = baseY + sin(phase + s.toFloat() / steps * 2f * PI.toFloat() * 1.6f) * amp
@@ -437,21 +450,20 @@ private fun DrawScope.drawFish(
     tailPath.lineTo(tailBaseX - direction * length * 0.26f, center.y + wag * 0.4f)
     tailPath.lineTo(tailBaseX - direction * length * 0.34f, center.y + height * 0.52f + wag)
     tailPath.close()
-    drawPath(tailPath, color.copy(alpha = 0.80f))
-    // Body.
+    drawPath(tailPath, color)
+    // Body, belly shine, stripe.
     drawOval(
         color,
         topLeft = Offset(center.x - length * 0.5f, center.y - height * 0.5f),
         size = Size(length, height)
     )
-    // Belly shine + stripe.
     drawOval(
-        Color.White.copy(alpha = 0.35f),
+        FishShine,
         topLeft = Offset(center.x - length * 0.30f, center.y + height * 0.08f),
         size = Size(length * 0.58f, height * 0.34f)
     )
     drawArc(
-        color = Color.White.copy(alpha = 0.55f),
+        color = FishStripe,
         startAngle = if (direction > 0f) -55f else 125f,
         sweepAngle = 110f,
         useCenter = false,
@@ -459,12 +471,12 @@ private fun DrawScope.drawFish(
         size = Size(length * 0.36f, height * 0.84f),
         style = Stroke(width = length * 0.07f, cap = StrokeCap.Round)
     )
-    // Eye + cheek + smile.
+    // Eye + cheek.
     val eyeX = center.x + direction * length * 0.28f
     drawCircle(Color.White, length * 0.085f, Offset(eyeX, center.y - height * 0.10f))
-    drawCircle(Color(0xFF23405A), length * 0.045f,
+    drawCircle(Ink, length * 0.045f,
         Offset(eyeX + direction * length * 0.02f, center.y - height * 0.10f))
-    drawCircle(Color(0xFFFFA8C5).copy(alpha = 0.70f), length * 0.07f,
+    drawCircle(Cheek, length * 0.07f,
         Offset(center.x + direction * length * 0.38f, center.y + height * 0.14f))
 }
 
@@ -473,20 +485,20 @@ private fun DrawScope.drawTurtle(center: Offset, width: Float, phase: Float) {
     val paddle = sin(phase * 1.6f) * width * 0.035f
     // Flippers paddling slowly.
     drawOval(
-        Color(0xFF7FC98F),
+        TurtleSkin,
         topLeft = Offset(center.x - width * 0.52f, center.y + shellHeight * 0.18f + paddle),
         size = Size(width * 0.30f, width * 0.16f)
     )
     drawOval(
-        Color(0xFF7FC98F),
+        TurtleSkin,
         topLeft = Offset(center.x + width * 0.20f, center.y + shellHeight * 0.18f - paddle),
         size = Size(width * 0.30f, width * 0.16f)
     )
     // Head with happy closed eye + cheek.
     val headCenter = Offset(center.x + width * 0.52f, center.y - shellHeight * 0.18f)
-    drawCircle(Color(0xFF9BD8A6), width * 0.16f, headCenter)
+    drawCircle(TurtleHead, width * 0.16f, headCenter)
     drawArc(
-        color = Color(0xFF23405A),
+        color = Ink,
         startAngle = 15f,
         sweepAngle = 130f,
         useCenter = false,
@@ -494,42 +506,23 @@ private fun DrawScope.drawTurtle(center: Offset, width: Float, phase: Float) {
         size = Size(width * 0.11f, width * 0.09f),
         style = Stroke(width = width * 0.022f, cap = StrokeCap.Round)
     )
-    drawCircle(Color(0xFFFFA8C5).copy(alpha = 0.75f), width * 0.045f,
+    drawCircle(Cheek, width * 0.045f,
         Offset(headCenter.x + width * 0.07f, headCenter.y + width * 0.05f))
-    // Domed shell with spots.
+    // Domed shell with spots, then rim.
     drawArc(
-        color = Color(0xFF4CAF7D),
+        color = TurtleShell,
         startAngle = 180f,
         sweepAngle = 180f,
         useCenter = true,
         topLeft = Offset(center.x - width * 0.5f, center.y - shellHeight),
         size = Size(width, shellHeight * 2f)
     )
-    drawArc(
-        color = Color(0xFF2E7D5B).copy(alpha = 0.55f),
-        startAngle = 180f,
-        sweepAngle = 180f,
-        useCenter = false,
-        topLeft = Offset(center.x - width * 0.5f, center.y - shellHeight),
-        size = Size(width, shellHeight * 2f),
-        style = Stroke(width = width * 0.03f)
-    )
-    val spots = listOf(
-        Triple(-0.24f, -0.62f, 0.11f),
-        Triple(0.05f, -0.78f, 0.13f),
-        Triple(0.28f, -0.48f, 0.09f),
-        Triple(-0.05f, -0.35f, 0.08f)
-    )
-    spots.forEach { (dx, dy, r) ->
-        drawCircle(
-            Color(0xFF8FD0A8).copy(alpha = 0.85f),
-            width * r,
-            Offset(center.x + width * dx, center.y + shellHeight * dy)
-        )
+    TurtleSpots.forEach { (dx, dy, r) ->
+        drawCircle(TurtleSpot, width * r,
+            Offset(center.x + width * dx, center.y + shellHeight * dy))
     }
-    // Shell rim.
     drawOval(
-        Color(0xFF66BB8A),
+        TurtleRim,
         topLeft = Offset(center.x - width * 0.52f, center.y - shellHeight * 0.14f),
         size = Size(width * 1.04f, shellHeight * 0.28f)
     )
