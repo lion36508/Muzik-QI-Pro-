@@ -21,6 +21,7 @@ object TikTokHeaderAwareDataSourceFactory {
             .filterKeys { key ->
                 key.equals("User-Agent", true) ||
                     key.equals("Referer", true) ||
+                    key.equals("Origin", true) ||
                     key.equals("Cookie", true) ||
                     key.equals("Accept", true) ||
                     key.equals("Accept-Language", true)

@@ -142,15 +142,24 @@ public final class RumbleApi {
         return matcher.find() ? matcher.group(1) : null;
     }
 
+    public static final String USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                    + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+
     public static Map<String, List<String>> headers(final String referer) {
         final Map<String, List<String>> headers = new LinkedHashMap<>();
-        headers.put("User-Agent", Collections.singletonList(
-                "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 "
-                        + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"));
+        headers.put("User-Agent", Collections.singletonList(USER_AGENT));
         headers.put("Accept-Language", Collections.singletonList("en-US,en;q=0.9"));
         if (referer != null && !referer.isEmpty()) {
             headers.put("Referer", Collections.singletonList(referer));
         }
+        return headers;
+    }
+
+    public static Map<String, String> streamHeaders() {
+        final Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Referer", BASE + "/");
+        headers.put("User-Agent", USER_AGENT);
         return headers;
     }
 
@@ -163,6 +172,11 @@ public final class RumbleApi {
         final Response response = downloader.get(url, headers(BASE + "/"));
         if (response == null) {
             throw new ExtractionException(NAME + " returned no response.");
+        }
+        if (org.schabi.newpipe.extractor.services.hub.HubJson.isCloudflareChallenge(response)) {
+            throw new ExtractionException(NAME
+                    + " requested a Cloudflare verification check that QPlay's browser-free"
+                    + " app cannot solve. Try again later or switch networks.");
         }
         final int code = response.responseCode();
         if (code == 429) {

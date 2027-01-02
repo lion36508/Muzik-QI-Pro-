@@ -268,6 +268,7 @@ class TikTokShortsProvider(
             .filterKeys { key ->
                 key.equals("User-Agent", true) ||
                     key.equals("Referer", true) ||
+                    key.equals("Origin", true) ||
                     key.equals("Cookie", true) ||
                     key.equals("Accept", true) ||
                     key.equals("Accept-Language", true)
@@ -279,22 +280,22 @@ class TikTokShortsProvider(
             item = TikTokPlayableShort(
                 id = candidate.id,
                 canonicalUrl = candidate.canonicalUrl,
-                title = candidate.title,
-                creator = candidate.creator,
-                thumbnailUrl = candidate.thumbnailUrl,
+                title = resolved.title?.takeIf(String::isNotBlank) ?: candidate.title,
+                creator = resolved.creator?.takeIf(String::isNotBlank) ?: candidate.creator,
+                thumbnailUrl = TikTokUrlMatcher.normalizeThumbnailUrl(
+                    resolved.thumbnailUrl ?: candidate.thumbnailUrl
+                ),
                 mediaUri = resolved.mediaUri,
                 requestHeaders = safeHeaders,
-                durationSeconds = candidate.durationSeconds
+                durationSeconds = resolved.durationSeconds ?: candidate.durationSeconds,
+                isHls = resolved.isHls || TikTokUrlMatcher.isHlsUrl(resolved.mediaUri.toString())
             )
         )
     }
 
     private fun isTikTokCandidate(candidate: TikTokVideoCandidate): Boolean {
         if (candidate.id.isBlank() || candidate.title.isBlank()) return false
-        val uri = runCatching { URI(candidate.canonicalUrl) }.getOrNull() ?: return false
-        val host = uri.host?.lowercase() ?: return false
-        return uri.scheme.equals("https", ignoreCase = true) &&
-            (host == "tiktok.com" || host.endsWith(".tiktok.com"))
+        return TikTokUrlMatcher.isTikTokVideoUrl(candidate.canonicalUrl)
     }
 
     private fun isSecurePlayableUri(value: String): Boolean {
@@ -308,15 +309,13 @@ class TikTokShortsProvider(
 
         /**
          * Terminal status within this budget, start to finish.
-         * Raised from 20s: candidate (16s deadline) + two waves of
-         * resolves at concurrency 2 does not fit a VPN connection
-         * in 20s, and a premature deadline read as "TikTok broken".
+         * Allows first-run Python/yt-dlp unpack plus two VPN resolve waves.
          */
-        const val OVERALL_DEADLINE_MS = 30_000L
+        const val OVERALL_DEADLINE_MS = 45_000L
 
         /** Candidate fetch cap; leaves the rest of the deadline to resolve. */
-        const val CANDIDATE_PHASE_MS = 18_000L
-        const val RESOLVE_TIMEOUT_MS = 12_000L
+        const val CANDIDATE_PHASE_MS = 22_000L
+        const val RESOLVE_TIMEOUT_MS = 16_000L
         const val BATCH_SIZE = 4
 
         /** yt-dlp resolves in flight at once (VPN bot-check friendly). */

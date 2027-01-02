@@ -23,7 +23,12 @@ data class TikTokVideoCandidate(
  */
 data class TikTokResolvedStream(
     val mediaUri: URI,
-    val requestHeaders: Map<String, String> = emptyMap()
+    val requestHeaders: Map<String, String> = emptyMap(),
+    val isHls: Boolean = false,
+    val title: String? = null,
+    val creator: String? = null,
+    val thumbnailUrl: String? = null,
+    val durationSeconds: Int? = null
 )
 
 data class TikTokPlayableShort(
@@ -34,7 +39,8 @@ data class TikTokPlayableShort(
     val thumbnailUrl: String?,
     val mediaUri: URI,
     val requestHeaders: Map<String, String>,
-    val durationSeconds: Int? = null
+    val durationSeconds: Int? = null,
+    val isHls: Boolean = false
 )
 
 /** Candidate metadata source, such as a future user-authorized official API adapter. */

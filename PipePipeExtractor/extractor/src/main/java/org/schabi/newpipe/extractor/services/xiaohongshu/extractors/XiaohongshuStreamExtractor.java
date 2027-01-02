@@ -31,8 +31,16 @@ public class XiaohongshuStreamExtractor extends PublicLinkStreamExtractor {
             throws IOException, ExtractionException {
         final Response response = downloader.get(getLinkHandler().getOriginalUrl(),
                 PublicPage.headers("https://www.xiaohongshu.com/"));
+        if (response == null) {
+            throw new ContentNotAvailableException("Xiaohongshu: page returned no response.");
+        }
+        if (org.schabi.newpipe.extractor.services.hub.HubJson.isCloudflareChallenge(response)) {
+            throw new ContentNotAvailableException(
+                    "Xiaohongshu requested a Cloudflare verification check that QPlay's"
+                            + " browser-free app cannot solve.");
+        }
         final String body = response.responseBody();
-        if (response.responseCode() >= 400 || body.isEmpty()) {
+        if (response.responseCode() >= 400 || body == null || body.isEmpty()) {
             throw new ContentNotAvailableException("Xiaohongshu: page returned HTTP "
                     + response.responseCode() + ". Paste the full share link "
                     + "(with xsec_token) - QPlay does not log in.");

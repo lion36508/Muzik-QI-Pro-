@@ -54,6 +54,51 @@ internal object TikTokCanonicalUrl {
     }
 }
 
+/** Pure URL helpers for TikTok video/short links and HTTPS thumbnail URLs. */
+object TikTokUrlMatcher {
+    private val SHORT_HOSTS = setOf("vm.tiktok.com", "vt.tiktok.com")
+    private val FULL_HOSTS = setOf("tiktok.com", "www.tiktok.com", "m.tiktok.com")
+    private val VIDEO_PATH = Regex("""/(?:@[A-Za-z0-9._-]+/video/\d+|v/\d+|t/[A-Za-z0-9_-]+)""")
+
+    fun isTikTokVideoUrl(rawUrl: String?): Boolean = normalizeVideoUrl(rawUrl) != null
+
+    fun normalizeVideoUrl(rawUrl: String?): String? {
+        val trimmed = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val normalized = when {
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("http://", ignoreCase = true) ->
+                "https://" + trimmed.substring("http://".length)
+            else -> trimmed
+        }
+        val uri = runCatching { java.net.URI(normalized) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true)) return null
+        val host = uri.host?.lowercase() ?: return null
+        val path = uri.path.orEmpty()
+        return when {
+            host in SHORT_HOSTS && path.length > 1 -> uri.toString()
+            host in FULL_HOSTS && VIDEO_PATH.containsMatchIn(path) -> uri.toString()
+            else -> null
+        }
+    }
+
+    fun normalizeThumbnailUrl(rawUrl: String?): String? {
+        val url = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return when {
+            url.startsWith("//") -> "https:$url"
+            url.startsWith("http://", ignoreCase = true) ->
+                "https://" + url.substring("http://".length)
+            else -> url
+        }.takeIf {
+            it.startsWith("https://", ignoreCase = true)
+        }
+    }
+
+    fun isHlsUrl(rawUrl: String?): Boolean {
+        val lower = rawUrl?.lowercase().orEmpty()
+        return ".m3u8" in lower || "format=hls" in lower || "/hls/" in lower
+    }
+}
+
 /**
  * Classifies a fetch failure from its message. Pure and unit-tested.
  *
@@ -112,8 +157,14 @@ object TikTokFailureClassifier {
             "verify you are human",
             "verify you're human",
             "are you a robot",
-            "bot detection"
-        ) to "TikTok: blocked by a captcha check right now",
+            "bot detection",
+            "cloudflare",
+            "cf-mitigated",
+            "cf-ray",
+            "turnstile",
+            "just a moment",
+            "challenge-platform"
+        ) to "TikTok: blocked by a Cloudflare/captcha check right now",
         listOf(
             "login required",
             "log in",

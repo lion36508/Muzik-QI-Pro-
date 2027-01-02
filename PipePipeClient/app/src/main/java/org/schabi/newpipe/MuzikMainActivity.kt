@@ -274,7 +274,11 @@ import org.schabi.newpipe.tiktok.TIKTOK_UNAVAILABLE_MESSAGE
 import org.schabi.newpipe.tiktok.TikTokFailureClassifier
 import org.schabi.newpipe.tiktok.TikTokLaneState
 import org.schabi.newpipe.tiktok.TikTokPlayableShort
+import org.schabi.newpipe.error.AntiBotHints
+import org.schabi.newpipe.extractor.exceptions.AntiBotException
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.tiktok.TikTokShortsProvider
+import org.schabi.newpipe.tiktok.TikTokUrlMatcher
 import org.schabi.newpipe.tiktok.TikTokYoutubeDlCandidateSource
 import org.schabi.newpipe.tiktok.YoutubeDlTikTokStreamResolver
 import org.schabi.newpipe.player.PlayerService
@@ -628,6 +632,8 @@ private class ShortsFeedState {
     // Shorts tab (the composition scope is cancelled on tab switch,
     // which used to kill the TikTok lane mid-load every time).
     val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    var savedDefaultResolution: String? = null
+    var resolutionRestoreJob: Job? = null
 }
 
 private data class ExternalDetailData(
@@ -639,6 +645,7 @@ private data class ExternalDetailData(
     val description: String,
     val statText: String,
     val playableStream: StreamInfo?,
+    val tiktokShort: TikTokPlayableShort? = null,
     val contentItems: List<StreamInfoItem> = emptyList(),
     val nextPage: Page? = null
 )
@@ -1591,6 +1598,7 @@ private fun MuzikApplication() {
                 url = detailUrl,
                 imageLoader = imageLoader,
                 autoPlay = pendingAutoPlay,
+                mainPlayer = observedPlayer,
                 onAutoPlayConsumed = { pendingAutoPlay = false },
                 onBack = {
                     detailUrl = ""
@@ -1829,6 +1837,7 @@ private fun ExternalDetailPage(
     url: String,
     imageLoader: ImageLoader,
     autoPlay: Boolean,
+    mainPlayer: Player? = null,
     onAutoPlayConsumed: () -> Unit,
     onBack: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -1836,6 +1845,7 @@ private fun ExternalDetailPage(
 ) {
     val context = LocalContext.current
     val detailScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var detail by remember(url) { mutableStateOf<ExternalDetailData?>(null) }
     var loading by remember(url) { mutableStateOf(false) }
     var loadingMore by remember(url) { mutableStateOf(false) }
@@ -1844,6 +1854,43 @@ private fun ExternalDetailPage(
     var showDownloadSheet by remember(url) { mutableStateOf(false) }
     var loadJob by remember(url) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var loadGeneration by remember(url) { mutableStateOf(0) }
+    var tiktokPlayer by remember { mutableStateOf<TikTokNativePlayer?>(null) }
+    var tiktokPlaying by remember(url) { mutableStateOf(false) }
+    var tiktokError by remember(url) { mutableStateOf<String?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { runCatching { tiktokPlayer?.release() }; tiktokPlayer = null }
+    }
+    DisposableEffect(lifecycleOwner, tiktokPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP ->
+                    tiktokPlayer?.pause()
+                Lifecycle.Event.ON_RESUME ->
+                    if (tiktokPlaying) tiktokPlayer?.resume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    fun playTikTokDetail(short: TikTokPlayableShort) {
+        runCatching { mainPlayer?.pause() }
+        tiktokError = null
+        val lane = tiktokPlayer ?: TikTokNativePlayer(context).also { created ->
+            created.player.addListener(object : com.google.android.exoplayer2.Player.Listener {
+                override fun onPlayerError(
+                    err: com.google.android.exoplayer2.PlaybackException
+                ) {
+                    tiktokError = "TikTok stream could not play right now. Tap Retry."
+                    tiktokPlaying = false
+                }
+            })
+            tiktokPlayer = created
+        }
+        runCatching { lane.play(short, forceReload = true) }
+            .onSuccess { tiktokPlaying = true }
+            .onFailure { tiktokError = "TikTok playback failed right now."; tiktokPlaying = false }
+    }
 
     fun loadMore(detailItem: ExternalDetailData) {
         val page = detailItem.nextPage ?: return
@@ -1894,8 +1941,33 @@ private fun ExternalDetailPage(
         loading = true
         detail = null
         error = null
+        tiktokPlayer?.pause()
+        tiktokPlaying = false
+        tiktokError = null
         try {
             val loaded = withContext(Dispatchers.IO) {
+                if (TikTokUrlMatcher.isTikTokVideoUrl(url)) {
+                    if (!QPlaySourceSettings.isEnabled(context, QPLAY_TIKTOK_SERVICE_ID)) {
+                        throw IllegalStateException(
+                            "TikTok is turned off in Settings > Platforms & connectors. " +
+                                "Turn it on there to open this link."
+                        )
+                    }
+                    val resolved = YoutubeDlTikTokStreamResolver(context).resolveUrl(url)
+                    val stats = resolved.durationSeconds?.takeIf { it > 0 }
+                        ?.let { formatTime(it.toLong()) }.orEmpty()
+                    return@withContext ExternalDetailData(
+                        url = resolved.canonicalUrl,
+                        kind = "Video",
+                        title = resolved.title,
+                        subtitle = "@" + resolved.creator.removePrefix("@"),
+                        thumbnailUrl = resolved.thumbnailUrl,
+                        description = "Playing natively inside QPlay (no browser).",
+                        statText = stats,
+                        playableStream = null,
+                        tiktokShort = resolved
+                    )
+                }
                 val service = NewPipe.getServiceByUrl(url)
                 if (!QPlaySourceSettings.isEnabled(context, service.serviceId)) {
                     throw IllegalStateException(
@@ -1969,10 +2041,12 @@ private fun ExternalDetailPage(
             detail = loaded
             // Consume before launching playback so an exception cannot leak the intent
             // into a later Detail navigation.
-            val shouldAutoPlay = autoPlay && loaded.playableStream != null
+            val shouldAutoPlay = autoPlay &&
+                (loaded.playableStream != null || loaded.tiktokShort != null)
             onAutoPlayConsumed()
             if (shouldAutoPlay) {
-                onPlayQueue(SinglePlayQueue(loaded.playableStream!!))
+                loaded.tiktokShort?.let { playTikTokDetail(it) }
+                    ?: loaded.playableStream?.let { onPlayQueue(SinglePlayQueue(it)) }
             }
         } catch (cancel: CancellationException) {
             throw cancel
@@ -2055,14 +2129,30 @@ private fun ExternalDetailPage(
         }
         detail?.let { detailItem ->
             item {
+                val activeTikTokLane = tiktokPlayer
+                val tiktokShort = detailItem.tiktokShort
+                val isTikTokLoaded = tiktokShort != null && activeTikTokLane != null &&
+                    activeTikTokLane.currentUrl == tiktokShort.canonicalUrl
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(236.dp)
+                        .height(if (tiktokShort != null) 420.dp else 236.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(enabled = detailItem.playableStream != null) {
-                            detailItem.playableStream?.let { onPlayQueue(SinglePlayQueue(it)) }
+                        .background(if (tiktokShort != null) Color.Black else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(enabled = detailItem.playableStream != null || tiktokShort != null) {
+                            if (tiktokShort != null) {
+                                if (isTikTokLoaded && tiktokPlaying) {
+                                    activeTikTokLane?.pause()
+                                    tiktokPlaying = false
+                                } else if (isTikTokLoaded) {
+                                    activeTikTokLane?.resume()
+                                    tiktokPlaying = true
+                                } else {
+                                    playTikTokDetail(tiktokShort)
+                                }
+                            } else {
+                                detailItem.playableStream?.let { onPlayQueue(SinglePlayQueue(it)) }
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -2071,22 +2161,41 @@ private fun ExternalDetailPage(
                         imageLoader = imageLoader,
                         contentDescription = detailItem.title,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = if (tiktokShort != null) ContentScale.Fit else ContentScale.Crop
                     )
-                    detailItem.playableStream?.let { stream ->
+                    if (isTikTokLoaded && activeTikTokLane != null) {
+                        TikTokNativeVideoSurface(
+                            player = activeTikTokLane.player,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    val badgeServiceId = detailItem.playableStream?.serviceId
+                        ?: if (tiktokShort != null) QPLAY_TIKTOK_SERVICE_ID else null
+                    badgeServiceId?.let { id ->
                         QPlayPlatformIconBadge(
-                            serviceId = stream.serviceId,
+                            serviceId = id,
                             modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
                         )
                     }
-                    if (detailItem.playableStream != null) {
+                    if ((detailItem.playableStream != null || tiktokShort != null) && !(isTikTokLoaded && tiktokPlaying)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.12f))
+                                .background(Color.Black.copy(alpha = 0.16f))
                         )
                         androidx.compose.material3.FilledIconButton(
-                            onClick = { onPlayQueue(SinglePlayQueue(detailItem.playableStream)) },
+                            onClick = {
+                                if (tiktokShort != null) {
+                                    if (isTikTokLoaded) {
+                                        activeTikTokLane?.resume()
+                                        tiktokPlaying = true
+                                    } else {
+                                        playTikTokDetail(tiktokShort)
+                                    }
+                                } else {
+                                    detailItem.playableStream?.let { onPlayQueue(SinglePlayQueue(it)) }
+                                }
+                            },
                             modifier = Modifier.size(76.dp)
                         ) {
                             Icon(
@@ -2119,7 +2228,38 @@ private fun ExternalDetailPage(
                 }
             }
             item {
-                if (detailItem.playableStream != null) {
+                val tikTokShortItem = detailItem.tiktokShort
+                if (tikTokShortItem != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    if (tiktokPlaying) {
+                                        tiktokPlayer?.pause()
+                                        tiktokPlaying = false
+                                    } else {
+                                        playTikTokDetail(tikTokShortItem)
+                                    }
+                                }
+                            ) {
+                                Text(if (tiktokPlaying) "Pause" else stringResource(R.string.muzik_play_now))
+                            }
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = { retryGeneration += 1 }
+                            ) {
+                                Text("Reload stream")
+                            }
+                        }
+                        tiktokError?.let { msg ->
+                            Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                } else if (detailItem.playableStream != null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2373,31 +2513,18 @@ private fun QPlayThumbnail(
     }
     Box(modifier.background(Color(0xFF182532)), contentAlignment = Alignment.Center) {
         if (!loaded) {
-            // Loading/failed placeholder behind (and instead of) the
-            // image: animated gradient sweep + platform icon.
-            val shimmer = rememberInfiniteTransition(label = "thumbShimmer")
-            val sweep by shimmer.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1_400),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "thumbSweep"
-            )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF1D3550),
-                            Color(0xFF2E5A86),
-                            Color(0xFF1D3550)
-                        ),
-                        start = Offset(sweep * 900f - 450f, 0f),
-                        end = Offset(sweep * 900f + 450f, 450f)
+            // Static gradient placeholder avoids spawning one infinite
+            // animation clock per card while scrolling LazyColumn feeds.
+            val placeholderBrush = remember {
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF182C42),
+                        Color(0xFF26496D),
+                        Color(0xFF182C42)
                     )
                 )
-            )
+            }
+            Box(Modifier.fillMaxSize().background(placeholderBrush))
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Default.VideoLibrary, contentDescription = null,
@@ -2873,7 +3000,7 @@ private fun HomePage(
             try {
                 // Bounded check: a hung probe must not leave
                 // "Checking…" forever.
-                val found = withTimeoutOrNull(15_000L) {
+                val found = withTimeoutOrNull(25_000L) {
                     TikTokYoutubeDlCandidateSource(context).loadCandidates()
                 }
                 when {
@@ -2889,14 +3016,8 @@ private fun HomePage(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Throwable) {
-                tiktokChipStatus = if (
-                    TikTokFailureClassifier.classify(failure) ==
-                    TikTokLaneState.UNAVAILABLE_IN_COUNTRY
-                ) {
-                    TIKTOK_UNAVAILABLE_MESSAGE
-                } else {
-                    "TikTok videos could not be loaded right now."
-                }
+                tiktokChipStatus = TikTokFailureClassifier.hint(failure)
+                    ?: "TikTok videos could not be loaded right now."
             } finally {
                 tiktokChipChecking = false
             }
@@ -3124,9 +3245,11 @@ private fun HomePage(
         ServiceList.getById(quickSearchServiceId)?.serviceInfo?.name ?: "Supported source"
     }
     val feedItems = feed?.items.orEmpty()
-    val heroItem = feedItems.firstOrNull()
-    val moreCards = feedItems.drop(1).take(2)
-    val rowItems = feedItems.drop(3).distinctBy { it.url }
+    val heroItem = remember(feedItems) { feedItems.firstOrNull() }
+    val moreCards = remember(feedItems) { feedItems.drop(1).take(2) }
+    val rowItems = remember(feedItems) {
+        feedItems.drop(3).distinctBy { "${it.serviceId}:${it.url}" }
+    }
     val homeListState = rememberLazyListState()
 
     LaunchedEffect(
@@ -3599,7 +3722,11 @@ private fun HomePage(
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            items(rowItems, key = { it.url }) { item ->
+            items(
+                items = rowItems,
+                key = { "${it.serviceId}:${it.url}" },
+                contentType = { "feed_row" }
+            ) { item ->
                 FlowFeedRow(
                     item = item,
                     imageLoader = imageLoader,
@@ -3833,9 +3960,27 @@ private fun ShortsPage(
         }
     }
     // Isolated ExoPlayer lane for TikTok items only; released with the page.
+    val lifecycleOwner = LocalLifecycleOwner.current
     val tiktokPlayer = remember(context) { TikTokNativePlayer(context) }
     DisposableEffect(tiktokPlayer) {
         onDispose { runCatching { tiktokPlayer.release() } }
+    }
+    DisposableEffect(tiktokPlayer, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP ->
+                    tiktokPlayer.pause()
+                Lifecycle.Event.ON_RESUME -> {
+                    val activeUrl = feedState.items.value.getOrNull(pagerState.currentPage)?.url
+                    if (activeUrl != null && feedState.tiktokStreams.value[activeUrl] != null) {
+                        tiktokPlayer.resume()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     DisposableEffect(feedState) {
         MuzikPlaybackHub.shortsActive = true
@@ -3995,17 +4140,21 @@ private fun ShortsPage(
                 )
             }
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-            val original = prefs.getString("default_resolution", "720p")
+            if (feedState.savedDefaultResolution == null) {
+                feedState.savedDefaultResolution = prefs.getString("default_resolution", "720p")
+            }
+            val original = feedState.savedDefaultResolution ?: "720p"
             prefs.edit().putString("default_resolution", "360p").apply()
-            // Keep the original request clock: the retry gets only the
-            // remainder of the 7s budget, not a fresh watchdog window.
             val firstRequestedAtMs = requestedAtMs
             playShortItem(item)
             if (firstRequestedAtMs > 0L) requestedAtMs = firstRequestedAtMs
-            scope.launch {
-                delay(6_000)
-                if (gateOpenForUrl == item.url || lastRequestedShortUrl != item.url) {
+            feedState.resolutionRestoreJob?.cancel()
+            feedState.resolutionRestoreJob = feedState.sessionScope.launch {
+                try {
+                    delay(6_000)
+                } finally {
                     prefs.edit().putString("default_resolution", original).apply()
+                    feedState.savedDefaultResolution = null
                 }
             }
             return
@@ -4131,9 +4280,12 @@ private fun ShortsPage(
     val latestPlayer by rememberUpdatedState(player)
     // Player state is not Compose state: tick so the pager re-checks it,
     // and loop a finished Short instead of leaving a dead frame.
-    LaunchedEffect(player) {
+    LaunchedEffect(player, lifecycleOwner) {
         while (true) {
             delay(250)
+            if (feedState.items.value.isEmpty() ||
+                !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) continue
             playerTick++
             val nowMs = SystemClock.elapsedRealtime()
             val active = latestPlayer
@@ -4212,9 +4364,11 @@ private fun ShortsPage(
                 ) {
                     tiktokLastPositionMs = tiktokPositionMs
                     tiktokLastProgressAtMs = nowMs
-                } else if (tiktokPlayer.isWaitingForPlayback &&
-                    nowMs - maxOf(tiktokSettledAtMs, tiktokLastProgressAtMs) >
-                    7_000L
+                } else if (
+                    (tiktokPlayer.lastError != null &&
+                        nowMs - maxOf(tiktokSettledAtMs, tiktokLastProgressAtMs) > 3_500L) ||
+                    (tiktokPlayer.isWaitingForPlayback &&
+                        nowMs - maxOf(tiktokSettledAtMs, tiktokLastProgressAtMs) > 8_000L)
                 ) {
                     Log.w(
                         "MuzikShorts",
@@ -4381,6 +4535,8 @@ private fun ShortsPage(
             feedState.cursors.value = emptyList()
             feedState.sourceStatus.value = feedState.sourceStatus.value
                 .filterKeys { it == QPLAY_TIKTOK_SERVICE_ID }
+            runCatching { tiktokPlayer.stop() }
+            tiktokSettledUrl = ""
             lastRequestedShortUrl = ""
             gateOpenForUrl = ""
             pendingFailureUrl = ""
@@ -4553,13 +4709,13 @@ private fun ShortsPage(
     }
 
     LaunchedEffect(feedState) {
-        // Every fresh entry into Shorts loads new Shorts (seen excluded);
-        // first entry just loads.
+        // Keep loaded Shorts and scroll position when returning from Detail/Player;
+        // explicit Retry/Refresh still reloads fresh.
         if (!feedState.visitedOnce) {
             feedState.visitedOnce = true
-            if (feedState.items.value.isEmpty()) loadInitial()
-        } else {
-            loadInitial(refresh = true)
+        }
+        if (feedState.items.value.isEmpty()) {
+            loadInitial()
         }
     }
 
@@ -4613,11 +4769,9 @@ private fun ShortsPage(
                     MuzikPlaybackHub.claimOnlinePlayback()
                     val tiktokShort = feedState.tiktokStreams.value[item.url]
                     if (tiktokShort != null) {
-                        // TikTok lane owns this page: native player plays it,
-                        // main player pipeline stays out. Gate is considered
-                        // open so the main watchdog does not fire; the
-                        // TikTok no-progress watchdog (playerTick loop)
-                        // bounds this page instead.
+                        // Pause main PlayerService so YouTube/Bilibili audio
+                        // never overlaps the TikTok native ExoPlayer lane.
+                        runCatching { latestPlayer?.pause() }
                         gateOpenForUrl = item.url
                         tiktokSettledUrl = item.url
                         tiktokSettledAtMs = SystemClock.elapsedRealtime()
@@ -4685,6 +4839,7 @@ private fun ShortsPage(
         if (shorts.isNotEmpty()) {
             VerticalPager(
                 state = pagerState,
+                beyondViewportPageCount = 1,
                 modifier = Modifier.fillMaxSize(),
                 // Page identity follows the item id, not the index, so
                 // appends/removals elsewhere never recompose the
@@ -4695,7 +4850,8 @@ private fun ShortsPage(
                 }
             ) { page ->
                 val item = shorts.getOrNull(page) ?: return@VerticalPager
-                val tick = playerTick // read: re-check player state on every tick
+                val isCurrentPage = page == pagerState.currentPage
+                if (isCurrentPage) { playerTick } // only current page tracks ticks
                 val tiktokShort = tiktokStreams[item.url]
                 // Match by video id, not raw URL: /shorts/<id> vs watch?v=<id>.
                 val matchesPlayer = tiktokShort == null && player != null && runCatching {
@@ -5688,7 +5844,7 @@ private fun SearchPage(
             "Playlists" -> item.infoType == InfoItem.InfoType.PLAYLIST
             else -> true
         }
-    }.distinctBy { it.url }
+    }.distinctBy { "${it.serviceId}:${it.url}" }
     val noResultsMessage = error == context.getString(R.string.muzik_search_no_results)
     var searchBarVisible by rememberSaveable { mutableStateOf(true) }
     val resultsListState = rememberLazyListState()
@@ -6053,7 +6209,11 @@ private fun SearchPage(
                 item {
                     Text("Results for “$query”", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                items(visibleResults, key = { it.url }) { item ->
+                items(
+                    items = visibleResults,
+                    key = { "${it.serviceId}:${it.url}" },
+                    contentType = { "search_row" }
+                ) { item ->
                     SearchResultItemCard(
                         item = item,
                         imageLoader = imageLoader,
@@ -6431,6 +6591,19 @@ private fun userFacingError(context: Context, error: Throwable, fallbackResource
         val message = cause.localizedMessage?.takeIf { it.isNotBlank() }
         if (rootMessage == null && message != null) rootMessage = message
         when (cause) {
+            is ReCaptchaException -> {
+                val site = AntiBotHints.serviceName(cause) ?: "This site"
+                val isCloudflare = cause.message?.contains("cloudflare", ignoreCase = true) == true
+                return if (isCloudflare) {
+                    "$site requested a Cloudflare verification check that QPlay's browser-free app cannot solve. Try again later, switch networks, or choose another platform."
+                } else {
+                    "$site requested a bot/captcha verification check that QPlay's browser-free app cannot solve. Try again later or switch networks."
+                }
+            }
+            is AntiBotException -> {
+                val site = AntiBotHints.serviceName(cause) ?: "This site"
+                return "$site is limiting requests from this network right now. Wait a moment, switch networks, or try another platform."
+            }
             is UnknownHostException ->
                 return "No internet or the server name could not be found. Check mobile data/Wi-Fi, then tap Retry."
             is SocketTimeoutException, is InterruptedIOException ->
@@ -6719,7 +6892,7 @@ private fun PlatformsAndPluginsPage(
                                 status = try {
                                     // Bounded check: a hung TikTok probe
                                     // must not leave "Checking…" forever.
-                                    val found = withTimeoutOrNull(15_000L) {
+                                    val found = withTimeoutOrNull(25_000L) {
                                         TikTokYoutubeDlCandidateSource(context)
                                             .loadCandidates()
                                     }
@@ -6733,13 +6906,8 @@ private fun PlatformsAndPluginsPage(
                                 } catch (cancel: CancellationException) {
                                     throw cancel
                                 } catch (failure: Throwable) {
-                                    if (TikTokFailureClassifier.classify(failure) ==
-                                        TikTokLaneState.UNAVAILABLE_IN_COUNTRY
-                                    ) {
-                                        TIKTOK_UNAVAILABLE_MESSAGE
-                                    } else {
-                                        "TikTok videos could not be loaded right now."
-                                    }
+                                    TikTokFailureClassifier.hint(failure)
+                                        ?: "TikTok videos could not be loaded right now."
                                 }
                             }
                         },

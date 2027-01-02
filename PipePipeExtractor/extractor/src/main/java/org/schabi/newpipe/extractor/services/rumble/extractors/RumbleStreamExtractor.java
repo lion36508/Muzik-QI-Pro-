@@ -241,6 +241,7 @@ public class RumbleStreamExtractor extends PublicLinkStreamExtractor {
                 .setManifestUrl(hls ? url : null)
                 .setHeight(Math.max(0, effectiveHeight))
                 .setBitrate(Math.max(0, bitrate))
+                .setRequestHeaders(RumbleApi.streamHeaders())
                 .build());
     }
 

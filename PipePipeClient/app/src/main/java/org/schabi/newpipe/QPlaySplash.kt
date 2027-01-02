@@ -11,10 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -94,19 +92,22 @@ private fun QPlaySplashContent(dark: Boolean, modifier: Modifier = Modifier) {
     }
 
     // Continuous motion while visible: rotating ring arc + spectrum bars.
+    // Read State<Float>.value inside Canvas draw lambdas only (no per-frame recomposition).
     val transition = rememberInfiniteTransition(label = "qplay-splash")
-    val ringAngle by transition.animateFloat(
+    val ringAngle = transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Restart),
         label = "ring"
     )
-    val wave by transition.animateFloat(
+    val wave = transition.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Restart),
         label = "wave"
     )
+    val barBrush = remember { Brush.verticalGradient(listOf(cyan, violet)) }
+    val ringBrush = remember { Brush.sweepGradient(listOf(cyan, violet, cyan)) }
 
     Box(
         modifier = modifier
@@ -125,8 +126,8 @@ private fun QPlaySplashContent(dark: Boolean, modifier: Modifier = Modifier) {
                     val stroke = 3.dp.toPx()
                     val inset = stroke / 2f
                     drawArc(
-                        brush = Brush.sweepGradient(listOf(cyan, violet, cyan)),
-                        startAngle = ringAngle,
+                        brush = ringBrush,
+                        startAngle = ringAngle.value,
                         sweepAngle = 270f,
                         useCenter = false,
                         topLeft = Offset(inset, inset),
@@ -182,24 +183,26 @@ private fun QPlaySplashContent(dark: Boolean, modifier: Modifier = Modifier) {
 
             Spacer(Modifier.height(34.dp))
 
-            // Animated spectrum bars (lighting style), cyan -> violet.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.height(34.dp)
+            // Animated spectrum bars drawn in a single Canvas (draw phase only).
+            Canvas(
+                modifier = Modifier
+                    .width(85.dp)
+                    .height(34.dp)
             ) {
-                repeat(9) { i ->
-                    val phase = wave + i * 0.55f
-                    val h = 8f + 22f * (0.5f + 0.5f * sin(phase))
-                    Canvas(Modifier.width(5.dp).height(34.dp)) {
-                        val barH = h.dp.toPx()
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(listOf(cyan, violet)),
-                            topLeft = Offset(0f, (size.height - barH) / 2f),
-                            size = Size(size.width, barH),
-                            cornerRadius = CornerRadius(size.width / 2f, size.width / 2f)
-                        )
-                    }
+                val barCount = 9
+                val barW = 5.dp.toPx()
+                val gap = 5.dp.toPx()
+                val corner = CornerRadius(barW / 2f, barW / 2f)
+                val currentWave = wave.value
+                for (i in 0 until barCount) {
+                    val phase = currentWave + i * 0.55f
+                    val h = (8f + 22f * (0.5f + 0.5f * sin(phase))).dp.toPx()
+                    drawRoundRect(
+                        brush = barBrush,
+                        topLeft = Offset(i * (barW + gap), (size.height - h) / 2f),
+                        size = Size(barW, h),
+                        cornerRadius = corner
+                    )
                 }
             }
         }

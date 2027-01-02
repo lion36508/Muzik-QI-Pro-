@@ -302,4 +302,42 @@ class TikTokShortsProviderTest {
 
         assertTrue(provider.loadPlayableShorts().items.isEmpty())
     }
+
+    @Test
+    fun hlsFlagOriginHeaderAndMetadataArePropagated() = runBlocking {
+        val provider = TikTokShortsProvider(
+            candidateSource = TikTokCandidateSource { listOf(candidate) },
+            streamResolver = TikTokStreamResolver {
+                TikTokResolvedStream(
+                    mediaUri = URI("https://cdn.example.test/video/master.m3u8"),
+                    requestHeaders = mapOf(
+                        "Origin" to "https://www.tiktok.com",
+                        "Referer" to "https://www.tiktok.com/",
+                        "X-Drop" to "nope"
+                    ),
+                    isHls = true,
+                    title = "Updated Title",
+                    creator = "UpdatedCreator",
+                    thumbnailUrl = "//p16.tiktokcdn.com/cover.jpg",
+                    durationSeconds = 42
+                )
+            }
+        )
+
+        val result = provider.loadPlayableShorts()
+        assertEquals(TikTokLaneState.AVAILABLE, result.state)
+        val item = result.items.single()
+        assertTrue(item.isHls)
+        assertEquals("Updated Title", item.title)
+        assertEquals("UpdatedCreator", item.creator)
+        assertEquals("https://p16.tiktokcdn.com/cover.jpg", item.thumbnailUrl)
+        assertEquals(42, item.durationSeconds)
+        assertEquals(
+            mapOf(
+                "Origin" to "https://www.tiktok.com",
+                "Referer" to "https://www.tiktok.com/"
+            ),
+            item.requestHeaders
+        )
+    }
 }

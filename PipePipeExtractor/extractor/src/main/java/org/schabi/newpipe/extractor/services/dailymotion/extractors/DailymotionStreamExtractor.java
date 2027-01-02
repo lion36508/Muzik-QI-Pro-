@@ -66,8 +66,22 @@ public class DailymotionStreamExtractor extends PublicLinkStreamExtractor {
         uploaderUrl = ownerId == null ? DailymotionApi.BASE
                 : DailymotionApi.BASE + "/" + ownerId;
 
+        final java.util.Map<String, List<String>> metadataHeaders =
+                new java.util.LinkedHashMap<>();
+        metadataHeaders.put("Referer",
+                Collections.singletonList(DailymotionApi.BASE + "/"));
+        metadataHeaders.put("User-Agent", Collections.singletonList(
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                        + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"));
         final JsonObject metadata = HubJson.get(downloader, DailymotionApi.NAME,
-                DailymotionApi.metadataUrl(id));
+                DailymotionApi.metadataUrl(id), metadataHeaders);
+        final JsonObject metaError = HubJson.obj(metadata, "error");
+        if (metaError != null) {
+            final String reason = HubJson.str(metaError, "message");
+            throw new ContentNotAvailableException(reason != null
+                    ? "Dailymotion: " + reason
+                    : "Dailymotion did not provide a public stream for this video.");
+        }
         collectHls(metadata);
         if (hlsStreams.isEmpty()) {
             throw new ContentNotAvailableException(
@@ -86,6 +100,11 @@ public class DailymotionStreamExtractor extends PublicLinkStreamExtractor {
         if (qualities == null) {
             return;
         }
+        final java.util.Map<String, String> streamHeaders = new java.util.LinkedHashMap<>();
+        streamHeaders.put("Referer", DailymotionApi.BASE + "/");
+        streamHeaders.put("User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                        + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
         final List<String> keys = new ArrayList<>();
         final Iterator<String> it = qualities.keySet().iterator();
         while (it.hasNext()) {
@@ -121,6 +140,7 @@ public class DailymotionStreamExtractor extends PublicLinkStreamExtractor {
                             .setMediaFormat(MediaFormat.MPEG_4)
                             .setDeliveryMethod(DeliveryMethod.HLS)
                             .setManifestUrl(url)
+                            .setRequestHeaders(streamHeaders)
                             .build());
                 }
             }

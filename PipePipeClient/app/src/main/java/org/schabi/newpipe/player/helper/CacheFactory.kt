@@ -10,12 +10,14 @@ import com.google.android.exoplayer2.upstream.TransferListener
 import com.google.android.exoplayer2.upstream.cache.CacheDataSink
 import com.google.android.exoplayer2.upstream.cache.CacheDataSource
 import com.google.android.exoplayer2.upstream.cache.CacheKeyFactory
+import com.google.android.exoplayer2.ext.okhttp.OkHttpDataSource
 import com.google.android.exoplayer2.upstream.DataSpec
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSource
 import com.google.android.exoplayer2.upstream.cache.CacheWriter
 import android.net.Uri
 import com.google.android.exoplayer2.upstream.cache.LeastRecentlyUsedCacheEvictor
 import com.google.android.exoplayer2.upstream.cache.SimpleCache
+import org.schabi.newpipe.DownloaderImpl
 import java.io.File
 import java.io.IOException
 
@@ -63,9 +65,10 @@ class CacheFactory(
         @Synchronized
         private fun obtainCache(context: Context): SimpleCache {
             sharedCache?.let { return it }
-            val cacheDir = File(context.externalCacheDir, CACHE_FOLDER_NAME)
+            val cacheParent = context.externalCacheDir ?: context.cacheDir
+            val cacheDir = File(cacheParent, CACHE_FOLDER_NAME)
             if (!cacheDir.exists()) {
-                cacheDir.mkdir()
+                cacheDir.mkdirs()
             }
             val evictor = LeastRecentlyUsedCacheEvictor(PlayerHelper.getPreferredCacheSize())
             val created = try {
@@ -93,7 +96,7 @@ class CacheFactory(
 
         /**
          * Preloads the first [bytes] of [url] into the shared player cache
-         * (Shorts pipeline: next ~90%, next+1 ~50%). Blocking; call on IO.
+         * (Shorts pipeline: next ~30%, next+1 ~20%). Blocking; call on IO.
          * [onWriter] exposes the writer so the caller can cancel far items.
          *
          * [cacheKey] MUST be a key playback will use. Playback keys
@@ -146,13 +149,21 @@ class CacheFactory(
                     properties[name] = value
                 }
             }
-            val httpUpstream = DefaultHttpDataSource.Factory()
-                .setUserAgent(userAgent)
-                .setDefaultRequestProperties(properties)
-                .setConnectTimeoutMs(8_000)
-                .setReadTimeoutMs(15_000)
-                .setAllowCrossProtocolRedirects(true)
-                .createDataSource()
+            val sharedClient = runCatching { DownloaderImpl.getInstance()?.client }.getOrNull()
+            val httpUpstream = if (sharedClient != null) {
+                OkHttpDataSource.Factory(sharedClient)
+                    .setUserAgent(userAgent)
+                    .setDefaultRequestProperties(properties)
+                    .createDataSource()
+            } else {
+                DefaultHttpDataSource.Factory()
+                    .setUserAgent(userAgent)
+                    .setDefaultRequestProperties(properties)
+                    .setConnectTimeoutMs(8_000)
+                    .setReadTimeoutMs(15_000)
+                    .setAllowCrossProtocolRedirects(true)
+                    .createDataSource()
+            }
             // A hotlink/challenge refusal often answers 200 text/html;
             // caching that page under the media key poisons playback
             // (the player then fails on HTML bytes). Reject non-media
