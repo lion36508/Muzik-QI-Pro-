@@ -58,7 +58,9 @@ internal object TikTokCanonicalUrl {
 object TikTokUrlMatcher {
     private val SHORT_HOSTS = setOf("vm.tiktok.com", "vt.tiktok.com")
     private val FULL_HOSTS = setOf("tiktok.com", "www.tiktok.com", "m.tiktok.com")
-    private val VIDEO_PATH = Regex("""/(?:@[A-Za-z0-9._-]+/video/\d+|v/\d+|t/[A-Za-z0-9_-]+)""")
+    private val VIDEO_PATH = Regex(
+        """/(?:@[A-Za-z0-9._-]+/video/[A-Za-z0-9_-]+|v/[A-Za-z0-9_-]+|t/[A-Za-z0-9_-]+)"""
+    )
 
     fun isTikTokVideoUrl(rawUrl: String?): Boolean = normalizeVideoUrl(rawUrl) != null
 
