@@ -307,7 +307,9 @@ object QPlayShortsPreloader {
         // release their QPlayNetworkRequestGate permit promptly.
         val info = withTimeoutOrNull(8_000L) {
             QPlayNetworkRequestGate.withPermit {
-                kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+                kotlinx.coroutines.suspendCancellableCoroutine<
+                    org.schabi.newpipe.extractor.stream.StreamInfo
+                > { continuation ->
                     val disposable = ExtractorHelper.getStreamInfo(
                         item.serviceId, item.url, false
                     )
