@@ -222,14 +222,22 @@ public final class DownloaderImpl extends Downloader {
                         byteAddress(8, 8, 8, 8),
                         byteAddress(8, 8, 4, 4))
                 .build();
+        final java.util.concurrent.atomic.AtomicLong cloudflareDohCooldownUntil =
+                new java.util.concurrent.atomic.AtomicLong(0L);
         final Dns bilibiliDohWithFailover = hostname -> {
-            try {
-                final List<InetAddress> cloudflare = cloudflareBilibiliDoh.lookup(hostname);
-                if (cloudflare != null && !cloudflare.isEmpty()) {
-                    return cloudflare;
+            final long nowNanos = System.nanoTime();
+            final long untilNanos = cloudflareDohCooldownUntil.get();
+            if (untilNanos == 0L || nowNanos - untilNanos >= 0L) {
+                try {
+                    final List<InetAddress> cloudflare = cloudflareBilibiliDoh.lookup(hostname);
+                    if (cloudflare != null && !cloudflare.isEmpty()) {
+                        return cloudflare;
+                    }
+                } catch (final UnknownHostException | RuntimeException ignored) {
+                    // Temporarily skip Cloudflare DoH when unreachable/blocked on this network.
+                    cloudflareDohCooldownUntil.set(
+                            nowNanos + TimeUnit.MINUTES.toNanos(2L));
                 }
-            } catch (final UnknownHostException ignored) {
-                // Try Google's resolver before falling back to the device DNS.
             }
             return googleBilibiliDoh.lookup(hostname);
         };
@@ -404,6 +412,34 @@ public final class DownloaderImpl extends Downloader {
      * {@link ReCaptchaException}: Google's bot check and Cloudflare challenges. Any other rate
      * limit can only be waited out or avoided by switching networks.
      */
+    private static boolean isCloudflareChallenge(@NonNull final okhttp3.Response response) {
+        final String mitigated = response.header("cf-mitigated");
+        if (mitigated != null && mitigated.toLowerCase(Locale.ROOT).contains("challenge")) {
+            return true;
+        }
+        final int code = response.code();
+        if (code != 403 && code != 503 && code != 429) {
+            return false;
+        }
+        final String server = response.header("Server");
+        final boolean maybeCloudflare = (server != null
+                && server.toLowerCase(Locale.ROOT).contains("cloudflare"))
+                || response.header("cf-ray") != null;
+        if (!maybeCloudflare) {
+            return false;
+        }
+        try {
+            final String preview = response.peekBody(8192L).string().toLowerCase(Locale.ROOT);
+            return preview.contains("just a moment")
+                    || preview.contains("/cdn-cgi/challenge-platform/")
+                    || preview.contains("cf-browser-verification")
+                    || preview.contains("attention required!")
+                    || preview.contains("verify you are human");
+        } catch (final IOException ignored) {
+            return false;
+        }
+    }
+
     @Nullable
     private static AntiBotException getBlock(@NonNull final okhttp3.Response response,
                                              @NonNull final String url) {
@@ -411,7 +447,7 @@ public final class DownloaderImpl extends Downloader {
         if (challengeUrl != null) {
             return new ReCaptchaException(-1, "Bot check requested", url, challengeUrl);
         }
-        if ("challenge".equalsIgnoreCase(response.header("cf-mitigated"))) {
+        if (isCloudflareChallenge(response)) {
             final HttpUrl requestUrl = response.request().url();
             return new ReCaptchaException(-1, "Cloudflare challenge requested", url,
                     "GET".equals(response.request().method())
@@ -456,7 +492,7 @@ public final class DownloaderImpl extends Downloader {
         final String retryAfter = response.header("Retry-After");
         final boolean plainRateLimit = code == 429
                 && response.header(CHALLENGE_URL_HEADER) == null
-                && !"challenge".equalsIgnoreCase(response.header("cf-mitigated"));
+                && !isCloudflareChallenge(response);
         final boolean forbiddenWithRetryAfter = code == 403 && retryAfter != null
                 && NetworkRetryPolicy.parseRetryAfterMs(retryAfter,
                         System.currentTimeMillis()) >= 0L;

@@ -7,7 +7,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.schabi.newpipe.extractor.ServiceList
@@ -90,16 +89,6 @@ object QPlayShortsPreloader {
         @Volatile var priority: Int,
         val sequence: Long
     )
-
-    /**
-     * Detached scope for stream extraction. Extraction is a blocking
-     * call that cannot be interrupted once started; running it here
-     * lets the worker abandon a hung extraction after a timeout
-     * instead of stalling the whole preload queue (and holding the
-     * worker) behind it. The abandoned call keeps its network permit
-     * until it eventually returns, but the queue moves on.
-     */
-    private val extractionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val lock = Any()
     private val queue = mutableListOf<Request>()
@@ -291,10 +280,17 @@ object QPlayShortsPreloader {
 
     private suspend fun resolveTargets(appContext: Context, request: Request): List<Target> {
         request.tiktok?.let { short ->
+            val mediaUrl = short.mediaUri.toString()
+            if (short.isHls ||
+                org.schabi.newpipe.tiktok.TikTokUrlMatcher.isHlsUrl(mediaUrl)
+            ) {
+                // Preloading an .m3u8 URL would cache the playlist text, not media.
+                return emptyList()
+            }
             val duration = (short.durationSeconds?.toLong() ?: 30L).coerceIn(5L, 180L)
             return listOf(
                 Target(
-                    url = short.mediaUri.toString(),
+                    url = mediaUrl,
                     // Canonical URL key: same key TikTokNativePlayer plays
                     // under (the resolved CDN URL rotates, the canonical
                     // page URL does not).
@@ -307,23 +303,36 @@ object QPlayShortsPreloader {
             )
         }
         val item = request.item ?: return emptyList()
-        // Mixed-platform Shorts: extract with the item's own platform.
-        // blockingGet() cannot be interrupted and previously held both
-        // the preload worker and a network permit indefinitely on a
-        // hung extraction. Run it detached and abandon it after 8s:
-        // the queue moves to the next item; the abandoned call keeps
-        // its permit only until it eventually returns/fails.
-        val extraction = extractionScope.async {
+        // Dispose the RxJava Single on timeout/cancel so timed-out preloads
+        // release their QPlayNetworkRequestGate permit promptly.
+        val info = withTimeoutOrNull(8_000L) {
             QPlayNetworkRequestGate.withPermit {
-                ExtractorHelper.getStreamInfo(item.serviceId, item.url, false)
-                    .blockingGet()
+                kotlinx.coroutines.suspendCancellableCoroutine<
+                    org.schabi.newpipe.extractor.stream.StreamInfo
+                > { continuation ->
+                    val disposable = ExtractorHelper.getStreamInfo(
+                        item.serviceId, item.url, false
+                    )
+                        .subscribeOn(io.reactivex.rxjava3.schedulers.Schedulers.io())
+                        .subscribe(
+                        { result ->
+                            if (continuation.isActive) {
+                                continuation.resumeWith(Result.success(result))
+                            }
+                        },
+                        { error ->
+                            if (continuation.isActive) {
+                                continuation.resumeWith(Result.failure(error))
+                            }
+                        }
+                    )
+                    continuation.invokeOnCancellation { disposable.dispose() }
+                }
             }
+        } ?: run {
+            Log.w(TAG, "Preload extraction timed out for ${request.itemUrl}")
+            return emptyList()
         }
-        val info = withTimeoutOrNull(8_000L) { extraction.await() }
-            ?: run {
-                Log.w(TAG, "Preload extraction timed out for ${request.itemUrl}")
-                return emptyList()
-            }
         val durationSec = info.duration.coerceIn(5L, 180L)
         // Preload must match the format the player will pick, else the
         // cache key differs and the preload is wasted. The player uses

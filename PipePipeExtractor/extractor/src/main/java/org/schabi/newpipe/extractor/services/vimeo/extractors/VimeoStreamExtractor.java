@@ -234,6 +234,7 @@ public class VimeoStreamExtractor extends PublicLinkStreamExtractor {
                     .setMediaFormat(MediaFormat.MPEG_4)
                     .setDeliveryMethod(DeliveryMethod.HLS)
                     .setManifestUrl(url)
+                    .setRequestHeaders(VimeoApi.streamHeaders())
                     .build());
         }
     }
@@ -243,6 +244,7 @@ public class VimeoStreamExtractor extends PublicLinkStreamExtractor {
         if (progressive == null) {
             return;
         }
+        final Map<String, String> streamHeaders = VimeoApi.streamHeaders();
         for (int i = 0; i < progressive.size() && out.size() < 12; i++) {
             final JsonObject file = HubJson.objAt(progressive, i);
             if (file == null) {
@@ -272,6 +274,7 @@ public class VimeoStreamExtractor extends PublicLinkStreamExtractor {
                     .setWidth(width)
                     .setHeight(height)
                     .setFps(clampInt(HubJson.lng(file, "fps", 0), 0, 240))
+                    .setRequestHeaders(streamHeaders)
                     .build());
         }
     }

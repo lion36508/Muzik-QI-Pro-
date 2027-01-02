@@ -226,16 +226,19 @@ internal fun QPlayScrubBar(
         animationSpec = tween(160), label = "scrubThumb"
     )
     Box(modifier = modifier.fillMaxWidth().height(52.dp)) {
-        if (scrubbing && durationMs > 0L) {
-            val bubbleAlpha by animateFloatAsState(1f, tween(140), label = "bubble")
+        AnimatedVisibility(
+            visible = scrubbing && durationMs > 0L,
+            enter = fadeIn(tween(140)) + scaleIn(tween(140), initialScale = 0.9f),
+            exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.9f),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
             Text(
                 text = qplayFormatTime((shown * durationMs).toLong()),
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .graphicsLayer { alpha = bubbleAlpha }
+                modifier = Modifier
                     .qplayGlassPill()
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             )

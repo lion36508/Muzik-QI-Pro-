@@ -1,21 +1,35 @@
 package org.schabi.newpipe
 
 import android.content.Context
-import android.graphics.Color as AndroidColor
+import android.view.TextureView
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.exoplayer2.DefaultLoadControl
 import com.google.android.exoplayer2.ExoPlayer
 import com.google.android.exoplayer2.MediaItem
+import com.google.android.exoplayer2.PlaybackException
 import com.google.android.exoplayer2.Player
 import com.google.android.exoplayer2.source.ProgressiveMediaSource
-import com.google.android.exoplayer2.ui.AspectRatioFrameLayout
-import com.google.android.exoplayer2.ui.PlayerView
+import com.google.android.exoplayer2.source.hls.HlsMediaSource
+import com.google.android.exoplayer2.video.VideoSize
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import org.schabi.newpipe.player.datasource.QPlayLoadErrorHandlingPolicy
 import org.schabi.newpipe.player.helper.CacheFactory
 import org.schabi.newpipe.tiktok.TikTokHeaderAwareDataSourceFactory
 import org.schabi.newpipe.tiktok.TikTokPlayableShort
+import org.schabi.newpipe.tiktok.TikTokUrlMatcher
 import java.util.concurrent.TimeUnit
 
 /**
@@ -25,18 +39,22 @@ import java.util.concurrent.TimeUnit
 class TikTokNativePlayer(context: Context) {
     private val appContext = context.applicationContext
     private val httpClient = OkHttpClient.Builder()
+        .connectionPool(ConnectionPool(4, 2, TimeUnit.MINUTES))
+        .fastFallback(true)
+        .followRedirects(true)
+        .followSslRedirects(true)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(45, TimeUnit.SECONDS)
         .build()
+
+    private val loadErrorPolicy = QPlayLoadErrorHandlingPolicy()
 
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         // Shorts are <=180s: buffer the whole clip when the network
         // allows instead of stopping at the 50s default.
         .setLoadControl(
             DefaultLoadControl.Builder()
-                // Start after ~0.5s of buffer (was 1s/2s): Shorts must
-                // feel instant; rebuffering still has the 30s floor.
                 .setBufferDurationsMs(30_000, 180_000, 500, 1_000)
                 .build()
         )
@@ -49,15 +67,32 @@ class TikTokNativePlayer(context: Context) {
     var currentUrl: String? = null
         private set
 
+    @Volatile
+    var lastError: PlaybackException? = null
+        private set
+
+    private val errorListener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            lastError = error
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) {
+                lastError = null
+            }
+        }
+    }
+
+    init {
+        player.addListener(errorListener)
+    }
+
     /**
      * True while the current TikTok item has not reached a playable
-     * state (idle before prepare, or buffering). Drives the Shorts
-     * spinner overlay and the no-progress watchdog in the pager: a
-     * TikTok page must never sit on a frozen frame with no feedback
-     * and no auto-skip.
+     * state (idle before prepare, or buffering) and has not failed.
      */
     val isWaitingForPlayback: Boolean
-        get() = currentUrl != null && player.playWhenReady &&
+        get() = currentUrl != null && lastError == null && player.playWhenReady &&
             (player.playbackState == Player.STATE_BUFFERING ||
                 player.playbackState == Player.STATE_IDLE)
 
@@ -67,34 +102,53 @@ class TikTokNativePlayer(context: Context) {
             .coerceAtLeast(0L)
 
     fun play(short: TikTokPlayableShort, forceReload: Boolean = false) {
-        if (!forceReload && currentUrl == short.canonicalUrl) {
+        if (!forceReload && currentUrl == short.canonicalUrl && lastError == null) {
             player.playWhenReady = true
             return
         }
 
         currentUrl = short.canonicalUrl
-        // Same shared SimpleCache as the main player, keyed by the
-        // canonical page URL (the resolved CDN URL rotates): preloaded
-        // TikTok bytes (QPlayShortsPreloader) are read back here, and
-        // replaying a Short comes from disk.
-        val dataSourceFactory = CacheFactory(
-            appContext,
-            null,
-            TikTokHeaderAwareDataSourceFactory.create(
-                httpClient,
-                short.requestHeaders
-            )
+        lastError = null
+        val uriString = short.mediaUri.toString()
+        val isHls = short.isHls || TikTokUrlMatcher.isHlsUrl(uriString)
+        val headerDataSourceFactory = TikTokHeaderAwareDataSourceFactory.create(
+            httpClient,
+            short.requestHeaders
         )
         val mediaItem = MediaItem.Builder()
-            .setUri(short.mediaUri.toString())
-            .setCustomCacheKey(short.canonicalUrl)
+            .setUri(uriString)
+            .apply {
+                if (!isHls) setCustomCacheKey(short.canonicalUrl)
+            }
             .build()
-        val mediaSource = ProgressiveMediaSource.Factory(dataSourceFactory)
-            .createMediaSource(mediaItem)
+        val mediaSource = if (isHls) {
+            HlsMediaSource.Factory(headerDataSourceFactory)
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                .createMediaSource(mediaItem)
+        } else {
+            val dataSourceFactory = CacheFactory(
+                appContext,
+                null,
+                headerDataSourceFactory
+            )
+            ProgressiveMediaSource.Factory(dataSourceFactory)
+                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                .createMediaSource(mediaItem)
+        }
 
         player.setMediaSource(mediaSource)
         player.prepare()
         player.playWhenReady = true
+    }
+
+    fun pause() {
+        runCatching { player.playWhenReady = false }
+    }
+
+    fun resume() {
+        if (currentUrl != null) {
+            runCatching { player.playWhenReady = true }
+        }
     }
 
     fun stop() {
@@ -102,10 +156,12 @@ class TikTokNativePlayer(context: Context) {
         player.stop()
         player.clearMediaItems()
         currentUrl = null
+        lastError = null
     }
 
     fun release() {
         stop()
+        player.removeListener(errorListener)
         player.release()
         httpClient.dispatcher.executorService.shutdown()
         httpClient.connectionPool.evictAll()
@@ -113,32 +169,57 @@ class TikTokNativePlayer(context: Context) {
 }
 
 /**
- * TikTok surface, same treatment as the main Shorts surface: the video
- * always keeps its correct aspect ratio (FIT — never stretched, never
- * cropped). Empty space around it shows the blurred ambient backdrop
- * the caller draws behind this surface, and the shutter is transparent
- * so loading/reset shows that backdrop instead of a black void.
+ * TikTok video surface backed by a transparent TextureView (not SurfaceView-based
+ * PlayerView) so VerticalPager scrolling, clipping, z-ordering, and ambient
+ * backdrops stay smooth without hole-punch flicker or stretched frames.
+ * No background setter is called on TextureView (Android 11 compatibility).
  */
 @Composable
 fun TikTokNativeVideoSurface(
     player: ExoPlayer,
     modifier: Modifier = Modifier
 ) {
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            PlayerView(context).apply {
-                this.player = player
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShutterBackgroundColor(AndroidColor.TRANSPARENT)
-                setBackgroundColor(AndroidColor.TRANSPARENT)
-                setKeepContentOnPlayerReset(true)
+    var aspectRatio by remember(player) { mutableFloatStateOf(9f / 16f) }
+    DisposableEffect(player) {
+        fun updateRatio(size: VideoSize) {
+            if (size.width > 0 && size.height > 0) {
+                val computed = (size.width.toFloat() * size.pixelWidthHeightRatio) /
+                    size.height.toFloat()
+                if (computed.isFinite() && computed > 0f) {
+                    aspectRatio = computed
+                }
             }
-        },
-        update = { view ->
-            view.player = player
-            view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
-    )
+        updateRatio(player.videoSize)
+        val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                updateRatio(videoSize)
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier.clipToBounds(),
+        contentAlignment = Alignment.Center
+    ) {
+        val ratio = aspectRatio.takeIf { it.isFinite() && it > 0f } ?: (9f / 16f)
+        val containerAspect = maxWidth.value.coerceAtLeast(1f) / maxHeight.value.coerceAtLeast(1f)
+        val fitWidth = if (containerAspect > ratio) maxHeight * ratio else maxWidth
+        val fitHeight = if (containerAspect > ratio) maxHeight else maxWidth / ratio
+
+        AndroidView(
+            modifier = Modifier.width(fitWidth).height(fitHeight),
+            factory = { context ->
+                TextureView(context).apply { setOpaque(false) }
+            },
+            update = { texture ->
+                player.setVideoTextureView(texture)
+            },
+            onRelease = { texture ->
+                player.clearVideoTextureView(texture)
+            }
+        )
+    }
 }

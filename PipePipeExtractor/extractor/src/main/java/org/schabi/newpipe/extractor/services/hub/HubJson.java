@@ -79,12 +79,52 @@ public final class HubJson {
         return source == null || source.isEmpty() ? "Source" : source;
     }
 
+    /**
+     * Detects Cloudflare bot/challenge responses from headers or bounded HTML markers.
+     * Used strictly to surface an honest error (zero-browser app cannot solve challenges).
+     */
+    public static boolean isCloudflareChallenge(@Nullable final Response response) {
+        if (response == null) {
+            return false;
+        }
+        final String mitigated = response.getHeader("cf-mitigated");
+        if (mitigated != null && mitigated.toLowerCase(java.util.Locale.ROOT)
+                .contains("challenge")) {
+            return true;
+        }
+        final int code = response.responseCode();
+        if (code != 403 && code != 503 && code != 429 && code != 200) {
+            return false;
+        }
+        final String body = response.responseBody();
+        if (body == null || body.isEmpty()) {
+            return false;
+        }
+        final String prefix = body.length() > 8192 ? body.substring(0, 8192) : body;
+        final String lower = prefix.toLowerCase(java.util.Locale.ROOT);
+        final String server = response.getHeader("server");
+        final boolean isCloudflare = (server != null
+                && server.toLowerCase(java.util.Locale.ROOT).contains("cloudflare"))
+                || response.getHeader("cf-ray") != null
+                || lower.contains("cloudflare");
+        return isCloudflare && (lower.contains("just a moment")
+                || lower.contains("/cdn-cgi/challenge-platform/")
+                || lower.contains("cf-browser-verification")
+                || lower.contains("attention required!")
+                || lower.contains("verify you are human"));
+    }
+
     private static JsonObject parse(final String source, final Response response)
             throws ExtractionException {
         if (response == null) {
             throw new ExtractionException(name(source) + " returned no response.");
         }
         final String label = name(source);
+        if (isCloudflareChallenge(response)) {
+            throw new ExtractionException(label
+                    + " requested a Cloudflare verification check that QPlay's browser-free"
+                    + " app cannot solve. Try again later or switch networks.");
+        }
         final int code = response.responseCode();
         if (code == 429) {
             throw new ExtractionException(label
@@ -106,6 +146,12 @@ public final class HubJson {
         final String body = response.responseBody();
         if (body == null || body.trim().isEmpty()) {
             throw new ExtractionException(label + " returned an empty response.");
+        }
+        final String trimmed = body.trim();
+        if (trimmed.startsWith("<")) {
+            throw new ExtractionException(label
+                    + " returned a web page instead of video data (it may require verification"
+                    + " or sign-in).");
         }
         final JsonObject json;
         try {

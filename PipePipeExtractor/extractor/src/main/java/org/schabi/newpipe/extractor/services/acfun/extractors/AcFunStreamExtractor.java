@@ -64,6 +64,11 @@ public class AcFunStreamExtractor extends PublicLinkStreamExtractor {
         if (response == null) {
             throw new ExtractionException("AcFun returned no response.");
         }
+        if (HubJson.isCloudflareChallenge(response)) {
+            throw new ContentNotAvailableException(
+                    "AcFun requested a Cloudflare verification check that QPlay's"
+                            + " browser-free app cannot solve.");
+        }
         final int code = response.responseCode();
         if (code == 404 || code == 410) {
             throw new ContentNotAvailableException(

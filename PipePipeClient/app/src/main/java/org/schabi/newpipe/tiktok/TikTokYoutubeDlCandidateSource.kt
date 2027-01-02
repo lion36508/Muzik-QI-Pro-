@@ -39,8 +39,8 @@ import java.util.UUID
  */
 internal object TikTokYoutubeDlRuntime {
     private const val TAG = "TikTokYtDlpFeed"
-    private const val INIT_TIMEOUT_MS = 10_000L
-    private const val UPDATE_DELAY_MS = 30_000L
+    private const val INIT_TIMEOUT_MS = 25_000L
+    private const val UPDATE_DELAY_MS = 45_000L
     private const val UPDATE_INIT_WAIT_MS = 60_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -172,7 +172,16 @@ class TikTokYoutubeDlCandidateSource(
     private val appContext = context.applicationContext
     private val creatorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    override suspend fun loadCandidates(): List<TikTokVideoCandidate> {
+    override suspend fun loadCandidates(): List<TikTokVideoCandidate> =
+        loadCandidates(forceRefresh = false)
+
+    suspend fun loadCandidates(forceRefresh: Boolean): List<TikTokVideoCandidate> {
+        if (!forceRefresh) {
+            cachedCandidates()?.let { cached ->
+                Log.i(TAG, "Returning ${cached.size} cached TikTok candidates")
+                return cached
+            }
+        }
         try {
             TikTokYoutubeDlRuntime.ensureInitialized(appContext)
             val feedUrls = readFeedUrls()
@@ -191,10 +200,6 @@ class TikTokYoutubeDlCandidateSource(
             var launched = 0
             val deadlineNs = System.nanoTime() + CANDIDATE_DEADLINE_MS * 1_000_000
             while (outcomes.size < feedUrls.size && seenIds.size < TARGET_CANDIDATES) {
-                // Refill free slots only: never queue a burst of
-                // yt-dlp processes behind the cap (they would fire
-                // after an early return, for nothing, from the same
-                // VPN exit IP).
                 while (launched < feedUrls.size &&
                     launched - outcomes.size < MAX_CONCURRENT_CREATORS
                 ) {
@@ -244,11 +249,11 @@ class TikTokYoutubeDlCandidateSource(
             )
             if (merged.isEmpty()) {
                 throwIfAllFailed(outcomes, feedUrls.size)
+            } else {
+                storeCachedCandidates(merged)
             }
             return merged
         } finally {
-            // Defer the yt-dlp self-update until after this first load;
-            // see TikTokYoutubeDlRuntime.scheduleUpdateAfterFirstLoad.
             TikTokYoutubeDlRuntime.scheduleUpdateAfterFirstLoad(appContext)
         }
     }
@@ -439,18 +444,9 @@ class TikTokYoutubeDlCandidateSource(
             Log.w(TAG, "Empty yt-dlp output for $sourceUrl")
             return emptyList()
         }
-        val playlist = runCatching { JSONObject(output) }.getOrElse { failure ->
-            Log.w(
-                TAG,
-                "Unparseable yt-dlp output for $sourceUrl " +
-                    "(${output.length} chars)",
-                failure
-            )
-            return emptyList()
-        }
-        val entries = playlist.optJSONArray("entries")
-        if (entries == null) {
-            Log.w(TAG, "No entries array in yt-dlp output for $sourceUrl")
+        val entries = extractPlaylistEntries(output, sourceUrl)
+        if (entries.isEmpty()) {
+            Log.w(TAG, "No usable entries in yt-dlp output for $sourceUrl")
             return emptyList()
         }
         val fallbackCreator = sourceUrl.substringAfter("/@").substringBefore('/')
@@ -459,14 +455,8 @@ class TikTokYoutubeDlCandidateSource(
         val items = mutableListOf<TikTokVideoCandidate>()
         var droppedNoIdOrUrl = 0
         var droppedTooLong = 0
-        var droppedNonObject = 0
-        for (index in 0 until entries.length()) {
+        for (entry in entries) {
             if (items.size >= MAX_PER_CREATOR.toInt()) break
-            val entry = entries.optJSONObject(index)
-            if (entry == null) {
-                droppedNonObject++
-                continue
-            }
             val id = entry.optString("id").trim()
             val creator = entry.optString("uploader")
                 .ifBlank { entry.optString("channel") }
@@ -479,7 +469,7 @@ class TikTokYoutubeDlCandidateSource(
                 entry.optString("webpage_url"),
                 entry.optString("original_url"),
                 entry.optString("url")
-            ).map(String::trim).firstOrNull(::isTikTokVideoUrl)
+            ).mapNotNull(TikTokUrlMatcher::normalizeVideoUrl).firstOrNull()
                 ?: TikTokCanonicalUrl.fromCreatorAndId(creator, id)
             if (id.isBlank() || canonicalUrl == null) {
                 droppedNoIdOrUrl++
@@ -493,15 +483,14 @@ class TikTokYoutubeDlCandidateSource(
                 droppedTooLong++
                 continue
             }
-            val thumbnail = entry.optString("thumbnail").takeIf(String::isNotBlank)
-                ?: entry.optJSONArray("thumbnails")
-                    ?.optJSONObject(0)
-                    ?.optString("url")
-                    ?.takeIf(String::isNotBlank)
+            val thumbnail = bestThumbnailUrl(entry)
+            val title = entry.optString("title").trim()
+                .ifBlank { entry.optString("description").trim().take(80) }
+                .ifBlank { "TikTok video" }
             items += TikTokVideoCandidate(
                 id = id,
                 canonicalUrl = canonicalUrl,
-                title = entry.optString("title").trim().ifBlank { "TikTok video" },
+                title = title,
                 creator = creator,
                 thumbnailUrl = thumbnail,
                 durationSeconds = duration
@@ -509,20 +498,59 @@ class TikTokYoutubeDlCandidateSource(
         }
         Log.i(
             TAG,
-            "Parse $sourceUrl: raw=${entries.length()} kept=${items.size} " +
-                "dropped=${droppedNoIdOrUrl + droppedTooLong + droppedNonObject} " +
-                "(noIdOrUrl=$droppedNoIdOrUrl tooLong=$droppedTooLong " +
-                "nonObject=$droppedNonObject)"
+            "Parse $sourceUrl: raw=${entries.size} kept=${items.size} " +
+                "dropped=${droppedNoIdOrUrl + droppedTooLong} " +
+                "(noIdOrUrl=$droppedNoIdOrUrl tooLong=$droppedTooLong)"
         )
         return items
     }
 
-    private fun isTikTokVideoUrl(value: String): Boolean {
-        val uri = runCatching { URI(value) }.getOrNull() ?: return false
-        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
-        return uri.scheme.equals("https", ignoreCase = true) &&
-            (host == "tiktok.com" || host == "www.tiktok.com") &&
-            uri.path.orEmpty().contains("/video/")
+    private fun extractPlaylistEntries(
+        output: String,
+        sourceUrl: String
+    ): List<JSONObject> {
+        val parsed = runCatching { JSONObject(output) }.getOrNull()
+        if (parsed != null) {
+            val entriesArray = parsed.optJSONArray("entries")
+            if (entriesArray != null) {
+                return buildList {
+                    for (index in 0 until entriesArray.length()) {
+                        entriesArray.optJSONObject(index)?.let(::add)
+                    }
+                }
+            }
+            if (parsed.has("id")) return listOf(parsed)
+        }
+        // Fallback: NDJSON (one JSON object per line) when yt-dlp emits line output.
+        val lineItems = mutableListOf<JSONObject>()
+        for (line in output.lineSequence()) {
+            val trimmed = line.trim()
+            if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) continue
+            runCatching { JSONObject(trimmed) }.getOrNull()?.let { obj ->
+                val entriesArray = obj.optJSONArray("entries")
+                if (entriesArray != null) {
+                    for (index in 0 until entriesArray.length()) {
+                        entriesArray.optJSONObject(index)?.let(lineItems::add)
+                    }
+                } else {
+                    lineItems += obj
+                }
+            }
+        }
+        if (lineItems.isEmpty()) {
+            Log.w(TAG, "Unparseable yt-dlp output for $sourceUrl (${output.length} chars)")
+        }
+        return lineItems
+    }
+
+    private fun bestThumbnailUrl(entry: JSONObject): String? {
+        TikTokUrlMatcher.normalizeThumbnailUrl(entry.optString("thumbnail"))?.let { return it }
+        val thumbnails = entry.optJSONArray("thumbnails") ?: return null
+        for (index in thumbnails.length() - 1 downTo 0) {
+            val candidate = thumbnails.optJSONObject(index)?.optString("url")
+            TikTokUrlMatcher.normalizeThumbnailUrl(candidate)?.let { return it }
+        }
+        return null
     }
 
     private companion object {
@@ -531,30 +559,37 @@ class TikTokYoutubeDlCandidateSource(
         const val MAX_CREATORS = 8
         const val MAX_PER_CREATOR = "8"
         const val MAX_TOTAL_ITEMS = 24
-
-        /** Return as soon as this many distinct candidates are in hand. */
         const val TARGET_CANDIDATES = 12
-
-        /**
-         * In-flight creator cap: enough to be quick, low enough not
-         * to look like a bot burst from one (VPN) exit IP.
-         */
         const val MAX_CONCURRENT_CREATORS = 3
-
-        // VPN-realistic budgets (were 10s/12s with a 5s socket
-        // timeout, which a Switzerland-VPN round trip + Python
-        // startup could exceed before TikTok even answered).
-        const val CREATOR_TIMEOUT_MS = 15_000L
-        const val CANDIDATE_DEADLINE_MS = 16_000L
-        const val SOCKET_TIMEOUT_SECONDS = "10"
+        const val CREATOR_TIMEOUT_MS = 18_000L
+        const val CANDIDATE_DEADLINE_MS = 20_000L
+        const val SOCKET_TIMEOUT_SECONDS = "12"
         const val MAX_SHORT_SECONDS = 180
         const val MAX_ERROR_CHARS = 500
+        const val CANDIDATE_CACHE_TTL_MS = 120_000L
         val CREATOR_PATH = Regex("""/@[A-Za-z0-9._-]+/?""")
 
-        // Globally-available creators first: US sports/streaming
-        // accounts (@espn/@nba/@netflix) are the ones most likely to
-        // be rights-restricted outside the US (e.g. from a Swiss
-        // exit), so they are fallbacks, not the first slots tried.
+        @Volatile
+        private var cachedItems: List<TikTokVideoCandidate> = emptyList()
+
+        @Volatile
+        private var cachedAtMs: Long = 0L
+
+        private fun cachedCandidates(): List<TikTokVideoCandidate>? {
+            val snapshot = cachedItems
+            val ageMs = System.currentTimeMillis() - cachedAtMs
+            return if (snapshot.isNotEmpty() && ageMs in 0..CANDIDATE_CACHE_TTL_MS) {
+                snapshot
+            } else {
+                null
+            }
+        }
+
+        private fun storeCachedCandidates(items: List<TikTokVideoCandidate>) {
+            cachedItems = items
+            cachedAtMs = System.currentTimeMillis()
+        }
+
         val DEFAULT_PUBLIC_CREATOR_FEEDS = listOf(
             "https://www.tiktok.com/@tiktok",
             "https://www.tiktok.com/@nasa",
@@ -569,58 +604,90 @@ class TikTokYoutubeDlCandidateSource(
 }
 
 /**
- * Resolves one already-listed public TikTok video through yt-dlp's built-in
- * extractor, then returns the direct HTTPS URL and yt-dlp-provided headers.
- *
- * Goes through `execute(request, processId)` with `--dump-single-json`
- * rather than `getInfo(request)`: the library's getInfo has no
- * processId variant, so a stuck getInfo could never be killed. Here a
- * resolve exceeding [RESOLVE_EXEC_TIMEOUT_MS] destroys its yt-dlp
- * process and throws a classified timeout instead of running on
- * abandoned. Failures throw with yt-dlp's stderr tail so the provider
- * can classify them (captcha/login/geo/...) instead of swallowing a
- * bare null.
+ * Resolves one public TikTok video through yt-dlp's built-in extractor,
+ * preferring progressive HTTPS MP4 (audio+video) before HLS/m3u8 fallback.
+ * Also supports pasted/shared full and short TikTok URLs via [resolveUrl].
  */
 class YoutubeDlTikTokStreamResolver(
     context: Context
 ) : TikTokStreamResolver {
     private val appContext = context.applicationContext
 
-    override suspend fun resolve(candidate: TikTokVideoCandidate): TikTokResolvedStream? {
+    override suspend fun resolve(candidate: TikTokVideoCandidate): TikTokResolvedStream? =
+        resolveRawUrl(candidate.canonicalUrl)
+
+    suspend fun resolveUrl(rawUrl: String): TikTokPlayableShort {
+        val normalized = TikTokUrlMatcher.normalizeVideoUrl(rawUrl)
+            ?: throw TikTokFetchException(
+                TikTokLaneState.LOAD_FAILED,
+                "This does not look like a valid public TikTok video link."
+            )
+        val resolved = resolveRawUrl(normalized)
+        val safeHeaders = resolved.requestHeaders
+            .filterKeys { key ->
+                key.equals("User-Agent", true) ||
+                    key.equals("Referer", true) ||
+                    key.equals("Origin", true) ||
+                    key.equals("Cookie", true) ||
+                    key.equals("Accept", true) ||
+                    key.equals("Accept-Language", true)
+            }
+            .filterValues { value ->
+                value.isNotBlank() && '\r' !in value && '\n' !in value
+            }
+        return TikTokPlayableShort(
+            id = normalized,
+            canonicalUrl = normalized,
+            title = resolved.title?.takeIf(String::isNotBlank) ?: "TikTok video",
+            creator = resolved.creator?.takeIf(String::isNotBlank) ?: "TikTok",
+            thumbnailUrl = TikTokUrlMatcher.normalizeThumbnailUrl(resolved.thumbnailUrl),
+            mediaUri = resolved.mediaUri,
+            requestHeaders = safeHeaders,
+            durationSeconds = resolved.durationSeconds,
+            isHls = resolved.isHls || TikTokUrlMatcher.isHlsUrl(resolved.mediaUri.toString())
+        )
+    }
+
+    private suspend fun resolveRawUrl(url: String): TikTokResolvedStream {
         TikTokYoutubeDlRuntime.ensureInitialized(appContext)
         val processId = "qplay-tiktok-resolve-${UUID.randomUUID()}"
         val startedAtNs = System.nanoTime()
         val deferred = CoroutineScope(SupervisorJob() + Dispatchers.IO).async {
-            val request = YoutubeDLRequest(candidate.canonicalUrl)
+            val request = YoutubeDLRequest(url)
                 .addOption("--no-playlist")
                 .addOption("--dump-single-json")
                 .addOption("--skip-download")
                 .addOption("--no-warnings")
                 .addOption("--no-progress")
-                .addOption("--ignore-errors")
-                // Same VPN reasoning as the candidate source:
-                // tunnelled IPv4, no faked X-Forwarded-For/country.
                 .addOption("--force-ipv4")
                 .addOption("--no-geo-bypass")
                 .addOption("--retries", "1")
                 .addOption("--extractor-retries", "2")
-                .addOption("--socket-timeout", "10")
-                // Progressive (audio+video in one file) first: a merged
-                // format would need ffmpeg and has no single URL.
+                .addOption("--socket-timeout", "12")
                 .addOption(
                     "-f",
                     "best[ext=mp4][acodec!=none][vcodec!=none]" +
                         "/best[acodec!=none][vcodec!=none]/best"
                 )
-            val response = YoutubeDL.getInstance().execute(request, processId)
+            val response = try {
+                YoutubeDL.getInstance().execute(request, processId)
+            } catch (failure: Throwable) {
+                if (failure is CancellationException) throw failure
+                val errorText = TikTokFailureClassifier.errorTextOf(failure)
+                throw TikTokFetchException(
+                    TikTokFailureClassifier.classify(errorText),
+                    errorText.takeLast(MAX_ERROR_CHARS),
+                    failure
+                )
+            }
             Log.i(
                 TAG,
-                "Resolve ${candidate.id} yt-dlp exit=${response.exitCode} " +
+                "Resolve $url yt-dlp exit=${response.exitCode} " +
                     "out=${response.out.orEmpty().length} chars " +
                     "err=${response.err.orEmpty().length} chars in " +
                     "${(System.nanoTime() - startedAtNs) / 1_000_000}ms"
             )
-            parseResolveOutput(response.out.orEmpty(), response.err.orEmpty())
+            parseResolveJson(response.out.orEmpty(), response.err.orEmpty())
         }
         return withTimeoutOrNull(RESOLVE_EXEC_TIMEOUT_MS) { deferred.await() }
             ?: run {
@@ -628,7 +695,7 @@ class YoutubeDlTikTokStreamResolver(
                 Log.w(
                     TAG,
                     "Resolve timed out after ${RESOLVE_EXEC_TIMEOUT_MS}ms, " +
-                        "process killed=$killed: ${candidate.id}"
+                        "process killed=$killed: $url"
                 )
                 throw TikTokFetchException(
                     TikTokLaneState.LOAD_FAILED,
@@ -637,68 +704,164 @@ class YoutubeDlTikTokStreamResolver(
             }
     }
 
-    private fun parseResolveOutput(
-        output: String,
-        errorOutput: String
-    ): TikTokResolvedStream {
-        val errorTail = errorOutput.trim().takeLast(MAX_ERROR_CHARS)
-        if (output.isBlank()) {
-            throw IllegalStateException(
-                errorTail.ifBlank { "yt-dlp returned no stream info" }
+    internal companion object {
+        const val TAG = "TikTokYtDlpFeed"
+        const val RESOLVE_EXEC_TIMEOUT_MS = 14_000L
+        const val MAX_ERROR_CHARS = 500
+
+        internal fun parseResolveJson(
+            output: String,
+            errorOutput: String
+        ): TikTokResolvedStream {
+            val errorTail = errorOutput.trim().takeLast(MAX_ERROR_CHARS)
+            if (output.isBlank()) {
+                val message = errorTail.ifBlank { "yt-dlp returned no stream info" }
+                throw TikTokFetchException(TikTokFailureClassifier.classify(message), message)
+            }
+            val info = runCatching { JSONObject(output) }.getOrElse {
+                val message = errorTail.ifBlank { "yt-dlp returned unreadable stream info" }
+                throw TikTokFetchException(TikTokFailureClassifier.classify(message), message)
+            }
+            val selected = selectBestFormat(info)
+                ?: throw TikTokFetchException(
+                    TikTokFailureClassifier.classify(errorTail),
+                    errorTail.ifBlank { "yt-dlp found no playable stream URL" }
+                )
+
+            val headers = LinkedHashMap<String, String>()
+            mergeHeaders(info.optJSONObject("http_headers"), headers)
+            mergeHeaders(selected.formatObject?.optJSONObject("http_headers"), headers)
+            if (headers.keys.none { it.equals("Referer", ignoreCase = true) }) {
+                headers["Referer"] = "https://www.tiktok.com/"
+            }
+
+            val title = info.optString("title").trim()
+                .ifBlank { info.optString("description").trim().take(80) }
+                .takeIf(String::isNotBlank)
+            val creator = info.optString("uploader")
+                .ifBlank { info.optString("channel") }
+                .ifBlank { info.optString("creator") }
+                .trim().removePrefix("@")
+                .takeIf(String::isNotBlank)
+            val thumbnail = TikTokUrlMatcher.normalizeThumbnailUrl(info.optString("thumbnail"))
+                ?: info.optJSONArray("thumbnails")?.let { thumbs ->
+                    var found: String? = null
+                    for (index in thumbs.length() - 1 downTo 0) {
+                        found = TikTokUrlMatcher.normalizeThumbnailUrl(
+                            thumbs.optJSONObject(index)?.optString("url")
+                        )
+                        if (found != null) break
+                    }
+                    found
+                }
+            val duration = info.optDouble("duration", Double.NaN)
+                .takeIf { it.isFinite() && it > 0.0 }
+                ?.toInt()
+
+            return TikTokResolvedStream(
+                mediaUri = URI(selected.url),
+                requestHeaders = headers,
+                isHls = selected.isHls,
+                title = title,
+                creator = creator,
+                thumbnailUrl = thumbnail,
+                durationSeconds = duration
             )
         }
-        val info = runCatching { JSONObject(output) }.getOrElse {
-            throw IllegalStateException(
-                errorTail.ifBlank { "yt-dlp returned unreadable stream info" }
-            )
+
+        private data class SelectedFormat(
+            val url: String,
+            val isHls: Boolean,
+            val formatObject: JSONObject?
+        )
+
+        private fun selectBestFormat(info: JSONObject): SelectedFormat? {
+            val topUrl = info.optString("url").takeIf(::isHttpsUrl)
+            val topProtocol = info.optString("protocol")
+            val topIsHls = isHlsFormat(topUrl, topProtocol)
+            if (topUrl != null && !topIsHls && hasMuxedCodecs(info)) {
+                return SelectedFormat(topUrl, isHls = false, formatObject = info)
+            }
+
+            val formats = info.optJSONArray("formats")
+            if (formats != null) {
+                for (index in formats.length() - 1 downTo 0) {
+                    val fmt = formats.optJSONObject(index) ?: continue
+                    val url = fmt.optString("url").takeIf(::isHttpsUrl) ?: continue
+                    val protocol = fmt.optString("protocol")
+                    if (!isHlsFormat(url, protocol) && hasMuxedCodecs(fmt)) {
+                        return SelectedFormat(url, isHls = false, formatObject = fmt)
+                    }
+                }
+            }
+
+            val requested = info.optJSONArray("requested_formats")
+            if (requested != null) {
+                for (index in 0 until requested.length()) {
+                    val fmt = requested.optJSONObject(index) ?: continue
+                    val url = fmt.optString("url").takeIf(::isHttpsUrl) ?: continue
+                    if (hasMuxedCodecs(fmt)) {
+                        return SelectedFormat(
+                            url,
+                            isHls = isHlsFormat(url, fmt.optString("protocol")),
+                            formatObject = fmt
+                        )
+                    }
+                }
+                val first = requested.optJSONObject(0)
+                val firstUrl = first?.optString("url")?.takeIf(::isHttpsUrl)
+                if (firstUrl != null) {
+                    return SelectedFormat(
+                        firstUrl,
+                        isHls = isHlsFormat(firstUrl, first.optString("protocol")),
+                        formatObject = first
+                    )
+                }
+            }
+
+            if (topUrl != null) {
+                return SelectedFormat(topUrl, isHls = topIsHls, formatObject = info)
+            }
+
+            if (formats != null) {
+                for (index in formats.length() - 1 downTo 0) {
+                    val fmt = formats.optJSONObject(index) ?: continue
+                    val url = fmt.optString("url").takeIf(::isHttpsUrl) ?: continue
+                    return SelectedFormat(
+                        url,
+                        isHls = isHlsFormat(url, fmt.optString("protocol")),
+                        formatObject = fmt
+                    )
+                }
+            }
+            return null
         }
-        val requestedFormat = info.optJSONArray("requested_formats")
-            ?.optJSONObject(0)
-        val directUrl = info.optString("url").takeIf(::isHttpsUrl)
-            ?: requestedFormat?.optString("url")?.takeIf(::isHttpsUrl)
-            ?: lastFormatUrl(info)
-            ?: throw IllegalStateException(
-                errorTail.ifBlank { "yt-dlp found no playable stream URL" }
-            )
-        val headersJson = info.optJSONObject("http_headers")
-            ?: requestedFormat?.optJSONObject("http_headers")
-        val headers = mutableMapOf<String, String>()
-        if (headersJson != null) {
-            val keys = headersJson.keys()
+
+        private fun hasMuxedCodecs(obj: JSONObject): Boolean {
+            val vcodec = obj.optString("vcodec").trim().lowercase(Locale.ROOT)
+            val acodec = obj.optString("acodec").trim().lowercase(Locale.ROOT)
+            return vcodec.isNotEmpty() && vcodec != "none" &&
+                acodec.isNotEmpty() && acodec != "none"
+        }
+
+        private fun isHlsFormat(url: String?, protocol: String?): Boolean {
+            val proto = protocol.orEmpty().lowercase(Locale.ROOT)
+            return proto.contains("m3u8") || TikTokUrlMatcher.isHlsUrl(url)
+        }
+
+        private fun mergeHeaders(json: JSONObject?, out: MutableMap<String, String>) {
+            if (json == null) return
+            val keys = json.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                val value = headersJson.optString(key)
-                if (value.isNotBlank()) headers[key] = value
+                val value = json.optString(key)
+                if (value.isNotBlank()) out[key] = value
             }
         }
-        return TikTokResolvedStream(
-            mediaUri = URI(directUrl),
-            requestHeaders = headers
-        )
-    }
 
-    /** Last (usually best) format entry carrying an HTTPS URL, if any. */
-    private fun lastFormatUrl(info: JSONObject): String? {
-        val formats = info.optJSONArray("formats") ?: return null
-        for (index in formats.length() - 1 downTo 0) {
-            val url = formats.optJSONObject(index)?.optString("url")
-            if (url != null && isHttpsUrl(url)) return url
+        private fun isHttpsUrl(value: String): Boolean {
+            val uri = runCatching { URI(value) }.getOrNull() ?: return false
+            return uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
         }
-        return null
-    }
-
-    private fun isHttpsUrl(value: String): Boolean {
-        val uri = runCatching { URI(value) }.getOrNull() ?: return false
-        return uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
-    }
-
-    private companion object {
-        const val TAG = "TikTokYtDlpFeed"
-
-        /** Shorter than the provider's per-resolve cap, so the kill
-         *  lands before the provider abandons its await. Raised from
-         *  9s for VPN latency. */
-        const val RESOLVE_EXEC_TIMEOUT_MS = 11_000L
-        const val MAX_ERROR_CHARS = 500
     }
 }

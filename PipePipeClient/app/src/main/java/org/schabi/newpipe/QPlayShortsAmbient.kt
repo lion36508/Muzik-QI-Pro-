@@ -15,7 +15,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -26,9 +25,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
@@ -42,25 +42,20 @@ import kotlin.math.sin
  * clip — leaves empty space above/below. That space is never black:
  * a soft blue-sky-to-pond gradient with drifting clouds, a sleepy
  * round bird napping on a cloud with floating "Z"s, gentle waves,
- * cute fish with bubbles, and a slow turtle; the video's thumbnail
- * blurred at low alpha over the sky so the scene borrows its colours;
- * and a darkened top/bottom gradient so overlay text stays readable.
+ * cute fish with bubbles, and a slow turtle; a tiny downsampled
+ * thumbnail tinted at low alpha over the sky so the scene borrows its
+ * colours without an expensive full-screen RenderEffect blur; and a
+ * darkened top/bottom gradient so overlay text stays readable.
  *
  * Uniqueness: placement/speeds/colours come from a stable hash of the
  * video id/url, so every Short gets its own scene and the same Short
  * always looks the same.
  *
- * Performance (this used to run at visibly low FPS): the animated
- * phase is a [State] that is read ONLY inside the [Canvas] draw
- * lambda, never during composition. A frame therefore invalidates
- * just the draw phase — no recomposition, no new brushes/modifiers,
- * and the static blurred-thumbnail layer is not recreated. Brushes
- * and paths are remembered, colours/specs are precomputed constants
- * (no per-frame list/Path/Color.copy allocation), and the scene is
- * deliberately lean (~half the former shapes: 3 clouds, 6 sparkles,
- * 2 wave bands, 2 fish) to cut alpha overdraw over the video. The
- * animation only runs while [animate] is true (settled/current page);
- * off-screen pages draw one static frame.
+ * Performance: the animated phase is a [State] read ONLY inside the
+ * [Canvas] draw lambda (no recomposition per frame). Brushes, paths,
+ * and colours are precomputed constants, the ambient thumbnail is
+ * downsampled (soft via bilinear scaling, zero RenderEffect blur cost
+ * on every API level), and animation only runs while [animate] is true.
  */
 @Composable
 internal fun QPlayShortsAmbientBackground(
@@ -70,10 +65,10 @@ internal fun QPlayShortsAmbientBackground(
     animate: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val seed = remember(seedKey) { qplayAmbientSeed(seedKey) }
     // State, NOT a delegated value: reading it here would recompose
-    // this whole background (brushes, blurred image, modifiers) on
-    // every animation frame. It is read in the Canvas draw lambda.
+    // this whole background (brushes, image, modifiers) on every frame.
     val phaseState = qplayAmbientPhaseState(animate, seed.phase)
     val paths = remember { List(4) { Path() } }
     val skyBrush = remember {
@@ -92,25 +87,30 @@ internal fun QPlayShortsAmbientBackground(
             )
         )
     }
+    val ambientRequest = remember(thumbnailUrl, context) {
+        thumbnailUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                // Downsampled decode gives a naturally soft ambient wash
+                // when stretched full-bleed, with zero GPU blur pass.
+                .size(64, 64)
+                .build()
+        }
+    }
 
     Box(modifier.background(skyBrush)) {
-        if (!thumbnailUrl.isNullOrBlank()) {
-            // Static layer: composed once, never per frame. Modest
-            // blur radius/alpha — a full-screen 48dp blur is one of
-            // the most expensive things on this screen.
+        if (ambientRequest != null) {
             AsyncImage(
-                model = thumbnailUrl,
+                model = ambientRequest,
                 imageLoader = imageLoader,
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = 0.22f
-                        // Overscan so blur edges never show the page edge.
-                        scaleX = 1.25f
-                        scaleY = 1.25f
-                    }
-                    .blur(28.dp),
+                        alpha = 0.24f
+                        scaleX = 1.15f
+                        scaleY = 1.15f
+                    },
                 contentScale = ContentScale.Crop
             )
         }
@@ -191,6 +191,7 @@ private val CloudShade = Color(0xB8BFE3F5)
 private val CloudWhite = Color(0xE0FFFFFF)
 private val SunGlow = Color(0x66FFE89A)
 private val SunCore = Color(0xE6FFF8DC)
+private val SparkleWhite = Color(0x8CFFFFFF)
 private val Ink = Color(0xFF23405A)
 private val Cheek = Color(0xBFFFA8C5)
 private val Belly = Color(0xF2FFFBF0)
@@ -205,6 +206,9 @@ private val TurtleHead = Color(0xFF9BD8A6)
 private val TurtleShell = Color(0xFF4CAF7D)
 private val TurtleSpot = Color(0xD98FD0A8)
 private val TurtleRim = Color(0xFF66BB8A)
+private val ZWhite = Color(0xD9FFFFFF)
+private val BubbleStroke = Stroke(width = 2.2f)
+private val ZStroke = Stroke(width = 3.0f, cap = StrokeCap.Round)
 
 // (baseX, yFraction, driftSpeed) per cloud.
 private val CloudSpecs = listOf(
@@ -232,27 +236,27 @@ private fun DrawScope.drawCuteSkyScene(
     val t = phase / (2f * PI).toFloat() // 0..1 per loop
     val u = seed.unit
 
-    // Soft sun, top corner opposite the bird (2 circles, was 3).
+    // Soft sun, top corner opposite the bird.
     val birdOnLeft = u[0] < 0.5f
     val sunCenter = Offset(w * if (birdOnLeft) 0.84f else 0.16f, h * 0.07f)
     drawCircle(SunGlow, w * 0.16f, sunCenter)
     drawCircle(SunCore, w * 0.065f, sunCenter)
 
-    // Twinkling sparkles (6, was 10).
+    // Twinkling sparkles (alpha modulated without Color.copy allocation).
     for (i in 0 until 6) {
         val sx = w * (0.06f + 0.88f * u[(i * 2 + 1) % u.size])
         val sy = h * (0.03f + 0.30f * u[(i * 2 + 2) % u.size])
         val twinkle = 0.35f + 0.65f * abs(sin(phase * 0.7f + i * 1.7f))
         val r = w * 0.008f * twinkle + 1f
-        val sparkle = Color.White.copy(alpha = 0.55f * twinkle)
-        drawLine(sparkle, Offset(sx - r, sy), Offset(sx + r, sy),
-            strokeWidth = r * 0.55f, cap = StrokeCap.Round)
-        drawLine(sparkle, Offset(sx, sy - r), Offset(sx, sy + r),
-            strokeWidth = r * 0.55f, cap = StrokeCap.Round)
+        drawLine(SparkleWhite, Offset(sx - r, sy), Offset(sx + r, sy),
+            strokeWidth = r * 0.55f, cap = StrokeCap.Round, alpha = twinkle)
+        drawLine(SparkleWhite, Offset(sx, sy - r), Offset(sx, sy + r),
+            strokeWidth = r * 0.55f, cap = StrokeCap.Round, alpha = twinkle)
     }
 
-    // Drifting clouds (3, was 5; spec list is a constant).
-    CloudSpecs.forEachIndexed { index, (baseX, yFraction, speed) ->
+    // Drifting clouds (3).
+    for (index in CloudSpecs.indices) {
+        val (baseX, yFraction, speed) = CloudSpecs[index]
         val cx = (wrap01(baseX + u[index + 3] * 0.2f + t * speed) * 1.35f - 0.175f) * w
         val cy = h * yFraction + sin(phase * 0.5f + index * 2.1f) * h * 0.004f
         drawCloud(cx, cy, w * (0.30f + 0.10f * u[index + 8]))
@@ -272,14 +276,13 @@ private fun DrawScope.drawCuteSkyScene(
         beakPath = paths[3]
     )
 
-    // Layered pond waves (2 bands, was 3; 16 steps, was 28).
+    // Layered pond waves.
     drawWaveBand(paths[1], baseY = h * 0.885f, amp = h * 0.014f,
         phase = phase * 0.6f + 1.8f, color = WaveBack)
     drawWaveBand(paths[1], baseY = h * 0.95f, amp = h * 0.012f,
         phase = phase * 0.6f + 3.6f, color = WaveFront)
 
-    // Cute fish (2, was 3), two bubbles each (was three).
-    val bubbleStroke = Stroke(width = w * 0.0022f)
+    // Cute fish (2), two bubbles each.
     for (i in 0 until 2) {
         val direction = if (i % 2 == 0) 1f else -1f
         val speed = 0.30f + 0.10f * u[14 + i]
@@ -305,7 +308,7 @@ private fun DrawScope.drawCuteSkyScene(
                         sin(phase * 2f + b * 2.2f) * w * 0.006f,
                     fishY - bubbleT * h * 0.055f
                 ),
-                style = bubbleStroke
+                style = BubbleStroke
             )
         }
     }
@@ -404,8 +407,9 @@ private fun DrawScope.drawSleepyBird(
         zPath.lineTo(zx + zs * 0.5f, zy + zs * 0.5f)
         drawPath(
             zPath,
-            Color.White.copy(alpha = 0.85f * (1f - zt)),
-            style = Stroke(width = zs * 0.22f, cap = StrokeCap.Round)
+            ZWhite,
+            alpha = 1f - zt,
+            style = ZStroke
         )
     }
 }

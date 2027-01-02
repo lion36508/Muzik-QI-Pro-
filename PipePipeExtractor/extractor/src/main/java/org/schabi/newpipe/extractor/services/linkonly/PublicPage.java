@@ -23,8 +23,8 @@ public final class PublicPage {
     public static Map<String, List<String>> headers(final String referer) {
         final Map<String, List<String>> headers = new HashMap<>();
         headers.put("User-Agent", Collections.singletonList(
-                "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 "
-                        + "(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"));
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                        + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"));
         headers.put("Accept-Language", Collections.singletonList("zh-CN,zh;q=0.9,en;q=0.8"));
         if (referer != null && !referer.isEmpty()) {
             headers.put("Referer", Collections.singletonList(referer));
@@ -49,10 +49,12 @@ public final class PublicPage {
         if (html == null || html.isEmpty() || property == null || property.isEmpty()) {
             return null;
         }
+        final String quoted = Pattern.quote(property);
         final Pattern p = Pattern.compile(
-                "<meta[^>]+(?:property|name)=\"" + Pattern.quote(property)
-                        + "\"[^>]+content=\"([^\"]*)\"|<meta[^>]+content=\"([^\"]*)\""
-                        + "[^>]+(?:property|name)=\"" + Pattern.quote(property) + "\"",
+                "<meta[^>]+(?:property|name)=[\"']" + quoted
+                        + "[\"'][^>]+content=[\"']([^\"']*)[\"']|"
+                        + "<meta[^>]+content=[\"']([^\"']*)[\"']"
+                        + "[^>]+(?:property|name)=[\"']" + quoted + "[\"']",
                 Pattern.CASE_INSENSITIVE);
         final Matcher m = p.matcher(html);
         if (m.find()) {

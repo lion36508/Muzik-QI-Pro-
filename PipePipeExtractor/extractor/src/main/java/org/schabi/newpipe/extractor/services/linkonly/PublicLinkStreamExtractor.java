@@ -112,11 +112,20 @@ public abstract class PublicLinkStreamExtractor extends StreamExtractor {
         final String name = getService().getServiceInfo().getName();
         final String prefix = name == null || name.isEmpty()
                 ? "stream" : name.toLowerCase(java.util.Locale.ROOT);
+        final String base = getService().getBaseUrl();
+        final java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+        if (base != null && !base.isEmpty()) {
+            headers.put("Referer", base.endsWith("/") ? base : base + "/");
+        }
+        headers.put("User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                        + "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
         int index = 0;
         for (final String url : streamUrls) {
             if (url == null || url.isEmpty()) {
                 continue;
             }
+            final boolean isHls = url.contains(".m3u8");
             streams.add(new VideoStream.Builder()
                     .setId(prefix + "-" + index++)
                     .setContent(url, true)
@@ -124,9 +133,11 @@ public abstract class PublicLinkStreamExtractor extends StreamExtractor {
                     .setResolution(VideoStream.RESOLUTION_UNKNOWN)
                     .setMediaFormat(MediaFormat.MPEG_4)
                     // .m3u8 references are HLS playlists, not progressive files.
-                    .setDeliveryMethod(url.contains(".m3u8")
+                    .setDeliveryMethod(isHls
                             ? DeliveryMethod.HLS
                             : DeliveryMethod.PROGRESSIVE_HTTP)
+                    .setManifestUrl(isHls ? url : null)
+                    .setRequestHeaders(headers)
                     .build());
         }
         return streams;

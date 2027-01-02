@@ -57,6 +57,11 @@ public abstract class PublicVideoPageExtractor extends PublicLinkStreamExtractor
             throw new ContentNotAvailableException(serviceName
                     + ": page returned no response. " + unavailableHint);
         }
+        if (org.schabi.newpipe.extractor.services.hub.HubJson.isCloudflareChallenge(response)) {
+            throw new ContentNotAvailableException(serviceName
+                    + " requested a Cloudflare verification check that QPlay's browser-free"
+                    + " app cannot solve. Try again later or switch networks.");
+        }
         final String body = response.responseBody();
         if (response.responseCode() >= 400 || body == null || body.isEmpty()) {
             throw new ContentNotAvailableException(serviceName

@@ -175,4 +175,39 @@ class TikTokFailureClassifierTest {
         assertNull(TikTokCanonicalUrl.fromCreatorAndId("nasa", ""))
         assertNull(TikTokCanonicalUrl.fromCreatorAndId("na sa", "123"))
     }
+
+    @Test
+    fun cloudflareMarkersClassifyAsLoadFailedWithCloudflareCaptchaHint() {
+        val cases = listOf(
+            "Cloudflare challenge requested (cf-mitigated: challenge)",
+            "Just a moment... Enable JavaScript and cookies",
+            "Blocked by Turnstile /cdn-cgi/challenge-platform/"
+        )
+        for (error in cases) {
+            assertEquals(TikTokLaneState.LOAD_FAILED, TikTokFailureClassifier.classify(error))
+            val hint = TikTokFailureClassifier.hint(error).orEmpty()
+            assertTrue("expected Cloudflare/captcha hint for $error, got: $hint",
+                hint.contains("Cloudflare") && hint.contains("captcha"))
+        }
+    }
+
+    @Test
+    fun urlMatcherAcceptsFullMobileAndShortTikTokLinksOnly() {
+        assertTrue(TikTokUrlMatcher.isTikTokVideoUrl("https://www.tiktok.com/@nasa/video/7300000000000000001"))
+        assertTrue(TikTokUrlMatcher.isTikTokVideoUrl("http://m.tiktok.com/v/7300000000000000001"))
+        assertTrue(TikTokUrlMatcher.isTikTokVideoUrl("https://vm.tiktok.com/ZMabc1234/"))
+        assertTrue(TikTokUrlMatcher.isTikTokVideoUrl("https://vt.tiktok.com/ZSxyz9876/"))
+        assertEquals(
+            "https://www.tiktok.com/@nasa/video/7300000000000000001",
+            TikTokUrlMatcher.normalizeVideoUrl("http://www.tiktok.com/@nasa/video/7300000000000000001")
+        )
+        assertTrue(!TikTokUrlMatcher.isTikTokVideoUrl("https://example.com/@nasa/video/123"))
+        assertTrue(!TikTokUrlMatcher.isTikTokVideoUrl("https://www.tiktok.com/@nasa"))
+        assertEquals(
+            "https://p16-sign.tiktokcdn.com/thumb.jpg",
+            TikTokUrlMatcher.normalizeThumbnailUrl("//p16-sign.tiktokcdn.com/thumb.jpg")
+        )
+        assertTrue(TikTokUrlMatcher.isHlsUrl("https://cdn.example.com/stream/playlist.m3u8?token=1"))
+        assertTrue(!TikTokUrlMatcher.isHlsUrl("https://cdn.example.com/video.mp4"))
+    }
 }

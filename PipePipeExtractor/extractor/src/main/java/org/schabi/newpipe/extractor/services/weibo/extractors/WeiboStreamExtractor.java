@@ -32,13 +32,30 @@ public class WeiboStreamExtractor extends PublicLinkStreamExtractor {
         final String pageUrl = id.matches("\\d+")
                 ? "https://m.weibo.cn/status/" + id
                 : getLinkHandler().getOriginalUrl();
-        parse(downloader.get(pageUrl, PublicPage.headers("https://m.weibo.cn/"))
-                .responseBody());
+        final Response first = downloader.get(pageUrl, PublicPage.headers("https://m.weibo.cn/"));
+        if (org.schabi.newpipe.extractor.services.hub.HubJson.isCloudflareChallenge(first)) {
+            throw new org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException(
+                    "Weibo requested a Cloudflare verification check that QPlay's browser-free"
+                            + " app cannot solve.");
+        }
+        if (first != null && first.responseCode() >= 200 && first.responseCode() < 300) {
+            parse(first.responseBody());
+        }
 
         if (streamUrls.isEmpty()) {
             // Single fallback, only on failure (success path stays one fetch).
-            parse(downloader.get("https://weibo.com/ajax/statuses/show?id=" + id,
-                    PublicPage.headers("https://weibo.com/")).responseBody());
+            final Response fallback = downloader.get(
+                    "https://weibo.com/ajax/statuses/show?id=" + id,
+                    PublicPage.headers("https://weibo.com/"));
+            if (org.schabi.newpipe.extractor.services.hub.HubJson.isCloudflareChallenge(fallback)) {
+                throw new org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException(
+                        "Weibo requested a Cloudflare verification check that QPlay's browser-free"
+                                + " app cannot solve.");
+            }
+            if (fallback != null && fallback.responseCode() >= 200
+                    && fallback.responseCode() < 300) {
+                parse(fallback.responseBody());
+            }
         }
 
         requireStream("Weibo",
