@@ -121,6 +121,14 @@ object DjDspController {
         forEachProcessor { it.setBandGainDb(index, db) }
     }
 
+    @Synchronized fun setAllBandGainsDb(gains: FloatArray) {
+        val count = minOf(gains.size, bandGainDb.size)
+        for (i in 0 until count) bandGainDb[i] = gains[i]
+        for (i in count until bandGainDb.size) bandGainDb[i] = 0f
+        val snapshot = bandGainDb.copyOf()
+        forEachProcessor { it.setAllBandGainsDb(snapshot) }
+    }
+
     @Synchronized fun setBassDb(db: Float) {
         bassDb = db
         forEachProcessor { it.setBassDb(db) }
@@ -225,14 +233,9 @@ class DjRenderersFactory(
             )
             .setEnableFloatOutput(true)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            // Offload bypasses custom AudioProcessors on many devices, leaving EQ dead.
             .setOffloadMode(
-                if (enableOffload) {
-                    com.google.android.exoplayer2.audio.DefaultAudioSink
-                        .OFFLOAD_MODE_ENABLED_GAPLESS_NOT_REQUIRED
-                } else {
-                    com.google.android.exoplayer2.audio.DefaultAudioSink
-                        .OFFLOAD_MODE_DISABLED
-                }
+                com.google.android.exoplayer2.audio.DefaultAudioSink.OFFLOAD_MODE_DISABLED
             )
             .setAudioProcessors(arrayOf(processor))
             .build()

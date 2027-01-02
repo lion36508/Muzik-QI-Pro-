@@ -50,7 +50,7 @@ data class QPlayShortsSourceResult(
 
 object QPlayShortsMix {
     private const val TAG = "QPlayShortsMix"
-    private const val SOURCE_TIMEOUT_MS = 15_000L
+    private const val SOURCE_TIMEOUT_MS = 18_000L
     const val MAX_SHORT_SECONDS = 180L
 
     private data class Spec(
@@ -269,12 +269,27 @@ object QPlayShortsMix {
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Throwable) {
-            QPlaySourceCircuitBreaker.recordFailure(service.serviceId)
+            QPlaySourceCircuitBreaker.recordFailure(service.serviceId, failure = failure)
             Log.w(TAG, "Shorts source failed: $name", failure)
             return QPlayShortsSourceResult(
                 service.serviceId, name, emptyList(), null,
-                "$name is unavailable right now."
+                shortsFailureStatus(name, failure)
             )
+        }
+    }
+
+    private fun shortsFailureStatus(name: String, failure: Throwable): String {
+        val msg = failure.message?.lowercase().orEmpty()
+        return when {
+            failure is QPlayGateBusyException -> "$name · Waiting (network busy)"
+            msg.contains("timed out") || msg.contains("timeout") -> "$name · Timed out"
+            msg.contains("cloudflare") || msg.contains("captcha") ||
+                msg.contains("verification") -> "$name · Verification check"
+            msg.contains("429") || msg.contains("rate limit") -> "$name · Rate limited"
+            msg.contains("unknownhost") || msg.contains("unable to resolve") ||
+                msg.contains("failed to connect") || msg.contains("connection refused") ->
+                "$name · Connection failed"
+            else -> "$name · Unavailable"
         }
     }
 
@@ -316,7 +331,7 @@ object QPlayShortsMix {
                         if (QPlaySourceCircuitBreaker.isOpen(cursor.serviceId)) {
                             QPlayShortsSourceResult(
                                 cursor.serviceId, name, emptyList(), cursor,
-                                "$name is temporarily unavailable."
+                                "$name · Paused briefly"
                             )
                         } else {
                             val more = withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
@@ -335,7 +350,7 @@ object QPlayShortsMix {
                                     QPlayShortsCursor(cursor.serviceId, cursor.handler, it)
                                 },
                                 if (eligible.isEmpty()) {
-                                    "$name returned no more short videos."
+                                    "$name · No more shorts"
                                 } else {
                                     null
                                 }
@@ -344,13 +359,13 @@ object QPlayShortsMix {
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (failure: Throwable) {
-                        QPlaySourceCircuitBreaker.recordFailure(cursor.serviceId)
+                        QPlaySourceCircuitBreaker.recordFailure(cursor.serviceId, failure = failure)
                         Log.w(TAG, "Shorts load-more failed: $name", failure)
                         // Keep the cursor so this source can retry without
                         // blocking the sources that advanced.
                         QPlayShortsSourceResult(
                             cursor.serviceId, name, emptyList(), cursor,
-                            "$name is unavailable right now."
+                            shortsFailureStatus(name, failure)
                         )
                     }
                     withContext(Dispatchers.Main) { onResult(result) }

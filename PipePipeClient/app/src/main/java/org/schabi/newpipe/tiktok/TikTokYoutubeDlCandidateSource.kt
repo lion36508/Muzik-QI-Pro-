@@ -173,13 +173,23 @@ class TikTokYoutubeDlCandidateSource(
     private val creatorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override suspend fun loadCandidates(): List<TikTokVideoCandidate> =
-        loadCandidates(forceRefresh = false)
+        loadCandidates(forceRefresh = false, includeLonger = false)
 
-    suspend fun loadCandidates(forceRefresh: Boolean): List<TikTokVideoCandidate> {
+    suspend fun loadCandidates(
+        forceRefresh: Boolean,
+        includeLonger: Boolean = false
+    ): List<TikTokVideoCandidate> {
+        fun applyDurationFilter(items: List<TikTokVideoCandidate>): List<TikTokVideoCandidate> =
+            if (includeLonger) items
+            else items.filter { it.durationSeconds == null || it.durationSeconds <= MAX_SHORT_SECONDS }
+
         if (!forceRefresh) {
             cachedCandidates()?.let { cached ->
-                Log.i(TAG, "Returning ${cached.size} cached TikTok candidates")
-                return cached
+                val filtered = applyDurationFilter(cached)
+                if (filtered.isNotEmpty()) {
+                    Log.i(TAG, "Returning ${filtered.size} cached TikTok candidates (includeLonger=$includeLonger)")
+                    return filtered
+                }
             }
         }
         try {
@@ -252,7 +262,7 @@ class TikTokYoutubeDlCandidateSource(
             } else {
                 storeCachedCandidates(merged)
             }
-            return merged
+            return applyDurationFilter(merged)
         } finally {
             TikTokYoutubeDlRuntime.scheduleUpdateAfterFirstLoad(appContext)
         }
@@ -454,7 +464,6 @@ class TikTokYoutubeDlCandidateSource(
 
         val items = mutableListOf<TikTokVideoCandidate>()
         var droppedNoIdOrUrl = 0
-        var droppedTooLong = 0
         for (entry in entries) {
             if (items.size >= MAX_PER_CREATOR.toInt()) break
             val id = entry.optString("id").trim()
@@ -478,11 +487,6 @@ class TikTokYoutubeDlCandidateSource(
             val duration = entry.optDouble("duration", Double.NaN)
                 .takeIf { it.isFinite() && it > 0.0 }
                 ?.toInt()
-            // Keep the Shorts feed short-form; unknown durations are retained.
-            if (duration != null && duration > MAX_SHORT_SECONDS) {
-                droppedTooLong++
-                continue
-            }
             val thumbnail = bestThumbnailUrl(entry)
             val title = entry.optString("title").trim()
                 .ifBlank { entry.optString("description").trim().take(80) }
@@ -499,8 +503,7 @@ class TikTokYoutubeDlCandidateSource(
         Log.i(
             TAG,
             "Parse $sourceUrl: raw=${entries.size} kept=${items.size} " +
-                "dropped=${droppedNoIdOrUrl + droppedTooLong} " +
-                "(noIdOrUrl=$droppedNoIdOrUrl tooLong=$droppedTooLong)"
+                "dropped=$droppedNoIdOrUrl (noIdOrUrl=$droppedNoIdOrUrl)"
         )
         return items
     }

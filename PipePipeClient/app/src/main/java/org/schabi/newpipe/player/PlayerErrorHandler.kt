@@ -200,20 +200,33 @@ class PlayerErrorHandler(private val player: Player) {
         player.listeners.onPlayerError(failure, liveWindow)
     }
 
-    /** Shorts owns its errors: route to pager for retry/skip, no toast. */
+    /** Shorts owns its errors: route to pager for retry/skip, never leak a notification/toast. */
     private fun shortsOwnsError(): Boolean {
         if (!MuzikPlaybackHub.shortsActive) return false
-        val url = player.playQueue?.item?.url ?: player.currentMetadata?.url ?: return false
-        MuzikPlaybackHub.reportShortsFailure(url)
+        val url = player.playQueue?.item?.url ?: player.currentMetadata?.url
+        if (url != null) MuzikPlaybackHub.reportShortsFailure(url)
         return true
+    }
+
+    private var lastNotifiedKey: String = ""
+    private var lastNotifiedAtMs: Long = 0L
+
+    private fun notifyOnce(error: PlayerError, report: ErrorInfo) {
+        if (shortsOwnsError()) return
+        val key = "${player.playQueue?.item?.url ?: "none"}:${error.errorCode}"
+        val now = System.currentTimeMillis()
+        if (key == lastNotifiedKey && now - lastNotifiedAtMs < ERROR_NOTIFY_COOLDOWN_MS) {
+            return
+        }
+        lastNotifiedKey = key
+        lastNotifiedAtMs = now
+        ErrorUtil.createNotification(player.context, report)
     }
 
     private fun pauseAndReport(error: PlayerError) {
         clearRecoveryReport()
         if (!player.exoPlayerIsNull() && player.playQueue != null) player.onBufferingFailed()
-        if (!shortsOwnsError()) {
-            ErrorUtil.createNotification(player.context, buildErrorInfo(error))
-        }
+        notifyOnce(error, buildErrorInfo(error))
     }
 
     private fun terminate(error: PlayerError) {
@@ -226,7 +239,7 @@ class PlayerErrorHandler(private val player: Player) {
         player.onPlaybackShutdown()
         if (shortsOwnsError()) return
         if (activity != null) ErrorUtil.showDialog(activity, report)
-        else ErrorUtil.createNotification(player.context, report)
+        else notifyOnce(error, report)
     }
 
     /**
@@ -364,6 +377,7 @@ class PlayerErrorHandler(private val player: Player) {
 
     companion object {
         private const val RECOVERY_GRACE_MS = 8_000L
+        private const val ERROR_NOTIFY_COOLDOWN_MS = 30_000L
         private const val MAX_TRANSIENT_NETWORK_RECOVERIES = 2
         private const val SURFACE_ERROR_RECOVERY_COOLDOWN_MS = 10_000L
 

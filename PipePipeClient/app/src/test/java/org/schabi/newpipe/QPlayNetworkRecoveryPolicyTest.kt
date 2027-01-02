@@ -25,10 +25,15 @@ class QPlayNetworkRecoveryPolicyTest {
     }
 
     @Test
-    fun limitedInternetAndServerFailuresAlsoTriggerRecovery() {
+    fun limitedInternetAloneDoesNotEvictPoolsWithoutServerFailures() {
+        assertFalse(
+            QPlayNetworkRecoveryPolicy.shouldReset(
+                QPlayNetworkAvailability.LIMITED, 15_000L, false, false
+            )
+        )
         assertTrue(
             QPlayNetworkRecoveryPolicy.shouldReset(
-                QPlayNetworkAvailability.LIMITED, 15_000L, false
+                QPlayNetworkAvailability.LIMITED, 15_000L, false, true
             )
         )
         assertTrue(

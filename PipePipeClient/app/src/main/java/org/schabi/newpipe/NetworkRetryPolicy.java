@@ -19,7 +19,7 @@ import javax.net.ssl.SSLException;
 
 /** Conservative retry policy. Server denials and non-idempotent operations are never retried. */
 public final class NetworkRetryPolicy {
-    public static final int MAX_RETRIES = 4;
+    public static final int MAX_RETRIES = 2;
 
     /** Status-code retries are capped lower than transport retries: the server did answer. */
     public static final int MAX_STATUS_RETRIES = 2;

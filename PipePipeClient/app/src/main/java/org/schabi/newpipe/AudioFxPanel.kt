@@ -248,7 +248,9 @@ fun AudioFxPanel(
         if (useOwnDsp) {
             val dsp = org.schabi.newpipe.dj.DjDspController
             dsp.setSmartMode(smartEnabled)
-            eq12Levels.forEach { (index, level) -> dsp.setBandGainDb(index, level / 100f) }
+            dsp.setAllBandGainsDb(
+                FloatArray(eq12Bands.size) { i -> (eq12Levels[i] ?: 0) / 100f }
+            )
             dsp.setBassDb(bassStrength / 100f * 6f)
             dsp.setTrebleDb((trebleStrength - 50f) / 50f * 6f)
             dsp.setWiden(1f + spaceStrength / 100f * 0.35f)
@@ -350,39 +352,36 @@ fun AudioFxPanel(
         applyingPreset = true
         selectedPreset = preset
         // One tap must just work: turn the DSP on if it was bypassed.
-        // Must go through setMaster so DjDspController actually enables
-        // the processor; setting the UI field alone left sound unchanged.
         if (!masterEnabled && preset != AudioFxPreset.FLAT) {
             setMaster(true)
         }
         engine?.applyPreset(preset)
         trebleStrength = 50f
-        preferences.edit().remove(settingsKey + ".treble").apply()
-        bassStrength = preset.bassBoostPercent.toFloat()
+        // Preset curve already includes the tuned bass balance; don't double-stack
+        // the bass macro on top (which previously triggered heavy headroom pullback).
+        bassStrength = 0f
         spaceStrength = preset.virtualizerPercent.toFloat()
-        preferences.edit()
+        val editor = preferences.edit()
             .putString(settingsKey + ".preset", preset.name)
-            .putInt(settingsKey + ".bass", preset.bassBoostPercent)
+            .remove(settingsKey + ".treble")
+            .putInt(settingsKey + ".bass", 0)
             .putInt(settingsKey + ".surround", preset.virtualizerPercent)
-            .apply()
         if (preset == AudioFxPreset.FLAT) {
-            // Flat means truly flat: boost back to unity too, then Smart
-            // auto-bypasses the DSP (untouched audio, zero cost).
             levelStrength = 100f / 3f
-            preferences.edit().putInt(settingsKey + ".boostPercent", 100).apply()
+            editor.putInt(settingsKey + ".boostPercent", 100)
             if (useOwnDsp) org.schabi.newpipe.dj.DjDspController.setBoostPercent(100f)
             else engine?.setBoostPercent(100f)
         }
         engine?.bands().orEmpty().forEach { band ->
             saveBand(band.index, band.currentLevelMb)
         }
+        val anchors = preset.gainsDb.sortedBy { it.first }
+        val updatedMap = HashMap<Int, Int>(eq12Bands.size)
+        val gainsDb = FloatArray(eq12Bands.size)
         eq12Bands.forEach { band ->
-            val gainDb = if (preset == AudioFxPreset.FLAT) 0f else {
-                // Interpolate preset curve across all 39 bands (log-frequency).
-                val anchors = preset.gainsDb.sortedBy { it.first }
+            val gainDb = if (preset == AudioFxPreset.FLAT || anchors.isEmpty()) 0f else {
                 val x = ln(band.centerFrequencyHz.toDouble())
                 when {
-                    anchors.isEmpty() -> 0f
                     x <= ln(anchors.first().first.toDouble()) -> anchors.first().second
                     x >= ln(anchors.last().first.toDouble()) -> anchors.last().second
                     else -> {
@@ -396,16 +395,21 @@ fun AudioFxPanel(
                     }
                 }
             }
-            saveEq12Band(band.index, (gainDb * 100f).toInt())
+            val boundedMb = (gainDb * 100f).toInt().coerceIn(-1200, 1200)
+            updatedMap[band.index] = boundedMb
+            if (band.index in gainsDb.indices) gainsDb[band.index] = boundedMb / 100f
+            editor.putInt(settingsKey + ".eq39." + band.index, boundedMb)
+            if (!useOwnDsp) engine?.setEq12BandLevel(band.index, boundedMb)
         }
+        editor.apply()
+        eq12Levels = updatedMap
         if (useOwnDsp) {
             val dsp = org.schabi.newpipe.dj.DjDspController
+            dsp.setAllBandGainsDb(gainsDb)
             dsp.setTrebleDb(0f)
-            dsp.setBassDb(preset.bassBoostPercent / 100f * 6f)
+            dsp.setBassDb(0f)
             dsp.setWiden(1f + preset.virtualizerPercent / 100f * 0.35f)
         }
-        // One tap must just work: a real mode auto-enables the DSP, Flat
-        // auto-bypasses it in Smart mode.
         if (preset == AudioFxPreset.FLAT) {
             syncAutoDsp(false)
         } else if (!masterEnabled) {
@@ -893,7 +897,22 @@ fun AudioFxPanel(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     TextButton(onClick = {
-                                        eq12Bands.forEach { saveEq12Band(it.index, 0) }
+                                        val editor = preferences.edit()
+                                        val zeros = HashMap<Int, Int>(eq12Bands.size)
+                                        eq12Bands.forEach {
+                                            zeros[it.index] = 0
+                                            editor.putInt(settingsKey + ".eq39." + it.index, 0)
+                                            if (!useOwnDsp) engine?.setEq12BandLevel(it.index, 0)
+                                        }
+                                        editor.apply()
+                                        selectedPreset = null
+                                        eq12Levels = zeros
+                                        if (useOwnDsp) {
+                                            org.schabi.newpipe.dj.DjDspController.setAllBandGainsDb(
+                                                FloatArray(eq12Bands.size)
+                                            )
+                                        }
+                                        syncAutoDsp(effectWith(levels = zeros))
                                     }) { Text("Flat karo") }
                                 }
                             } else if (bands.isEmpty()) {

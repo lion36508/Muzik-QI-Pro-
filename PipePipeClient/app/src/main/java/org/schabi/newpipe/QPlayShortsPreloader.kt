@@ -306,7 +306,7 @@ object QPlayShortsPreloader {
         // Dispose the RxJava Single on timeout/cancel so timed-out preloads
         // release their QPlayNetworkRequestGate permit promptly.
         val info = withTimeoutOrNull(8_000L) {
-            QPlayNetworkRequestGate.withPermit {
+            QPlayNetworkRequestGate.withPermit(isBackground = true, timeoutMs = 6_000L) {
                 kotlinx.coroutines.suspendCancellableCoroutine<
                     org.schabi.newpipe.extractor.stream.StreamInfo
                 > { continuation ->

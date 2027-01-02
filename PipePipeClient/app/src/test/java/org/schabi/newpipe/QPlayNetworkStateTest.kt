@@ -19,14 +19,14 @@ class QPlayNetworkStateTest {
         )
 
         assertEquals(0, offline.maxConcurrentRequests)
-        assertEquals(1, limited.maxConcurrentRequests)
+        assertEquals(2, limited.maxConcurrentRequests)
         assertFalse(offline.hasValidatedInternet)
         assertFalse(limited.hasValidatedInternet)
         assertTrue(limited.hasInternetCapability)
     }
 
     @Test
-    fun slowLinksAreLimitedToOneMetadataRequest() {
+    fun slowLinksAreLimitedToTwoMetadataRequests() {
         val slowWifi = QPlayNetworkState(
             availability = QPlayNetworkAvailability.ONLINE,
             transport = QPlayNetworkTransport.WIFI,
@@ -34,7 +34,7 @@ class QPlayNetworkStateTest {
             downstreamKbps = 800
         )
 
-        assertEquals(1, slowWifi.maxConcurrentRequests)
+        assertEquals(2, slowWifi.maxConcurrentRequests)
         assertEquals("Slow connection", slowWifi.shortLabel)
     }
 
@@ -47,13 +47,13 @@ class QPlayNetworkStateTest {
             downstreamKbps = 12_000
         )
 
-        assertEquals(2, mobile.maxConcurrentRequests)
+        assertEquals(3, mobile.maxConcurrentRequests)
         assertEquals("Mobile data", mobile.shortLabel)
         assertTrue(mobile.hasValidatedInternet)
     }
 
     @Test
-    fun validatedWifiCanUseThreeConcurrentMetadataRequests() {
+    fun validatedWifiCanUseFourConcurrentMetadataRequests() {
         val wifi = QPlayNetworkState(
             availability = QPlayNetworkAvailability.ONLINE,
             transport = QPlayNetworkTransport.WIFI,
@@ -61,7 +61,7 @@ class QPlayNetworkStateTest {
             downstreamKbps = 50_000
         )
 
-        assertEquals(3, wifi.maxConcurrentRequests)
+        assertEquals(4, wifi.maxConcurrentRequests)
         assertEquals("Online", wifi.shortLabel)
     }
 }

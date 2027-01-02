@@ -81,8 +81,9 @@ class PlayerDataSource(
         }
         return PurifiedHttpDataSource.Factory()
             .setUserAgent(ua)
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(30_000)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(20_000)
+            .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(properties)
     }
 
@@ -195,8 +196,13 @@ class PlayerDataSource(
     /** NicoNico VOD HLS, sent with the session [cookie] and the platform's user agent. */
     fun nicoHlsFactory(cookie: String): HlsMediaSource.Factory {
         val http = PurifiedHttpDataSource.Factory()
+            .setUserAgent(userAgent)
+            .setConnectTimeoutMs(10_000)
+            .setReadTimeoutMs(20_000)
+            .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(mapOf("Cookie" to cookie))
         return HlsMediaSource.Factory(cached(http))
+            .setLoadErrorHandlingPolicy(loadErrorPolicy)
     }
 
     fun nicoLiveHlsFactory(liveUrl: String): HlsMediaSource.Factory {

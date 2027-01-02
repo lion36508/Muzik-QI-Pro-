@@ -136,6 +136,19 @@ class DjEqualizerProcessor : AudioProcessor {
         settingsVersion.incrementAndGet()
     }
 
+    /** Atomically replace all 39 band gains in one copy-on-write snapshot. */
+    fun setAllBandGainsDb(gains: FloatArray) {
+        synchronized(bandWriteLock) {
+            val next = FloatArray(BAND_COUNT)
+            val count = minOf(gains.size, BAND_COUNT)
+            for (i in 0 until count) {
+                next[i] = gains[i].finiteOr(0f).coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB)
+            }
+            bandGainRef.set(next)
+        }
+        settingsVersion.incrementAndGet()
+    }
+
     fun setBassDb(db: Float) {
         bassDb = db.finiteOr(0f).coerceIn(0f, MAX_GAIN_DB)
         settingsVersion.incrementAndGet()
@@ -488,16 +501,15 @@ class DjEqualizerProcessor : AudioProcessor {
                         val band = activeBandIndices[a]
                         val c = coefficients[band]
                         val s = channelState[band]
-                        var y = (c[0] * sample + c[1] * s[0] + c[2] * s[1] -
-                            c[3] * s[2] - c[4] * s[3]).finiteOr(0f)
-                        if (abs(y) < 1e-15f) y = 0f // flush denormal tails
-                        if (abs(y) > 4f) {
-                            // Watchdog: runaway/ringing state (rapid preset
-                            // slams at low frequencies) resets this band
-                            // instead of sticking/buzzing forever.
+                        var y = c[0] * sample + c[1] * s[0] + c[2] * s[1] -
+                            c[3] * s[2] - c[4] * s[3]
+                        if (y != y || y > 16f || y < -16f) {
+                            // Watchdog: true instability/NaN runaway resets this band
+                            // without popping on normal loud bass peaks.
                             s.fill(0f)
                             y = sample.coerceIn(-1f, 1f)
                         } else {
+                            if (abs(y) < 1e-15f) y = 0f // flush denormal tails
                             s[1] = s[0]; s[0] = sample
                             s[3] = s[2]; s[2] = y
                         }
@@ -540,7 +552,6 @@ class DjEqualizerProcessor : AudioProcessor {
                 val limiterAlpha =
                     if (targetLimiter < limiterGain) limiterAttack else limiterRelease
                 limiterGain += (targetLimiter - limiterGain) * limiterAlpha
-                statusLimiterGain = limiterGain
                 // Gentle noise guard: only true silence (< -60 dBFS) under
                 // hiss risk eases down to 50% (-6 dB), never chopping tails.
                 val gateTarget = if (!hissRisk || envelope > 0.001f) 1f else 0.5f
@@ -585,6 +596,7 @@ class DjEqualizerProcessor : AudioProcessor {
                     spectrum.write((mono / channelCount).finiteOr(0f))
                 }
             }
+            statusLimiterGain = limiterGain
             framesDone += blockFrames
         }
         inputBuffer.position(inputBuffer.limit())
