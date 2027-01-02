@@ -66,9 +66,8 @@ public final class CustomRenderersFactory extends DefaultRenderersFactory {
                     com.google.android.exoplayer2.audio.AudioCapabilities.getCapabilities(context))
                 .setEnableFloatOutput(true)
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setOffloadMode(enableOffload
-                        ? DefaultAudioSink.OFFLOAD_MODE_ENABLED_GAPLESS_NOT_REQUIRED
-                        : DefaultAudioSink.OFFLOAD_MODE_DISABLED)
+                // Offload bypasses custom AudioProcessors on many devices, leaving EQ dead.
+                .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)
                 .setAudioProcessors(new com.google.android.exoplayer2.audio.AudioProcessor[]{processor})
                 .build();
     }

@@ -224,22 +224,38 @@ public final class DownloaderImpl extends Downloader {
                 .build();
         final java.util.concurrent.atomic.AtomicLong cloudflareDohCooldownUntil =
                 new java.util.concurrent.atomic.AtomicLong(0L);
+        final java.util.concurrent.atomic.AtomicLong googleDohCooldownUntil =
+                new java.util.concurrent.atomic.AtomicLong(0L);
         final Dns bilibiliDohWithFailover = hostname -> {
             final long nowNanos = System.nanoTime();
-            final long untilNanos = cloudflareDohCooldownUntil.get();
-            if (untilNanos == 0L || nowNanos - untilNanos >= 0L) {
+            final long cfUntil = cloudflareDohCooldownUntil.get();
+            if (cfUntil == 0L || nowNanos - cfUntil >= 0L) {
                 try {
                     final List<InetAddress> cloudflare = cloudflareBilibiliDoh.lookup(hostname);
                     if (cloudflare != null && !cloudflare.isEmpty()) {
+                        cloudflareDohCooldownUntil.set(0L);
                         return cloudflare;
                     }
                 } catch (final UnknownHostException | RuntimeException ignored) {
-                    // Temporarily skip Cloudflare DoH when unreachable/blocked on this network.
                     cloudflareDohCooldownUntil.set(
                             nowNanos + TimeUnit.MINUTES.toNanos(2L));
                 }
             }
-            return googleBilibiliDoh.lookup(hostname);
+            final long gUntil = googleDohCooldownUntil.get();
+            if (gUntil == 0L || nowNanos - gUntil >= 0L) {
+                try {
+                    final List<InetAddress> google = googleBilibiliDoh.lookup(hostname);
+                    if (google != null && !google.isEmpty()) {
+                        googleDohCooldownUntil.set(0L);
+                        return google;
+                    }
+                } catch (final UnknownHostException | RuntimeException dohFailure) {
+                    googleDohCooldownUntil.set(
+                            nowNanos + TimeUnit.MINUTES.toNanos(2L));
+                    throw dohFailure;
+                }
+            }
+            throw new UnknownHostException("Bilibili DoH resolvers temporarily cooled down");
         };
 
         this.client = baseClient.newBuilder()

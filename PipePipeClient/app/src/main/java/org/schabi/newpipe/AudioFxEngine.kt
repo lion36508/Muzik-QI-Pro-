@@ -105,20 +105,25 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     val has12BandEq: Boolean get() = has39BandEq // legacy alias
     val hasLevel: Boolean get() = loudness != null
 
+    private val eq39LevelsMb = IntArray(EQ39_FREQUENCIES_HZ.size)
+
     /** The 39 log-spaced EQ bands (20 Hz to 20 kHz), real DSP bands. */
     fun eq39Bands(): List<AudioFxBand> = EQ39_FREQUENCIES_HZ.mapIndexed { index, hz ->
-        AudioFxBand(index, hz, -1200, 1200, 0)
+        AudioFxBand(index, hz, -1200, 1200, eq39LevelsMb[index])
     }
     fun eq12Bands(): List<AudioFxBand> = eq39Bands() // legacy alias, now 39
 
     fun setEq39BandLevel(index: Int, levelMb: Int) {
+        if (index !in eq39LevelsMb.indices) return
+        val bounded = levelMb.coerceIn(-1200, 1200)
+        eq39LevelsMb[index] = bounded
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         val effect = dynamics ?: return
         val hz = EQ39_FREQUENCIES_HZ.getOrNull(index) ?: return
         runCatching {
             effect.setPreEqBandAllChannelsTo(
                 index,
-                DynamicsProcessing.EqBand(true, hz.toFloat(), (levelMb.coerceIn(-1200,1200)) / 100f)
+                DynamicsProcessing.EqBand(true, hz.toFloat(), bounded / 100f)
             )
         }
     }
@@ -197,38 +202,41 @@ class AudioFxEngine private constructor(val audioSessionId: Int) : Closeable {
     }
 
     fun applyPreset(preset: AudioFxPreset) {
-        val currentBands = bands()
-        currentBands.forEach { band ->
-            val gainDb = if (preset == AudioFxPreset.FLAT) {
-                0f
-            } else {
-                preset.gainsDb.minByOrNull { (frequency, _) ->
-                    abs(frequency - band.centerFrequencyHz)
-                }?.second ?: 0f
-            }
-            setBandLevel(band.index, (gainDb * 100f).toInt())
-        }
-        // DJ preset curve linearly interpolated onto all 39 DSP bands (log-frequency).
-        val anchors = preset.gainsDb.sortedBy { it.first }
-        eq39Bands().forEach { band ->
-            val x = kotlin.math.ln(band.centerFrequencyHz.toDouble())
-            val gainDb = when {
-                preset == AudioFxPreset.FLAT || anchors.isEmpty() -> 0f
-                x <= kotlin.math.ln(anchors.first().first.toDouble()) -> anchors.first().second
-                x >= kotlin.math.ln(anchors.last().first.toDouble()) -> anchors.last().second
-                else -> {
-                    val hi = anchors.first { kotlin.math.ln(it.first.toDouble()) >= x }
-                    val lo = anchors.last { kotlin.math.ln(it.first.toDouble()) <= x }
-                    if (hi.first == lo.first) hi.second else {
-                        val t = ((x - kotlin.math.ln(lo.first.toDouble())) /
-                            (kotlin.math.ln(hi.first.toDouble()) - kotlin.math.ln(lo.first.toDouble()))).toFloat()
-                        lo.second + (hi.second - lo.second) * t
+        if (has39BandEq) {
+            // Reset legacy 5-band EQ to flat so both DSPs never double-stack gain.
+            bands().forEach { band -> setBandLevel(band.index, 0) }
+            val anchors = preset.gainsDb.sortedBy { it.first }
+            eq39Bands().forEach { band ->
+                val x = kotlin.math.ln(band.centerFrequencyHz.toDouble())
+                val gainDb = when {
+                    preset == AudioFxPreset.FLAT || anchors.isEmpty() -> 0f
+                    x <= kotlin.math.ln(anchors.first().first.toDouble()) -> anchors.first().second
+                    x >= kotlin.math.ln(anchors.last().first.toDouble()) -> anchors.last().second
+                    else -> {
+                        val hi = anchors.first { kotlin.math.ln(it.first.toDouble()) >= x }
+                        val lo = anchors.last { kotlin.math.ln(it.first.toDouble()) <= x }
+                        if (hi.first == lo.first) hi.second else {
+                            val t = ((x - kotlin.math.ln(lo.first.toDouble())) /
+                                (kotlin.math.ln(hi.first.toDouble()) - kotlin.math.ln(lo.first.toDouble()))).toFloat()
+                            lo.second + (hi.second - lo.second) * t
+                        }
                     }
                 }
+                setEq39BandLevel(band.index, (gainDb * 100f).toInt())
             }
-            setEq39BandLevel(band.index, (gainDb * 100f).toInt())
+        } else {
+            bands().forEach { band ->
+                val gainDb = if (preset == AudioFxPreset.FLAT) {
+                    0f
+                } else {
+                    preset.gainsDb.minByOrNull { (frequency, _) ->
+                        abs(frequency - band.centerFrequencyHz)
+                    }?.second ?: 0f
+                }
+                setBandLevel(band.index, (gainDb * 100f).toInt())
+            }
         }
-        setBassStrength(preset.bassBoostPercent)
+        setBassStrength(if (has39BandEq) 0 else preset.bassBoostPercent)
         setVirtualizerStrength(preset.virtualizerPercent)
     }
 
