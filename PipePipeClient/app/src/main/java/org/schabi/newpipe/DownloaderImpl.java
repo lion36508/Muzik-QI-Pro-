@@ -60,7 +60,7 @@ public final class DownloaderImpl extends Downloader {
     public static final String YOUTUBE_RESTRICTED_MODE_COOKIE = "PREF=f2=8000000";
     public static final String YOUTUBE_DOMAIN = "youtube.com";
 
-    private static final long API_CALL_TIMEOUT_SECONDS = 180L;
+    private static final long API_CALL_TIMEOUT_SECONDS = 45L;
 
     /** Retry delays never occupy OkHttp dispatcher threads. */
     private static final ScheduledThreadPoolExecutor RETRY_SCHEDULER = createRetryScheduler();
@@ -762,9 +762,9 @@ public final class DownloaderImpl extends Downloader {
             // budgets so a slow link succeeds instead of timing out repeatedly.
             final int attempt = retryCount + statusRetryCount;
             final OkHttpClient.Builder requestClientBuilder = client.newBuilder()
-                    .connectTimeout(attempt == 0 ? 15 : attempt == 1 ? 25 : 40, TimeUnit.SECONDS)
-                    .readTimeout(attempt == 0 ? 45 : attempt == 1 ? 60 : 90, TimeUnit.SECONDS)
-                    .writeTimeout(attempt == 0 ? 30 : 60, TimeUnit.SECONDS)
+                    .connectTimeout(attempt == 0 ? 8 : attempt == 1 ? 12 : 15, TimeUnit.SECONDS)
+                    .readTimeout(attempt == 0 ? 15 : attempt == 1 ? 25 : 30, TimeUnit.SECONDS)
+                    .writeTimeout(attempt == 0 ? 10 : 15, TimeUnit.SECONDS)
                     .callTimeout(remainingMs, TimeUnit.MILLISECONDS)
                     .followRedirects(request.followRedirects())
                     .followSslRedirects(request.followRedirects());
@@ -789,9 +789,8 @@ public final class DownloaderImpl extends Downloader {
                 Log.w("DownloaderImpl", "Transient " + httpMethod + " network failure; retry "
                         + retryCount + "/" + NetworkRetryPolicy.MAX_RETRIES
                         + " in " + delayMs + "ms for " + safeHost(url), failure);
-                // Stale/dead socket is the usual mid-way crash: drop idle pooled
-                // connections so the retry dials fresh instead of reusing a corpse.
-                recoverNetworkConnections("transport failure before retry");
+                // Do NOT evict the shared pool on a single-host failure: one blocked
+                // provider must not tear down healthy HTTP/2 or DoH sockets for others.
                 sleepBeforeRetry(delayMs, "network request");
                 continue;
             }

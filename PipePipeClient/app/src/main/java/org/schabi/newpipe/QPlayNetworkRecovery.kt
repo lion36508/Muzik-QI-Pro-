@@ -18,10 +18,10 @@ internal object QPlayNetworkRecoveryPolicy {
     const val RESET_AFTER_MS = 15_000L
 
     /** Consecutive provider failures required before server errors count as an outage. */
-    const val MIN_SERVER_FAILURES = 2
+    const val MIN_SERVER_FAILURES = 4
 
     /** Minimum gap between two connection-pool evictions while an outage continues. */
-    const val RETRY_GAP_MS = 5_000L
+    const val RETRY_GAP_MS = 30_000L
 
     /** A failure streak with no new failure for this long is stale and forgotten. */
     const val STALE_FAILURE_MS = 60_000L
@@ -36,11 +36,10 @@ internal object QPlayNetworkRecoveryPolicy {
         alreadyReset: Boolean,
         serverRequestsFailing: Boolean = false
     ): Boolean {
-        val networkUnavailable = availability == QPlayNetworkAvailability.OFFLINE
-            || availability == QPlayNetworkAvailability.LIMITED
+        val networkOffline = availability == QPlayNetworkAvailability.OFFLINE
         return !alreadyReset
             && outageDurationMs >= RESET_AFTER_MS
-            && (networkUnavailable || serverRequestsFailing)
+            && (networkOffline || serverRequestsFailing)
     }
 }
 

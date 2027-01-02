@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,12 +41,13 @@ class TikTokNativePlayer(context: Context) {
     private val appContext = context.applicationContext
     private val httpClient = OkHttpClient.Builder()
         .connectionPool(ConnectionPool(4, 2, TimeUnit.MINUTES))
+        .retryOnConnectionFailure(true)
         .fastFallback(true)
         .followRedirects(true)
         .followSslRedirects(true)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(45, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS)
         .build()
 
     private val loadErrorPolicy = QPlayLoadErrorHandlingPolicy()
@@ -180,12 +182,15 @@ fun TikTokNativeVideoSurface(
     modifier: Modifier = Modifier
 ) {
     var aspectRatio by remember(player) { mutableFloatStateOf(9f / 16f) }
+    var attachedTexture by remember(player) { mutableStateOf<TextureView?>(null) }
     DisposableEffect(player) {
         fun updateRatio(size: VideoSize) {
             if (size.width > 0 && size.height > 0) {
                 val computed = (size.width.toFloat() * size.pixelWidthHeightRatio) /
                     size.height.toFloat()
-                if (computed.isFinite() && computed > 0f) {
+                if (computed.isFinite() && computed > 0f &&
+                    kotlin.math.abs(computed - aspectRatio) > 0.01f
+                ) {
                     aspectRatio = computed
                 }
             }
@@ -197,7 +202,10 @@ fun TikTokNativeVideoSurface(
             }
         }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        onDispose {
+            player.removeListener(listener)
+            attachedTexture = null
+        }
     }
 
     BoxWithConstraints(
@@ -215,9 +223,15 @@ fun TikTokNativeVideoSurface(
                 TextureView(context).apply { setOpaque(false) }
             },
             update = { texture ->
-                player.setVideoTextureView(texture)
+                if (attachedTexture !== texture) {
+                    player.setVideoTextureView(texture)
+                    attachedTexture = texture
+                }
             },
             onRelease = { texture ->
+                if (attachedTexture === texture) {
+                    attachedTexture = null
+                }
                 player.clearVideoTextureView(texture)
             }
         )

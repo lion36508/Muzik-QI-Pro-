@@ -31,13 +31,13 @@ data class QPlayNetworkState(
     val maxConcurrentRequests: Int
         get() = when {
             !hasInternetCapability -> 0
-            availability == QPlayNetworkAvailability.LIMITED -> 1
-            downstreamKbps in 1..1_200 -> 1
-            transport == QPlayNetworkTransport.CELLULAR -> 2
-            transport == QPlayNetworkTransport.WIFI -> 3
-            transport == QPlayNetworkTransport.ETHERNET -> 3
-            metered -> 1
-            else -> 2
+            availability == QPlayNetworkAvailability.LIMITED -> 2
+            downstreamKbps in 1..1_200 -> 2
+            transport == QPlayNetworkTransport.CELLULAR -> 3
+            transport == QPlayNetworkTransport.WIFI -> 4
+            transport == QPlayNetworkTransport.ETHERNET -> 4
+            metered -> 2
+            else -> 3
         }
     val shortLabel: String
         get() = when (availability) {
